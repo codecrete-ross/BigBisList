@@ -1359,6 +1359,14 @@ local function phaseExists(phaseKey)
     return false
 end
 
+-- Navigation lists all phases. Forever rankings use only the selected endgame phase.
+function UI:GetRankingPhases(phase)
+    if BigBiSList.isForever and phase and phase ~= LEVELING_PHASE_KEY and phaseExists(phase) then
+        return { phase }
+    end
+    return BigBiSList:GetPhaseOrder()
+end
+
 local function phaseIndex(phaseKey)
     for index, key in ipairs(BigBiSList:GetPhaseOrder()) do
         if key == phaseKey then
@@ -1487,7 +1495,12 @@ function UI:GetEffectivePhaseKey()
     return self:IsLevelingMode() and LEVELING_PHASE_KEY or (self:GetSelection().phase or "PR")
 end
 
+function UI:IsRaidTier()
+    return BigBiSList.isForever and self:GetEffectivePhaseKey() == "raid-1"
+end
+
 function UI:GetActiveTabNames()
+    if self:IsRaidTier() then return { "By Slot", "Equipped", "Wishlist" } end
     return self:IsLevelingMode() and LEVELING_TAB_NAMES or ENDGAME_TAB_NAMES
 end
 
@@ -1514,6 +1527,10 @@ function UI:GetViewState(tabName)
     local char = BigBiSList:GetCharacterDB()
     char.viewState = char.viewState or {}
     local key = self:GetViewKey(tabName)
+    if self:IsRaidTier() then
+        local state = BigBiSList:GetViewState(key)
+        if state then return state end
+    end
     char.viewState[key] = char.viewState[key] or {}
     return char.viewState[key]
 end
@@ -1574,7 +1591,7 @@ function UI:ValidateSelection()
         BigBiSList:ApplyDetectedPlayerLevel()
     end
 
-    local activeTabs = (selection.mode == "leveling") and LEVELING_TAB_NAMES or ENDGAME_TAB_NAMES
+    local activeTabs = self:GetActiveTabNames()
     if tabName ~= "Settings" and not listContains(activeTabs, tabName) then
         tabName = (selection.mode == "leveling") and "Gear Guide" or "Upgrades"
     end
@@ -3239,6 +3256,19 @@ function UI:GetFilterAvailabilitySnapshot()
     end
 
     local selection = self:GetSelection()
+    if self:IsRaidTier() and selection.tab == "By Slot" then
+        local sources, zones, reputations = {}, {}, {}
+        for _, routes in pairs(BigBiSListData.runtime_indexes.raid.routes) do
+            for _, route in ipairs(routes) do
+                if route.method then sources[route.method] = true end
+                if route.activity then zones[route.activity] = true end
+                if route.reputation then reputations[route.reputation] = true end
+            end
+        end
+        self.currentAvailabilitySnapshot = {sourceTypes = sortedKeys(sources), zones = sortedKeys(zones),
+            reputations = sortedKeys(reputations), costs = {}, vendors = {}}
+        return self.currentAvailabilitySnapshot
+    end
     local filters = self:GetAvailabilityFilters()
     local phaseKey = normalizeTabName(selection.tab) == "Wishlist" and selection.phase or self:GetEffectivePhaseKey()
     if self.GetPackedFilterAvailability and selection.tab == "Gear Guide" and self:HasIndexedGear() then
@@ -3466,7 +3496,7 @@ end
 
 function UI:IsPassiveGearList(mode)
     return (mode == "leveling" or mode == "phase") and not self.slotComparison and self:IsPreparedBisList()
-        and (self:IsLevelingMode() or self:GetEffectivePhaseKey() == "PR")
+        and (self:IsLevelingMode() or self:GetEffectivePhaseKey() == "PR" or self:IsRaidTier())
 end
 
 function UI:HasAvailableNowFilter(tab)
@@ -3480,7 +3510,7 @@ function UI:MarkBrowseDisplayChanged()
 end
 
 function UI:ScheduleBrowseDisplay(reason)
-    if not self:IsPreparedBisList() then return false end
+    if not self:IsPreparedBisList() or self:IsRaidTier() then return false end
     local target = self.currentWorkspaceTarget
     if target and self:IsWorkspaceTargetActive(target) then
         self.currentFilterPayload = self:CreateFilterPayload(target.tab, target.selection, target.mode, target.owned)
@@ -4263,7 +4293,7 @@ function UI:GetListGrouping(tab, state, referenceOnly)
         if referenceOnly and (state.groupBy == nil or state.groupBy == "priority") then return "slot" end
         return state.groupBy or "priority"
     end
-    if state.groupBy == "dungeons" and not (self.IsDungeonView and self:IsDungeonView()) then return "slot" end
+    if state.groupBy == "dungeons" and not self:IsRaidTier() and not (self.IsDungeonView and self:IsDungeonView()) then return "slot" end
     return state.groupBy or (tab == "Wishlist" and "none" or "slot")
 end
 
@@ -4280,8 +4310,9 @@ function UI:GetGroupingDropdownItems()
     if tab == "By Slot" and BigBiSList.isForever and self:GetEffectivePhaseKey() == "PR" then
         values[#values + 1] = "dungeons"
     end
+    if tab == "By Slot" and self:IsRaidTier() then values = { "slot", "dungeons", "raids", "sets" } end
     local items = filterDropdownItems(values, { priority = "By priority", activity = "By activity", slot = "By slot",
-        dungeons = "Dungeons", none = "Ungrouped" },
+        dungeons = "Dungeons", raids = "Raids", sets = "Tier Sets", none = "Ungrouped" },
         self:GetListGrouping(tab, state, referenceOnly))
     if self:IsLevelingActivityView() and not self.levelingActivity then return items end
     items[#items+1] = { text = "Expand all sections", value = "expand", notCheckable = true }
@@ -4372,6 +4403,9 @@ function UI:GetNavigationContextKey()
         and (BigBiSList.GetSelectedLevelingLevel and BigBiSList:GetSelectedLevelingLevel() or MAX_LEVELING_LEVEL)
         or selection.phase
     local key = { self:GetViewKey(), tostring(selection.mode), tostring(selection.class), tostring(selection.spec), tostring(progression) }
+    if key[1] == "bisList" and self:IsRaidTier() then
+        key[#key + 1] = self:GetViewState().groupBy or "slot"
+    end
     if key[1] == "bisList" and BigBiSList.ForeverGearRating and selection.phase == "PR" then
         key[#key + 1] = self:GetBisPurpose(selection)
     end
@@ -4436,15 +4470,22 @@ function UI:CaptureNavigationState()
     end
     self.navigationStates = self.navigationStates or {}
     self.navigationStates[contextKey] = state
+    if self.renderModel and self.renderModel.raid and self.renderModel.contextKey == contextKey then
+        BigBiSList:GetCharacterDB().raidViewport = {context = contextKey, scroll = state.scroll}
+    end
     return state
 end
 
 function UI:SavePreparedViewport()
     local model, scroll = self.renderModel, self.contentScroll
-    if not BigBiSList.isForever or not model or not model.packed or self.pendingNavigation
+    if not BigBiSList.isForever or not model or not (model.packed or model.raid) or self.pendingNavigation
         or not scroll or not scroll:IsShown() then return end
     local context = self:GetNavigationContextKey()
     if model.contextKey ~= context then return end
+    if model.raid then
+        BigBiSList:GetCharacterDB().raidViewport = {context = context, scroll = scroll:GetVerticalScroll()}
+        return
+    end
     BigBiSList:GetCharacterDB().preparedViewport = {context = context, scroll = scroll:GetVerticalScroll()}
     self.savedViewportApplied = true
 end
@@ -4467,7 +4508,7 @@ function UI:BeginNavigationChange(reason, leavingComparison)
     -- change can use that history without painting its hidden inspector again.
     if not self.pendingNavigation and not (leavingComparison and comparisonClosed) then self:CaptureNavigationState() end
     self.deferredEndgameSelection = nil
-    local restore = reason == "tab" or reason == "content-mode" or reason == "activity-overview"
+    local restore = BigBiSList.isForever and reason == "phase" or reason == "tab" or reason == "content-mode" or reason == "activity-overview"
     self.pendingNavigation = { restore = restore, reset = not restore }
     if reason ~= "filter" then self:ClearSelectedRow() end
 end
@@ -4704,6 +4745,12 @@ function UI:SetPhase(phaseKey)
     if phaseKey == self:GetSelection().phase then return end
     self:BeginNavigationChange("phase")
     BigBiSList:SetSelection(nil, nil, phaseKey, nil)
+    if BigBiSList.isForever then
+        self:SyncSearchBox()
+        self.currentAvailabilitySnapshot = nil
+        self.workspacePlan, self.workspaceSettled = nil, nil
+        self.currentWorkspaceTarget, self.preparedControls = nil, nil
+    end
     self:Invalidate("query", "phase")
     self:ScheduleRefresh(nil, "phase")
 end
@@ -4718,6 +4765,7 @@ function UI:SetLevelingLevel(level)
 end
 
 function UI:SetTab(tabName, reason)
+    if self:IsRaidTier() and BigBiSList:NormalizeWorkspaceTab(tabName, "endgame") == "Enhance" then return end
     if BigBiSList.isForever and tabName == "Settings" then self:OpenSettings(); return end
     if self.settingsSelection then self:ReturnFromSettings() end
     local requested = tabName
@@ -4849,6 +4897,7 @@ function UI:ToggleSlot(slotName)
 end
 
 function UI:ClearFilters()
+    if self:IsRaidTier() then self:GetViewState().newOnly = nil end
     self:BeginNavigationChange("filter")
     self.searchSerial = (self.searchSerial or 0) + 1
     local filters = self:GetFilters()
@@ -6279,7 +6328,8 @@ function UI:RequestLevelingGuideSummary(class, spec, level, filters)
 end
 
 function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, includeSummary, workspace, pendingItems)
-    if data and rawget(data, "enhancementPlan") then return end
+    if data and (rawget(data, "enhancementPlan")
+        or rawget(data, "phase") == "raid-1" and not rawget(data, "stat_swap")) then return end
     local service = BigBiSList.ForeverGearRating
     if not service or not data then return end
     local evaluated = data.gearAction or data.gearSwap or data.stat_swap or data.targetVerdict and data.targetVerdict.swap
@@ -7819,6 +7869,12 @@ function UI:RenderListModel(model)
             navigation = { scroll = 0 }
             self:ClearSelectedRow()
         end
+        if model.raid and not self.raidViewportApplied and (not pending or pending.restore) then
+            local saved = BigBiSList:GetCharacterDB().raidViewport
+            if type(saved) == "table" and saved.context == contextKey and type(saved.scroll) == "number"
+                and saved.scroll >= 0 and saved.scroll < math.huge then navigation = saved end
+            self.raidViewportApplied = true
+        end
         local restore = pending and pending.restore or not pending and deferred and deferred.contextKey == contextKey
         if restore then
             self:ClearSelectedRow()
@@ -8878,6 +8934,7 @@ function UI:RenderPhaseTab()
     local selection = self:GetSelection()
     local filters = self.currentFilterPayload or self:BuildFilterPayload()
     self.currentOwned = filters.ownedItems
+    if self:IsRaidTier() then return self:RenderRaidTier(selection, filters) end
     if self.RenderEndgamePage and self:RenderEndgamePage("phase", selection, filters) then return end
     local groups = self:RequestViewQuery("phase", function() return BigBiSList:GetPhaseRows(selection.class, selection.spec, selection.phase, filters) end)
     if not groups then return end
@@ -10207,6 +10264,9 @@ function UI:BuildWishlistModel(selection, filters, target, request)
     local wishlist = filters.wishlistItems or {}
     local rows = BigBiSList:GetWishlistRows(wishlist, selection.class, selection.spec, selection.phase, filters)
     local pending = {}
+    if BigBiSList.isForever and selection.phase == "raid-1" and selection.mode ~= "leveling" then
+        self:ApplyRaidWishlist(rows, selection)
+    end
     if BigBiSList.isForever then
         local checkpoint = BigBiSList.ForeverGearRating:GetWorkCheckpoint()
         for _, row in ipairs(rows) do
@@ -11336,7 +11396,7 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
     block.body:Hide()
     local selection = self:GetItemContext()
     local livePhase = BigBiSList.GetCurrentPhaseKey and BigBiSList:GetCurrentPhaseKey()
-    local phases = BigBiSList:GetPhaseOrder()
+    local phases = self:GetRankingPhases(selection.phase)
     local allUses = BigBiSList.GetItemUses and BigBiSList:GetItemUses(itemId, selection.phase) or {}
     local width = math.max(180, (parent:GetWidth() or DETAILS_WIDTH) - 16)
     local specWidth = math.min(92, width * 0.3)
@@ -12535,7 +12595,7 @@ function UI:CreatePhaseBar(frame)
     host:SetSize(280, 28)
     self.phaseBar = host
     self.phaseButtons = {}
-    local widths = { PR = 68, T4 = 54, T5 = 54, T6 = 54, ZA = 68, SWP = 60 }
+    local widths = { ["raid-1"] = 92, PR = 68, T4 = 54, T5 = 54, T6 = 54, ZA = 68, SWP = 60 }
     local options = {}
     for _, phaseKey in ipairs(BigBiSList:GetPhaseOrder()) do
         local phase = phaseKey
@@ -12781,7 +12841,7 @@ function UI:CreateListToolbar(parent)
             local tab = self:GetSelection().tab
             local value = self:GetListGrouping(tab, self:GetViewState(), self.renderModel and self.renderModel.referenceOnly)
             return ({ slot = "By slot", source = "By activity", activity = "By activity", priority = "By priority",
-                dungeons = "Dungeons", none = "Ungrouped" })[value]
+                dungeons = "Dungeons", raids = "Raids", sets = "Tier Sets", none = "Ungrouped" })[value]
         end,
         function() return self:GetGroupingDropdownItems() end,
         function(value) self:SelectGrouping(value) end)
@@ -12797,7 +12857,9 @@ function UI:CreateListToolbar(parent)
     end)
     self.slotPickerButton:Hide()
     self.upgradesViewButton = widgets:CreateTextButton(toolbar, "Browse items", 116, 28, function()
-        self:ToggleUpgradesView()
+        if self:IsRaidTier() then
+            self:SetViewStateValue(nil, "newOnly", not self:GetViewState().newOnly)
+        else self:ToggleUpgradesView() end
     end)
     self.upgradesViewButton:Hide()
     self.earlierCheckbox = widgets:CreateCheckbox(toolbar, "Include earlier recommendations", 224, function(value)
@@ -12824,12 +12886,12 @@ function UI:LayoutPrimaryControls()
         and self.hasNextUpgradeActions
     local showingActions = switchUpgradesView and (browse and self:GetViewState().availableNow == true
         or not browse and self.upgradesView ~= "list")
-    local sortVisible = not showingActions and not dungeons and not (BigBiSList.isForever and tab == "Enhance")
+    local sortVisible = not (self:IsRaidTier() and tab == "By Slot") and not showingActions and not dungeons and not (BigBiSList.isForever and tab == "Enhance")
     local groupVisible = not showingActions and (tab == "Upgrades" or tab == "By Slot" or tab == "Wishlist" or tab == "Gear Guide")
     local primary = tab == "Upgrades" and self.upgradeModeDropdown or (tab == "Wishlist" and self.wishlistRelevanceDropdown)
     if self.bisPurposeDropdown then
         self.bisPurposeDropdown:Hide()
-        if (tab == "By Slot" or tab == "Enhance") and self:GetEffectivePhaseKey() == "PR" or browse and tab == "Gear Guide" then
+        if tab == "By Slot" or tab == "Enhance" and self:GetEffectivePhaseKey() == "PR" or browse and tab == "Gear Guide" then
             primary = self.bisPurposeDropdown
         end
     end
@@ -12849,10 +12911,12 @@ function UI:LayoutPrimaryControls()
         place(self.slotPickerButton, x, 0)
         x = x + self.slotPickerButton:GetWidth() + gap
     end
-    self.upgradesViewButton:SetShown(availabilityFilter or switchUpgradesView)
+    local tierFilter = self:IsRaidTier() and tab == "By Slot"
+    self.upgradesViewButton:SetShown(tierFilter or availabilityFilter or switchUpgradesView)
     self.upgradesViewButton:SetSelected(availabilityFilter and self:GetViewState().availableNow == true)
-    if availabilityFilter or switchUpgradesView then
-        self.upgradesViewButton.label:SetText(showingActions and "Browse items" or "Available now")
+    if tierFilter or availabilityFilter or switchUpgradesView then
+        if tierFilter then self.upgradesViewButton:SetSelected(self:GetViewState().newOnly == true) end
+        self.upgradesViewButton.label:SetText(tierFilter and "New this tier" or showingActions and "Browse items" or "Available now")
         place(self.upgradesViewButton, x, 0)
         x = x + self.upgradesViewButton:GetWidth() + gap
     end
@@ -13071,6 +13135,11 @@ end
 
 function UI:GetVisibleFilterControlKeys()
     local tabName = normalizeTabName((self:GetSelection() or {}).tab)
+    if tabName == "By Slot" and self:IsRaidTier() then
+        local controls = {"owned", "slot", "source", "zone"}
+        if #(self:GetFilterAvailabilitySnapshot().reputations or {}) > 0 then controls[#controls + 1] = "reputation" end
+        return controls
+    end
     if tabName == "Upgrades" then
         return { "upgrade", "owned", "rank", "usefulness", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
     elseif tabName == "By Slot" then
@@ -13673,7 +13742,8 @@ function UI:PrepareRememberedWorkspace()
     local mode = self:IsLevelingMode() and "leveling" or "endgame"
     local plan = {}
     local function append(currentMode, remembered)
-        local tabs = currentMode == "leveling" and LEVELING_TAB_NAMES or ENDGAME_TAB_NAMES
+        local tabs = currentMode == "leveling" and LEVELING_TAB_NAMES
+            or selection.phase == "raid-1" and {"Equipped", "Wishlist"} or ENDGAME_TAB_NAMES
         for _, tab in ipairs(tabs) do
             if tab ~= "Enhance" and tab == remembered then plan[#plan + 1] = {tab, currentMode} end
         end

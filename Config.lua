@@ -67,6 +67,14 @@ local ENDGAME_PHASE_KEYS = {
 
 if BigBiSList.isForever then
     ENDGAME_PHASE_KEYS = {}
+    -- The raid browser consumes independent collection evidence. Register it
+    -- only when loaded, without changing the compiled PR Guide inputs.
+    if BigBiSListData.runtime_indexes and BigBiSListData.runtime_indexes.raid then
+        local phases = BigBiSListData.phases
+        if phases[#phases].key ~= "raid-1" then
+            phases[#phases + 1] = {key = "raid-1", name = "Raid Tier 1"}
+        end
+    end
     for _, phase in ipairs(BigBiSListData.phases or {}) do
         ENDGAME_PHASE_KEYS[phase.key] = true
     end
@@ -392,6 +400,9 @@ local function normalizeContentModeState(char)
     end
 
     selection.phase = recoverEndgamePhase(char)
+    if BigBiSList.isForever and selection.phase ~= "PR" and endgameTab == "Enhance" then
+        endgameTab = "By Slot"
+    end
     selection.endgamePhase = nil
     selection.mode = mode
     selection.lastTabs.endgame = endgameTab
@@ -1252,7 +1263,16 @@ function BigBiSList:GetViewState(viewName)
     end
     local viewKey = normalizeViewStateKey(viewName)
     if self.isForever and viewKey == "upgrades" then viewKey = "bisList" end
-    return viewKey and activeCharacterDB().viewState[viewKey] or nil
+    local char = activeCharacterDB()
+    if self.isForever and viewKey and self:GetEffectivePhaseKey() == "raid-1" then
+        if type(char.raidViews) ~= "table" then char.raidViews = {} end
+        if type(char.raidViews[viewKey]) ~= "table" then
+            char.raidViews[viewKey] = {}
+            applyDefaults(char.raidViews[viewKey], self.defaults.char.viewState[viewKey] or {})
+        end
+        return char.raidViews[viewKey]
+    end
+    return viewKey and char.viewState[viewKey] or nil
 end
 
 function BigBiSList:IsInspectorVisible()
@@ -1283,12 +1303,24 @@ function BigBiSList:SetSelection(className, specName, phaseKey, tabName)
         if phaseKey == LEVELING_PHASE_KEY then
             setContentModeOnChar(activeCharacterDB(), "leveling")
         elseif isEndgamePhaseKey(phaseKey) then
+            if self.isForever and selection.phase ~= phaseKey then
+                local tabs = type(selection.phaseTabs) == "table" and selection.phaseTabs or {}
+                selection.phaseTabs = tabs
+                tabs[selection.phase] = selection.lastTabs.endgame
+                local restored = tabs[phaseKey]
+                if not tabIsValidForMode(restored, "endgame") or restored == "Enhance" and phaseKey ~= "PR" then
+                    restored = "By Slot"
+                end
+                selection.lastTabs.endgame = restored
+                if selection.mode == "endgame" then selection.tab = restored end
+            end
             selection.phase = phaseKey
         end
     end
     if tabName then
         local normalizedTab = self:NormalizeWorkspaceTab(tabName, selection.mode)
-        if tabIsValidForMode(normalizedTab, selection.mode) then
+        if tabIsValidForMode(normalizedTab, selection.mode)
+            and not (self.isForever and normalizedTab == "Enhance" and selection.phase ~= "PR") then
             selection.tab = normalizedTab
             selection.lastTabs[selection.mode] = normalizedTab
             if self.isForever and selection.mode == "endgame" and normalizeTabName(tabName) == "Upgrades" then
