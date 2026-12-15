@@ -32,3 +32,14 @@ for kind,statement in [('statements',True),('branches',False)]:
 print(metrics)
 r.dump(out/'receipt.json',dict(inputs=inputs,vm=r.digest(vm),model=m,metrics=metrics,changed=[[*k,b[k]&~a[k]] for k in a if b[k]&~a[k]]))
 
+
+fault = r.mutation_copy(runtime, out, "missing-status", "ForeverEnhancements.lua", [
+    ('if aura.expirationTime == 0 then return true end', 'if aura.expirationTime == 0 then return false end')])
+res, log = r.run_once(out, 'fault', [lua, driver, fault, 'supply-routes', 'absent', '71427'],inputs)
+assert res['exit'] and 'absent/apply first displayed Missing instead of Active' in log.read_text(),log.read_text()[-500:]
+for mode in ('endgame','leveling'):
+    probe=out/(mode+'.tsv')
+    rec, log = r.run_once(out,mode,[vm,r.PLAN28_BROWSE,runtime,mode,'-','71427','roster'],inputs,
+        extra_env={'BBL_COVERAGE_LOG':str(probe),'BBL_COVERAGE_ROOT':str(runtime)},files=(probe,))
+    assert rec['exit']==0,log.read_text()[-450:]
+    print(log.read_text()[-100:])
