@@ -41,7 +41,7 @@ return function(H, ui, addon, rating)
     assert(ui.renderModel.rowCount == 0, "Earlier gear bypassed New this tier")
     injected.order, route.new = 4, true
     ui:RenderRaidTier(selection, ui:BuildFilterPayload())
-    assert(ui.renderModel.rowCount == 0, "Fourth choice promoted into Top 3")
+    assert(ui.renderModel.rowCount == 1, "Eligible fourth choice lost after filtering the first three")
     item[4], route.verified = priorStatus, priorRoute
     profile["raid-1"], published.sources.raidFixture = original, nil
     ui.topThreeButton:Click(); H.settle()

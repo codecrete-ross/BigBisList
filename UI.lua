@@ -275,7 +275,7 @@ local QUALITY_COLORS = {
 local RANK_FILTER_LABELS = {
     all = "All ranks",
     bis = "BiS only",
-    ranked = BigBiSList.isForever and "Alternatives" or "Alts only",
+    ranked = BigBiSList.isForever and "Guide alternatives" or "Alts only",
     situational = "Sidegrades",
     pvp = "PvP only",
     unrealistic = "Hard to obtain",
@@ -3425,6 +3425,45 @@ function UI:ValidateReputationFilter()
     return false
 end
 
+function UI:GetRecommendationSource(phase)
+    local preferences = BigBiSList:GetCharacterDB().recommendationSources
+    if type(preferences) ~= "table" then return "guide" end
+    return preferences and preferences[phase] == "combined" and "combined" or "guide"
+end
+
+function UI:GetExpandedRecommendationSlots(selection)
+    local scope = self.expandedRecommendationScope
+    if scope and scope.class == selection.class and scope.spec == selection.spec
+        and scope.phase == selection.phase and scope.purpose == self:GetBisPurpose(selection) then
+        return self.expandedAlternativeSlots
+    end
+end
+
+function UI:ChooseRecommendationSource(source, slot)
+    local phase = self:GetEffectivePhaseKey()
+    if phase ~= "PR" or not self:IsPublishedBisList() then return end
+    local character = BigBiSList:GetCharacterDB()
+    self:BeginNavigationChange("filter")
+    if slot then
+        local selection = self:GetSelection()
+        local slots = {}
+        -- A request may still own the previous filter table while its replacement loads.
+        for key in pairs(self:GetExpandedRecommendationSlots(selection) or {}) do slots[key] = true end
+        self.expandedRecommendationScope = {class=selection.class, spec=selection.spec,
+            phase=selection.phase, purpose=self:GetBisPurpose(selection)}
+        self.expandedAlternativeSlots = slots
+        slots[slot] = not slots[slot] or nil
+        if not next(slots) then self.expandedAlternativeSlots=nil end
+    else
+        if type(character.recommendationSources) ~= "table" then character.recommendationSources = {} end
+        character.recommendationSources[phase] = source == "combined" and "combined" or "guide"
+        self.expandedAlternativeSlots = nil
+    end
+    if self.contentListLayer then self.contentListLayer:Hide() end
+    self:Invalidate("query", "recommendation source")
+    self:ScheduleRefresh(nil, "recommendation source")
+end
+
 function UI:CreateFilterPayload(tab, selection, mode, owned, snapshot)
     local filters = self:GetFilters(tab)
     local char = BigBiSList:GetCharacterDB()
@@ -3465,6 +3504,10 @@ function UI:CreateFilterPayload(tab, selection, mode, owned, snapshot)
     end
     if BigBiSList.isForever and mode ~= "leveling" and tab == "By Slot" then
         payload.shortlist = true
+        if selection.phase == "PR" then
+            payload.guideOnly = self:GetRecommendationSource(selection.phase) == "guide" or nil
+            payload.alternativeSlots = payload.guideOnly and self:GetExpandedRecommendationSlots(selection) or nil
+        end
         payload.purpose = self:GetBisPurpose(selection)
         if filters.situation and filters.situation ~= "all" then
             local _, labels = self:GetSituationChoices(selection)
@@ -3506,6 +3549,8 @@ function UI:HasAvailableNowFilter(tab)
 end
 
 function UI:MarkBrowseDisplayChanged()
+    local check = self.upgradeCheck
+    if check and check.job then check.job:Cancel("filters changed") end
     self.browseDisplayRevision = (self.browseDisplayRevision or 0) + 1
 end
 
@@ -3635,7 +3680,8 @@ function UI:GetWorkspaceTarget(tab, mode)
     if unified then
         filters = {ownedItems = owned, faction = filters.faction, race = filters.race, class = filters.class,
             level = filters.level, _leveling = filters._leveling, endgamePhase = filters.endgamePhase,
-            shortlist = filters.shortlist, purpose = filters.purpose}
+            shortlist = filters.shortlist, purpose = filters.purpose, guideOnly = filters.guideOnly,
+            alternativeSlots = filters.alternativeSlots}
         presentation = {groupBy = "slot", sort = "stat_rank", sortDirection = "asc"}
     end
     local target = {key = key, tab = tab, mode = mode, selection = selection, phase = phase, level = level, owned = owned,
@@ -3778,6 +3824,22 @@ function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope
     local encounter = BigBiSList:GetEncounterSignature()
     local published = BigBiSListData.published_gear
     local variants = (kind == "bis-list-rows" or kind == "endgame-phase") and published and published.variant_signature
+    if kind == "checked-upgrades" then
+        -- An exact item keeps its verdict when the player narrows the
+        -- table, changes sort order or opts into additional candidates.
+        return rating:SavedInputKey(kind, scope, selection.class, selection.spec, phase, level,
+            filters.purpose, published and published.variant_signature, self:GetProgressionCacheKey(),
+            self:GetDefenseSignature(), scorer and scorer:GetPlayerTalentSignature(),
+            player and player.spec, player and player.level, access.playerRace, access.playerSide,
+            access.professions, BigBiSList:GetGuideMarket(access.playerSide), encounter,
+            rating:SavedGearKey(owned), items)
+    end
+    if kind == "bis-list-rows" and phase == "PR" and filters and filters.guideOnly and not filters.alternativeSlots then
+        -- This page contains only the published rows. The live display
+        -- supplies ownership and applies character filters after restore.
+        return rating:SavedInputKey(kind, "published/1", selection.class, selection.spec, phase,
+            filters.purpose, filters.race, filters.faction, variants, self:GetProgressionCacheKey())
+    end
     return rating:SavedInputKey(kind, "complete-sections", selection.class, selection.spec, phase, level, filters, scope,
         state.groupBy, state.sort, state.sortDirection, state.activitySort,
         target and target.upgradesView or (not target and self.upgradesView), density, target and target.mode or selection.mode, self:GetProgressionCacheKey(), self:GetDefenseSignature(),
@@ -7162,6 +7224,23 @@ function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
     header.label:ClearAllPoints()
     header.label:SetPoint("LEFT", header, "LEFT", 28, 0)
     local controlsWidth = header.compareSlot and 110 or 8
+    local sourceSlot = entry and entry.alternativeSlot
+    if sourceSlot and not header.alternativeButton then
+        header.alternativeButton = widgets:CreateTextButton(header, "Addon picks", 104, 26, function(button)
+            local owner = button:GetParent()
+            if UI:IsCurrentRenderFrame(owner) then
+                UI:ChooseRecommendationSource(nil, owner.__bigBisBoundRenderEntry.alternativeSlot)
+            end
+        end)
+        header.alternativeButton:SetPoint("RIGHT", header.compareButton, "LEFT", -4, 0)
+    end
+    if header.alternativeButton then
+        header.alternativeButton:SetShown(sourceSlot ~= nil)
+        if sourceSlot then
+            header.alternativeButton.label:SetText(entry.alternativesShown and "Hide picks" or "Addon picks")
+            controlsWidth = controlsWidth + 108
+        end
+    end
     local ties = entry and entry.tieCount
     if ties and not header.tieButton then
         header.tieButton = widgets:CreateTextButton(header, "", 92, 26, function(button)
@@ -7641,7 +7720,24 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
         local height = 12 + 14 * math.ceil(#text / math.max(1, math.floor(width / 7)))
         self:AddListRenderEntry(model, { kind = "note", text = text, height = math.max(28, height) })
     end
-    if groupBy == "none" then
+    if groupBy == "catalog" then
+        local groups = {{}, {}, {}}
+        for _, row in ipairs(rows) do
+            if checkpoint then checkpoint() end
+            local group = groups[row.discoveryPending and 3 or row.published_pick and 1 or 2]
+            group[#group+1] = row
+        end
+        for index, title in ipairs({"Guide recommendations", "Other equipment", "Provisional discoveries"}) do
+            if #groups[index] > 0 then
+                self:AddListSection(model, title, mode, false, "catalog/"..index)
+                for _, row in ipairs(self:SortDisplayRows(groups[index], mode, target, opportunities)) do
+                    if checkpoint then checkpoint() end
+                    self:AddListRow(model, row, mode, target.density)
+                end
+                self:AddListGap(model)
+            end
+        end
+    elseif groupBy == "none" then
         local sorted = self:SortDisplayRows(rows, mode, target, opportunities)
         if guide then self:AddGearGuideRows(model, sorted, "all")
         else
@@ -7657,6 +7753,9 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
             if checkpoint then checkpoint() end
             local title = defaultTitle
             if groupBy == "activity" or groupBy == "source" then
+                if mode == "phase" and BigBiSList.isForever then
+                    BigBiSList.ForeverGearRating:HydrateSavedRow(row, checkpoint)
+                end
                 title = BigBiSList:GetActivityGroup(row)
             elseif groupBy == "slot" then title = self:GetRowSlotDisplay(row)
             elseif groupBy == "priority" then
@@ -7702,6 +7801,13 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
             local heading = groupBy == "slot" and target and target.slotHeadings and target.slotHeadings[title]
             local section = self:AddListSection(model, heading and heading.title or displayed, mode, nil, title)
             if heading then section.tieSlot, section.tieCount, section.tiesExpanded = title, heading.tied, heading.expanded end
+            if shortlist and filters.guideOnly and trim(filters.search) == "" then
+                section.alternativeSlot = title
+                section.alternativesShown = filters.alternativeSlots and filters.alternativeSlots[title]
+                if not groups[title] or #groups[title] == 0 then
+                    self:AddListRenderEntry(model, {kind="note", text="No guide picks match this slot.", height=24})
+                end
+            end
             if groupBy == "slot" and mode ~= "leveling" then
                 groups[title] = groups[title] or {}
                 model.activeSection.compareSlot = groups[title][1] and groups[title][1].slot or title
@@ -8244,6 +8350,9 @@ function UI:SortDisplayRows(rows, mode, target, opportunities)
         return sortedRows
     end
     local function less(a, b)
+        if mode == "phase" and target and target.guideOrder and (not not a.published_pick) ~= (not not b.published_pick) then
+            return a.published_pick ~= nil
+        end
         if sortKey == "best_upgrade" then
             local gains = opportunities and opportunities.gains
             local av = gains and gains[a.variant_id or tostring(a.item_id)]
@@ -8271,6 +8380,15 @@ function UI:SortDisplayRows(rows, mode, target, opportunities)
                 local bSlot = self:GetDisplaySortValue(b, "slot", mode)
                 if aSlot ~= bSlot then return aSlot < bSlot end
                 return (a.slot or "") < (b.slot or "")
+            end
+            if mode == "phase" and target and target.guideOrder and a.published_pick and b.published_pick then
+                local left = a.published_pick.order or a.slotRank
+                local right = b.published_pick.order or b.slotRank
+                if left ~= right then
+                    if direction == "desc" then return left > right end
+                    return left < right
+                end
+                return originalOrder[a] < originalOrder[b]
             end
             local aRank, bRank
             if rankSort then aRank, bRank = rankSort[a] or nil, rankSort[b] or nil
@@ -12071,7 +12189,16 @@ function UI:ApplySearchDraft(filters)
     self.searchSerial = (self.searchSerial or 0) + 1
     local query = self:GetSearchQuery(filters.searchText)
     if query == (filters.search or "") then return end
+    local restore = self:IsPublishedBisList() and self:GetNavigationContextKey()
+    local starting = (filters.search or "") == ""
     self:BeginNavigationChange("filter")
+    if restore and starting then
+        self.beforeCatalogSearch = {key=restore, navigation=self.navigationStates and self.navigationStates[restore]}
+    elseif restore and query == "" and self.beforeCatalogSearch and self.beforeCatalogSearch.key == restore then
+        self.navigationStates[restore] = self.beforeCatalogSearch.navigation
+        self.pendingNavigation = {restore=true}
+        self.beforeCatalogSearch = nil
+    end
     filters.search = query
     self:RefreshListChoice("search")
 end
@@ -12829,7 +12956,21 @@ function UI:CreateListToolbar(parent)
                 if self:IsPreparedBisList() then self:SetBrowsePurpose(value) else self:SetBisPurpose(value) end
             end)
         self.bisPurposeDropdown:Hide()
-        self.topThreeButton = widgets:CreateTextButton(toolbar, "Top 3 per slot", 104, 28, function()
+        self.recommendationDropdown = widgets:CreateDropdown("BigBiSListRecommendationSource", toolbar, 156,
+            function() return self:GetRecommendationSource(self:GetEffectivePhaseKey()) == "combined"
+                and "Guide + addon picks" or "Guide picks" end,
+            function()
+                local guide = self:GetRecommendationSource(self:GetEffectivePhaseKey()) == "guide"
+                return {{text="Guide picks", value="guide", checked=guide},
+                    {text="Guide + addon picks", value="combined", checked=not guide}}
+            end,
+            function(source) self:ChooseRecommendationSource(source) end)
+        self.recommendationDropdown:Hide()
+        self.checkUpgradesButton = widgets:CreateTextButton(toolbar, "Check upgrades", 134, 28, function()
+            self:CheckEndgameUpgrades()
+        end)
+        self.checkUpgradesButton:Hide()
+        self.topThreeButton = widgets:CreateTextButton(toolbar, "Top 3", 64, 28, function()
             local active = self:GetViewState().topThree == true
             self:SetViewStateValue(nil, "topThree", not active)
         end)
@@ -12938,6 +13079,23 @@ function UI:LayoutPrimaryControls()
         self.groupDropdown:Show(); self.groupDropdown:Refresh()
         optional[#optional + 1] = self.groupDropdown
     end
+    if self.recommendationDropdown then
+        local shown = browse and self:IsPublishedBisList() and self:GetEffectivePhaseKey() == "PR" and not dungeons
+        self.recommendationDropdown:SetShown(shown)
+        if shown then
+            self.recommendationDropdown:Refresh()
+            optional[#optional + 1] = self.recommendationDropdown
+        end
+    end
+    if self.checkUpgradesButton then
+        local showCheck = browse and self:IsPublishedBisList() and self:GetEffectivePhaseKey() == "PR"
+            and not dungeons and (search or "") == ""
+        self.checkUpgradesButton:SetShown(showCheck)
+        if showCheck then
+            self:UpdateUpgradeCheck()
+            optional[#optional + 1] = self.checkUpgradesButton
+        end
+    end
     if primary then
         primary:SetParent(self.listToolbar)
         primary:Show(); primary:Refresh()
@@ -12951,7 +13109,9 @@ function UI:LayoutPrimaryControls()
             optional[#optional + 1] = self.topThreeButton
         end
     end
-    if self.earlierCheckbox and ((tab == "Upgrades" and not showingActions) or tab == "By Slot") then
+    -- Pre-Raid is the first Forever tier, so it has no earlier recommendations.
+    local firstTier = BigBiSList.isForever and self:GetEffectivePhaseKey() == "PR"
+    if self.earlierCheckbox and not firstTier and ((tab == "Upgrades" and not showingActions) or tab == "By Slot") then
         self.earlierCheckbox:SetChecked(self:GetFilters().includeEarlier == true)
         self.earlierCheckbox:Show()
         optional[#optional + 1] = self.earlierCheckbox

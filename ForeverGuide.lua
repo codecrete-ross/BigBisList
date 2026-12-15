@@ -1385,6 +1385,9 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Guide-only browsing and literal encoding preserve all decoded catalog and rank bytes.
+    ["8cd72ff1eba46eec77009b66b376f17f94451e90038ad09dca8eff6f2a773f67"] =
+        "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474",
     -- Plan 34 changed only the generated headers and guards. Tooltip
     -- presentation is versioned separately from the numerical records.
     ["00b40fbee31d0dda465e3eb8f57630219e149cbbb17000e22d58a58748d08efc"] =
@@ -2411,7 +2414,9 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                 meta.hydrate, meta.__index = hydrate, function(row, key)
                     if endgame and endgameProjectionFields[key] then return nil end
                     if endgame and endgameOnDemand[key] then
-                        local part = meta.readField(row, key, rating:GetWorkCheckpoint())
+                        -- Lua 5.1 cannot yield from __index. Bulk consumers
+                        -- explicitly hydrate with a checkpoint before grouping.
+                        local part = meta.readField(row, key)
                         rawset(row, key, part)
                         return part
                     end

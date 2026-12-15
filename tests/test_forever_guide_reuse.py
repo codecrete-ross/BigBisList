@@ -17,6 +17,16 @@ from tools import forever_regression as regression
 guide = reuse.producer
 
 
+class GuideLiteralTests(unittest.TestCase):
+    def test_long_literal_boundaries(self):
+        prefix = b"a" * 8192
+        for chunk in (prefix, prefix + b'"\\', prefix + b"]=", prefix + b"==]"):
+            self.assertEqual(guide.chunk_literal(chunk), b"[==[" + chunk + b"]==]")
+        for chunk in (prefix[:-1], prefix + b"]==]", prefix + b"]==", prefix + b"\r",
+                      b"\n" + prefix, prefix + b"\t", prefix + b"\x00"):
+            self.assertEqual(guide.chunk_literal(chunk), guide.lua_string(chunk.decode("ascii")).encode())
+
+
 class GuideReuse(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()

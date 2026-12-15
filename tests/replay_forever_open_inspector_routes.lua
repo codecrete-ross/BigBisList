@@ -53,7 +53,7 @@ local scrollOffset = 24
 local purposeCodes = {survival='S', threat='T'}
 local purposeLabels = {S='Survivability', T='Threat'}
 local scopes = {all='A', recommended='R'}
-local scopeLabels = {A='All candidates', R='Recommended'}
+local scopeLabels = {A='All candidates', R='Guide picks'}
 local references = {
     A={key='Finger0', id=12548, name="Magni's Will"},
     B={key='Finger1', id=22255, name='Magma Forged Band'},

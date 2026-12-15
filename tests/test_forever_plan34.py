@@ -25,7 +25,12 @@ showNative(GameTooltip,"item:226970","GetInventoryItem",{"player",9})
 H.settle()
 local state=assert(GameTooltip.__bigBisListState)
 local probe=dofile("tests/forever_publication_probe.lua")(addon,GameTooltip)
+local lines=(state.expanded and state.expandedAdvice or state.normalAdvice).lines
+probe:dispatch(state, {}, "queued", H.now-1)
+probe:dispatch(state, lines, "queued", H.now)
+probe:dispatch(state, lines, "paint", H.now+0.05)
 probe:observe(0)
+assert(probe.firstLayout[probe.final].queued==H.now and probe.firstLayout[probe.final].paint==H.now+0.05)
 local original=assert(probe.final)
 local function compare(link, purpose)
     probe:comparison(state,{class=state.player.class,spec=state.player.spec,purpose={id=purpose}},
@@ -41,6 +46,7 @@ probe:observe(50)
 assert(probe.final==original)
 state.revision=addon.ForeverScoring.revision
 probe:observe(200)
+assert(not probe.firstLayout[probe.final])
 assert(probe.final~=original and probe.seen[probe.final]==200 and probe.seen[original]==0)
 """)
 

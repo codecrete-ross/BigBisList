@@ -1,7 +1,7 @@
 -- Measure visible, current advice separately from a native section that
 -- remains on screen through a change of equipment or tooltip ownership.
 return function(addon, tooltip, currentResult)
-    local probe = {seen={}, ready={}, decisions={}, primary={}}
+    local probe = {seen={}, ready={}, decisions={}, primary={}, layout={}, firstLayout={}}
     local rating = addon.ForeverGearRating
     local function identity(state)
         return table.concat({state.sectionKey, state.itemId, state.link or "", tostring(state.revision),
@@ -41,6 +41,18 @@ return function(addon, tooltip, currentResult)
             end
         end
     end
+    -- Bind dispatch and painting to the exact row array eventually seen.
+    -- Replacing a queued section must not credit a discarded presentation.
+    function probe:dispatch(state, lines, stage, now)
+        if not valid(state) or not lines then return end
+        local trace = self.layout[lines]
+        local key = identity(state)
+        if not trace or trace.key ~= key then
+            trace = {key=key}
+            self.layout[lines] = trace
+        end
+        trace[stage] = trace[stage] or now
+    end
     function probe:observe(elapsed)
         if not tooltip:IsShown() then return end
         self.native = self.native or elapsed
@@ -66,6 +78,8 @@ return function(addon, tooltip, currentResult)
                 if verdict == "loading" or verdict == "stats unavailable" or verdict == "unavailable"
                     or verdict == "unconfirmed" or verdict == "" then return end
                 if (self.primary[key] and self.primary[key] == result) or (not self.primary[key] and index == 1) then
+                    local trace = self.layout[mode.lines]
+                    if not self.seen[result] and trace and trace.key == key then self.firstLayout[result] = trace end
                     self.seen[result] = self.seen[result] or elapsed
                     if state.settled then
                         self.settled = self.final == result and self.settled or elapsed
@@ -79,6 +93,11 @@ return function(addon, tooltip, currentResult)
     function probe:report(label, start)
         local function ms(value) return value and ("%.2f"):format(value) or "-" end
         local ready = self.ready[self.final]
+        local layout = self.firstLayout[self.final]
+        if layout then
+            print(("%s primary_queued_ms=%s primary_paint_start_ms=%s"):format(label,
+                ms(layout.queued and (layout.queued-start)*1000), ms(layout.paint and (layout.paint-start)*1000)))
+        end
         print(("%s native_ms=%s section_ms=%s primary_comparison_ms=%s final_primary_visible_ms=%s settled_visible_ms=%s"):format(
             label, ms(self.native), ms(self.section), ms(ready and (ready-start)*1000), ms(self.seen[self.final]), ms(self.settled)))
     end

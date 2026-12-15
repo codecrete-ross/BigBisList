@@ -59,7 +59,7 @@ local references = {A = {"Finger0", 12548}, B = {"Finger1", 22255}}
 local purposeCodes = {survival = "S", threat = "T"}
 local purposeLabels = {S = "Survivability", T = "Threat"}
 local scopeCodes = {recommended = "R", owned = "O", all = "A"}
-local scopeLabels = {R = "Recommended", O = "Owned gear", A = "All candidates"}
+local scopeLabels = {R = "Guide picks", O = "Owned gear", A = "All candidates"}
 local settingsLabels = {B = "Back to BiS List", W = "Back to Wishlist", D = "Back to Details", X = "Back to comparison"}
 local options = {first = "V", second = "V", survival = "P", threat = "P", recommended = "F", owned = "F", all = "F"}
 local function enabled(control) return control and control:IsVisible() and control:IsEnabled() or false end

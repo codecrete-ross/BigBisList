@@ -41,7 +41,7 @@ local purposeIDs = {S = "survival", T = "threat"}
 local purposeLabels = {S = "Survivability", T = "Threat"}
 local references = {A = "Finger0", B = "Finger1"}
 local referenceIDs = {A = 12548, B = 22255}
-local scopeLabels = {R = "Recommended", O = "Owned gear", A = "All candidates"}
+local scopeLabels = {R = "Guide picks", O = "Owned gear", A = "All candidates"}
 local scopeCodes = {recommended = "R", owned = "O", all = "A"}
 local menuFields = {V = "comparisonReference", P = "comparisonPurpose", F = "comparisonOwnership"}
 local openActions = {referenceMenu = "V", purposeMenu = "P", ownershipMenu = "F"}

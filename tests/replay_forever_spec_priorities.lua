@@ -40,6 +40,9 @@ H.fireEvent("ADDON_LOADED", "BigBiSList")
 H.fireEvent("PLAYER_LOGIN")
 addon:SetContentMode(mode)
 addon:SetSelection("Paladin", "Protection", "PR", mode == "leveling" and "Gear Guide" or "By Slot")
+if displayFixture or testCase == "save-available" then
+    addon:GetCharacterDB().recommendationSources = {PR = "combined"}
+end
 if coldAvailableOpen then
     local view = ui:GetViewState("By Slot")
     view.availableNow, view.topThree = true, true
@@ -163,9 +166,15 @@ function ui:PublishGuidePage(page)
     local dungeonRestore = testCase == "reload-dungeons" and self:IsDungeonView() and model and model.complete
     local availableTable = coldAvailableOpen and model and model.endgameDisplay
     if availableTable then
-        assert(model.rowCount == 0 and self.stickyHeaderMode == "phase", "Cold Available now published unverified gear")
-        assert(self.resultCountText:GetText() == (model.complete and "Saved upgrade advice is unavailable."
-            or "Checking available upgrades…"), "Cold Available now lost its visible status")
+        assert(self.stickyHeaderMode == "phase", "Available now lost its table")
+        self:VisitListEntries(model, 0, math.huge, function(entry)
+            assert(not entry.availableAction, "Cold Available now claimed an unverified opportunity")
+            if entry.kind == "row" then assert(entry.data.published_pick, "Unrequested alternative") end
+        end)
+        if model.complete then
+            assert(self.resultCountText:GetText():find("unresolved · Check upgrades", 1, true),
+                "Cold Available now lost the pending count and check action")
+        end
         noComparisons("Available now cold draw")
     end
     if not first and model and ((model.rowCount or 0) > 0 or dungeonRestore or availableTable) and self.statPriority then
@@ -180,16 +189,10 @@ noComparisons("cold open")
 assert(first and first:find("Protection", 1, true), "First visible gear draw lacked the selected spec guidance")
 if coldAvailableOpen then
     local model = assert(ui.renderModel)
-    assert(model.complete and model.rowCount == 0 and ui.topThreeButton:IsVisible()
+    assert(model.complete and model.rowCount > 0 and ui.topThreeButton:IsVisible()
         and ui:GetViewState().topThree and ui:GetViewState().availableNow, "Cold Available now did not retain its saved controls")
-    local notice
-    for _, row in ipairs(ui.activeRenderFrames) do
-        local entry = row.__bigBisBoundRenderEntry
-        if row:IsVisible() and ui:IsCurrentRenderFrame(row) and entry and entry.kind == "note" then
-            notice = row.label:GetText()
-        end
-    end
-    assert(notice == "Saved upgrade advice is unavailable.", "Cold Available now hid its settled explanation")
+    assert(ui.checkUpgradesButton:IsVisible() and ui.checkUpgradesButton.label:GetText() == "Check upgrades",
+        "Available now lost its explicit check action")
     print("Plan 28 Available now cold open and Top 3 retained zero passive comparisons")
     return
 end
@@ -288,7 +291,8 @@ if testCase == "save-leveling-row-advice" then
     saved.page.packagedRowsOnly, saved.inputs.packagedRowsOnly = nil, nil
     assert(rating:SavePreparedPage(saved.owned, saved.key, saved.page, saved.inputs, function() return true end))
     local char = addon:GetCharacterDB()
-    writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState, guideComparisons = char.guideComparisons})
+    writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState,
+        recommendationSources = char.recommendationSources, guideComparisons = char.guideComparisons})
     return
 elseif restoreLevelingAdvice then
     assert(#H.errors == 0, table.concat(H.errors, "\n"))
@@ -307,7 +311,10 @@ local function checkAvailable(initial, full, top)
             if entry.kind == "row" then
                 local row = assert(entry.data)
                 local key = row.stat_identity or row.variant_id or tostring(row.item_id)
-                if expected then
+                if expected and not next(expected) then
+                    assert(row.published_pick and not entry.availableAction and not found[key],
+                        when .. " mislabeled or duplicated an unresolved choice")
+                elseif expected then
                     assert(expected[key], when .. " included " .. row.name .. " without exact saved availability")
                     assert(not found[key], when .. " duplicated available item " .. row.name)
                     assert((row.addonAlternative == true) == (expected[key] == "alternative"),
@@ -317,7 +324,12 @@ local function checkAvailable(initial, full, top)
                 found[key] = true
             end
         end)
-        if expected then
+        if expected and not next(expected) then
+            if model.complete then
+                assert(next(found) and model.resultText:find("unresolved · Check upgrades", 1, true),
+                    when .. " lost unresolved published choices")
+            end
+        elseif expected then
             for key in pairs(expected) do assert(found[key], when .. " lost available item " .. key) end
         else
             assert(next(found), when .. " lost the unfiltered table")
@@ -384,8 +396,10 @@ if testCase == "cold-available" or testCase == "save-available" or testCase == "
         local page = {rows = data.rows, actions = actions, gains = data.gains, workspaceKey = target.key, shortlistRows = true}
         assert(rating:SavePreparedPage(owned, request.key, page, request.savedInputs, function() return true end))
         local char = addon:GetCharacterDB()
-        writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState, guideComparisons = char.guideComparisons})
+        writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState,
+        recommendationSources = char.recommendationSources, guideComparisons = char.guideComparisons})
     elseif testCase == "reload-available" then
+        assert(ui:GetRecommendationSource("PR") == "combined", "Available now lost its saved source")
         assert(request.validatedRestore, "Partial availability did not restore through the saved-page reader")
         checkAvailable(ui.renderModel, {[authoredKey] = "authored"},
             {[authoredKey] = "authored", [alternativeKey] = "alternative"})
@@ -421,7 +435,8 @@ if testCase == "save-row-advice" or testCase == "reload-row-advice" then
             inputs, function() return true end))
         local char = addon:GetCharacterDB()
         char.guideComparisons.views = {}
-        writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState, guideComparisons = char.guideComparisons})
+        writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState,
+        recommendationSources = char.recommendationSources, guideComparisons = char.guideComparisons})
     else
         icon:GetScript("OnEnter")(icon)
         H.settle()
@@ -512,7 +527,8 @@ if testCase == "save-dungeons" or testCase == "reload-dungeons" then
     noComparisons("Dungeons preference " .. testCase)
     if testCase == "save-dungeons" then
         local char = addon:GetCharacterDB()
-        writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState, guideComparisons = char.guideComparisons})
+        writeFixture({defaultsVersion = char.defaultsVersion, viewState = char.viewState,
+        recommendationSources = char.recommendationSources, guideComparisons = char.guideComparisons})
     end
     print("Plan 28 Dungeons", testCase, "zero passive comparisons")
     return
@@ -810,6 +826,12 @@ if mode == "endgame" then
     for _, row in ipairs(shoulder) do
         if row.name == "Soulforge Spaulders" and row.published_pick and row.published_pick.condition then setPick = row end
     end
+    assert(#libram == 2 and libram[1].published_pick and libram[2].published_pick,
+        "Guide picks must retain the two authored librams without padding")
+    ui:ChooseRecommendationSource("combined", "Libram")
+    H.settle()
+    assert(ui:GetRecommendationSource("PR") == "guide", "A local expansion changed the phase preference")
+    libram = assert(slots()["phase:Libram"]).picks
     assert(#libram == 3 and libram[1].published_pick and libram[2].published_pick and libram[3].addonAlternative,
         "Retribution's two published librams need one packaged alternative")
     assert(setPick and setPick.published_pick.condition:find("Set", 1, true), "Top 3 lost Soulforge's authored set condition")

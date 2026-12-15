@@ -10489,8 +10489,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
                                  "matchingFact", "otherFact", "enableAndLeave", "availability", "wishlist", "browseWishlist")
             connected_model = ROOT / "tests/replay_forever_storage_settings_routes.lua"
             stuck_availability = stage_fault("keep-availability-filter", "ForeverBrowse.lua", [(
-                '    local availableNow = not dungeons and state.availableNow == true',
-                '    local availableNow = not dungeons',
+                '    local availableNow = search == "" and not dungeons and state.availableNow == true',
+                '    local availableNow = search == "" and not dungeons',
             )])
             wrong_browse_tab = mutation_copy(runtime, out, "wrong-wishlist-browse-tab", "UI.lua", [(
                 'if tab == "Wishlist" then actions[#actions+1] = { "Browse items", function() self:SetTab(self:IsLevelingMode() and "Gear Guide" or "By Slot") end } end',

@@ -73,6 +73,16 @@ def compress(data: bytes) -> bytes:
     return bytes(output)
 
 
+def chunk_literal(chunk: bytes) -> bytes:
+    """Avoid Lua escape processing for large printable ASCII chunks."""
+    value = chunk.decode("ascii")
+    # Long strings normalize newlines. Check for a closing delimiter
+    # both inside the data and overlapping the appended terminator.
+    if len(chunk) >= 8192 and value.isprintable() and b"]==]" not in chunk + b"]==":
+        return b"[==[" + chunk + b"]==]"
+    return lua_string(value).encode()
+
+
 def write_array(out, name: str, values: list[bytes]) -> None:
     payload = b"".join(values)
     starts, position = [number(0, 5)], 0
@@ -81,7 +91,7 @@ def write_array(out, name: str, values: list[bytes]) -> None:
         starts.append(number(position, 5))
     out.write(f"archive.{name}={{\n".encode())
     for index in range(0, len(payload), CHUNK):
-        out.write(lua_string(payload[index:index + CHUNK].decode("ascii")).encode() + b",\n")
+        out.write(chunk_literal(payload[index:index + CHUNK]) + b",\n")
     out.write(b"}\n")
     # The offsets themselves can be addressed directly as one string.
     out.write(f"archive.{name}Offsets=".encode() + lua_string(b"".join(starts).decode("ascii")).encode() + b"\n")

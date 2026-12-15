@@ -333,8 +333,9 @@ for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'}
  ui:Close();ui:Open();H.settle()
  assert(not ui.gearWorkError and ui.renderModel,tab..' did not recover')
  if tab=='Upgrades' then
-  assert(ui:GetViewState('By Slot').availableNow and ui.renderModel.rowCount==0
-   and ui.renderModel.resultText=='Saved upgrade advice is unavailable.', 'Recovery showed an unverified upgrade')
+  assert(ui:GetViewState('By Slot').availableNow and ui.renderModel.rowCount>0
+   and ui.renderModel.resultText:find('unresolved · Check upgrades',1,true), 'Missing upgrade check after recovery')
+  for _,entry in ipairs(ui.renderModel.entries) do assert(not entry.availableAction,'Unverified action after recovery') end
  else
   assert(ui.renderModel.rowCount>0,tab..' lost its rows during recovery')
  end
@@ -1378,6 +1379,9 @@ end
 assert(rating:CompareOnce(context,item,"item:9479","ring-update",nil,compare).delta==34)
 H.settle()
 local stored = assert(addon:GetCharacterDB().guideComparisons)
+bundle.generation = "00b40fbee31d0dda465e3eb8f57630219e149cbbb17000e22d58a58748d08efc"
+rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
+assert(rating:CompareOnce(context,item,"item:9479","ring-update",nil,compare).delta==34 and calls==1)
 bundle.generation = current
 rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
 assert(rating:CompareOnce(context,item,"item:9479","ring-update",nil,compare).delta==34)
@@ -1870,8 +1874,9 @@ for _,tab in ipairs({'Planner','By Slot','Wishlist'}) do
   local model = assert(ui.renderModel,tab..' has no model')
   if tab=='Planner' then
    assert(ui:GetViewState().availableNow and ui:GetWorkspaceLabel()=='BiS List')
-   assert(model.rowCount==0 and model.resultText=='Saved upgrade advice is unavailable.',
-    'A cold Available now view showed advice')
+   assert(model.rowCount>0 and model.resultText:find('unresolved · Check upgrades',1,true),
+    'A cold Available now view must retain unresolved rows')
+   for _, entry in ipairs(model.entries) do assert(not entry.availableAction,'Unverified upgrade action') end
   else assert(model.rowCount>0,tab..' has no populated model') end
   assert(#ui.activeRenderFrames>0,tab..' has no rendered rows')
  end
@@ -2079,7 +2084,9 @@ assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)
 ui:SetTab("Upgrades"); H.settle()
 assert(ui:GetSelection().tab == "By Slot" and ui:GetViewState().availableNow and ui.renderModel.complete)
 if level == 60 then
-    assert(ui.renderModel.rowCount == 0 and ui.renderModel.resultText == "Saved upgrade advice is unavailable.")
+    assert(ui.renderModel.rowCount > 0 and ui.renderModel.resultText:find("unresolved · Check upgrades",1,true))
+    assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)
+    for _, entry in ipairs(ui.renderModel.entries) do assert(not entry.availableAction) end
 else
     assert(ui.renderModel.resultText == "Availability is unavailable for this character.")
     assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)

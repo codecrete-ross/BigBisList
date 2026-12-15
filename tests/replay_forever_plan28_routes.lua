@@ -182,7 +182,7 @@ return function(scene, start, directOnly)
             results.rowEntries[#results.rowEntries + 1] = entry
         elseif entry.kind == "section" and state.pane == "S" then
             local worn = entry.title and entry.title:find(" · Worn ", 1, true) ~= nil
-            assert(not worn or state.topThree, label .. " left a Top 3 heading on the full table")
+            assert(not worn or state.topThree or state.mode == "endgame", label .. " mixed heading modes")
             results.worn = results.worn or worn
         elseif entry.kind == "note" and state.pane == "R" then
             if entry.text == dungeon then results.dungeon = true end
@@ -213,7 +213,7 @@ return function(scene, start, directOnly)
                 and ui.contentHeaderHost:IsVisible(), label .. " lost the gear columns")
             if state.pane == "R" then
                 assert(results.back and results.dungeon and results.boss, label .. " lost the Scholomance routes or Back")
-            elseif state.topThree then
+            elseif state.topThree or state.mode == "endgame" then
                 assert(results.worn, label .. " lost the worn slot headings")
             end
         end

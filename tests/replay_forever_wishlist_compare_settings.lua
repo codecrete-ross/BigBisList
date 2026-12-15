@@ -103,7 +103,7 @@ local function checkComparison(state, hidden)
         and compare.reference and compare.reference.slotKey == "Head" and compare.slot == "Head"
         and compare.ownership == "recommended", "Wishlist sent the wrong identity, slot, scope, or origin to comparison")
     if hidden then return end
-    assert(not compare.poolJob and ui.comparisonOwnership.dropdownText == "Recommended"
+    assert(not compare.poolJob and ui.comparisonOwnership.dropdownText == "Guide picks"
         and ui.comparisonTitle:GetText() == "Compare Head", "The prepared Head comparison first drew the wrong scope")
     local names, selectedItem = visibleComparisonRows()
     assert(ui.comparisonScroll:GetVerticalScroll() == expectedComparisonOffset and names == expectedComparisonRows,

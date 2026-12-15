@@ -1351,11 +1351,18 @@ end
 
 ui:SetInspectorVisible(false); H.settle()
 ui:SetTab("Upgrades"); H.settle()
-assert(ui.renderModel and ui.renderModel.endgame and ui.renderModel.rowCount == 0)
-assert(ui.renderModel.resultText == "Saved upgrade advice is unavailable.")
+assert(ui.renderModel and ui.renderModel.endgame and ui.renderModel.rowCount > 0)
+assert(ui.renderModel.resultText:find("unresolved · Check upgrades", 1, true))
+assert(ui.checkUpgradesButton:IsVisible())
+checkRange()
+ui.upgradesViewButton:Click(); H.settle()
+local filters = ui:GetFilters()
+filters.searchText = "9479"
+ui:ApplySearchDraft(filters); H.settle()
 checkRange()
 local filteredRange = scroll:GetVerticalScrollRange()
-ui.upgradesViewButton:Click(); H.settle()
+filters.searchText = ""
+ui:ApplySearchDraft(filters); H.settle()
 checkRange()
 local maximum = scroll:GetVerticalScrollRange()
 assert(maximum > filteredRange)

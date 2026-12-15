@@ -32,7 +32,7 @@ return function(environment, build, scenario, referenceChoice, purposeChoice, sc
         Finger1 = {id = 22255, name = "Magma Forged Band"},
     }
     local purposes = {survival = 'Survivability', threat = 'Threat'}
-    local scopes = {recommended = 'Recommended', owned = 'Owned gear', all = 'All candidates'}
+    local scopes = {recommended = 'Guide picks', owned = 'Owned gear', all = 'All candidates'}
     assert(copies[referenceChoice] and purposes[purposeChoice] and scopes[scopeChoice])
     local function selectFrom(field, predicate)
         local button = assert(ui[field])

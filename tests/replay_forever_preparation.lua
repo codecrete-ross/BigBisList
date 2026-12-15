@@ -202,6 +202,9 @@ elseif mode=='damaged' then
  for _,record in pairs(character.guideComparisons.views) do record.root='damaged' end
 end
 -- SavedVariables are present before ADDON_LOADED on both entry paths.
+-- The historical table oracle includes packaged alternatives. Restore
+-- that source explicitly in this replay, leaving the player's saves untouched.
+if captureWorkflow then character.recommendationSources = {PR = "combined"} end
 BigBiSListCharDB={forever=character}
 BigBiSListDB=fixture.account or BigBiSListDB
 local replayBags
@@ -328,7 +331,13 @@ function rating:GetSavedPreparedPage(owned,key,checkpoint,options,purpose)
  if result then
   pageHits=pageHits+1
   if inherited[record] then
-   inheritedHits=inheritedHits+1
+   -- The published-only table has no ownership inputs. A background
+   -- hit for this page must never supply personal actions.
+   if kind=='bis-list-rows' and key:find('published/1',1,true) and (mode=='gear' or mode=='bank') then
+    assert(result.packagedRowsOnly and not next(result.actions or {}), 'Personal actions in a published page')
+   else
+    inheritedHits=inheritedHits+1
+   end
    if not (result.packagedRowsOnly or dependencies and dependencies.packagedRowsOnly) then
     inheritedPersonalHits=inheritedPersonalHits+1
    end
@@ -930,6 +939,10 @@ elseif model then
    if entry.kind=='span' then
     for index=1,entry.count do entries[#entries+1]=snapshotRow(entry.get(index)) end
    elseif entry.data then entries[#entries+1]={snapshotRow(entry.data),entry.nextAction and entry.nextAction.reason}
+   elseif captureWorkflow and entry.kind=='section' and entry.compareSlot then
+    local title=assert(entry.title:match('^(.-) · Worn .+$'), 'Missing captured equipment heading')
+    assert('phase:'..title==entry.sectionKey, 'Worn equipment assigned to the wrong slot')
+    entries[#entries+1]={entry.kind,title,entry.text,entry.detail,entry.count}
    elseif entry.kind~='gap' then entries[#entries+1]={entry.kind,entry.title,entry.text,entry.detail,entry.count} end
   end
  end

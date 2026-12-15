@@ -1,0 +1,210 @@
+"""Endgame browsing and demand-driven personal assessments on the full catalog."""
+
+import subprocess
+import unittest
+
+from tests.test_addon_runtime_lua import find_lua51
+from tests.test_forever_guide_performance import SETUP
+from tools.project import ADDON_DIR
+
+
+class GuideSourceTests(unittest.TestCase):
+    def replay(self, case):
+        result = subprocess.run(
+            [find_lua51(), "-"], cwd=ADDON_DIR, timeout=120, encoding="utf-8", capture_output=True,
+            input=SETUP + f'local case="{case}"\n' + REPLAY,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_guide(self):
+        self.replay("guide")
+
+    def test_search(self):
+        self.replay("search")
+
+    def test_specs(self):
+        self.replay("specs")
+
+    def test_upgrades(self):
+        self.replay("upgrades")
+
+    def test_cancel(self):
+        self.replay("cancel")
+
+    def test_dungeons(self):
+        self.replay("dungeons")
+
+
+REPLAY = r"""
+level=60
+selection.mode,selection.phase,selection.tab="endgame","PR","By Slot"
+addon:RefreshTooltipPlayerContext()
+
+local scores,requests,packed=0,0,0
+local score=addon.ForeverScoring.ScoreLoadout
+addon.ForeverScoring.ScoreLoadout=function(...) scores=scores+1; return score(...) end
+local compare=rating.CompareOnce
+function rating:CompareOnce(...) requests=requests+1; return compare(self,...) end
+local get=rating.GetPackedGuide
+function rating:GetPackedGuide(...) packed=packed+1; return get(self,...) end
+local function check(label)
+    H.settle()
+    assert(#H.errors==0,table.concat(H.errors,"\n"))
+    local target=ui.currentWorkspaceTarget
+    local request=target and target.request
+    assert(request and not request.error)
+    return request
+end
+ui:Open()
+local request=check("open")
+assert(ui.recommendationDropdown:IsVisible())
+if case=="guide" then
+    assert(ui:GetRecommendationSource("PR")=="guide")
+    for _,row in ipairs(request.data.rows) do assert(row.published_pick) end
+    ui.topThreeButton:Click();check("top")
+    assert(requests==0 and scores==0 and packed==0)
+    ui:ChooseRecommendationSource(nil,"Wrist")
+    request=check("slot")
+    for _,row in ipairs(request.data.rows) do assert(row.published_pick or row.slot=="Wrist") end
+    local old=assert(ui.currentWorkspaceTarget.filters.alternativeSlots)
+    assert(old.Wrist and not ui:GetExpandedRecommendationSlots({class="Mage",spec="Frost",phase="PR"}))
+    ui:ChooseRecommendationSource(nil,"Wrist")
+    check("collapse")
+    assert(old.Wrist and not ui.currentWorkspaceTarget.filters.alternativeSlots)
+    ui:ChooseRecommendationSource("combined")
+    request=check("all")
+    assert(packed>0 and requests==0 and scores==0)
+    ui:ChooseRecommendationSource("guide");check("guide restored")
+elseif case=="search" then
+    for _,query in ipairs({"280061","item:280061","Bracers",""}) do
+        local filters=ui:GetFilters()
+        filters.searchText=query
+        ui:ApplySearchDraft(filters);check(query)
+    end
+    assert(requests==0 and scores==0)
+elseif case=="upgrades" then
+    assert(request.upgradeScope and #request.upgradeScope.rows>0)
+    ui.checkUpgradesButton:Click();check("upgrades")
+    assert(requests>0)
+end
+local function visible()
+    local rows,headers={},{}
+    for _,entry in ipairs(ui.renderModel.entries or {}) do
+        if entry.kind=="row" then rows[#rows+1]=entry.data end
+        if entry.kind=="section" then headers[entry.title]=entry end
+    end
+    return rows,headers
+end
+if case=="guide" then
+    local rows=visible()
+    local bySlot={}
+    for _,row in ipairs(rows) do
+        assert(row.published_pick)
+        local claims=bySlot[row.slot] or {}
+        bySlot[row.slot]=claims
+        claims[#claims+1]=row.published_pick.order
+    end
+    for slot,claims in pairs(bySlot) do
+        for i=2,#claims do assert(claims[i]>=claims[i-1],slot) end
+    end
+    assert(#rows>0 and requests==0 and scores==0)
+    assert(addon:GetCharacterDB().recommendationSources.PR=="guide")
+    ui:SetViewStateValue("By Slot","groupBy","activity");check("activities")
+    ui:SetViewStateValue("By Slot","groupBy","slot");check("slots")
+    assert(requests==0 and scores==0)
+elseif case=="search" then
+    local scroll=ui.contentScroll
+    scroll:SetVerticalScroll(240);H.settle()
+    local start=scroll:GetVerticalScroll()
+    local filters=ui:GetFilters()
+    filters.searchText="item:280061"; ui:ApplySearchDraft(filters);check("exact")
+    local rows,headers=visible()
+    assert(#rows>=1 and headers["Guide recommendations"])
+    for _,row in ipairs(rows) do assert(row.item_id==280061) end
+    filters.searchText=""; ui:ApplySearchDraft(filters);check("return")
+    assert(start>0 and math.abs(scroll:GetVerticalScroll()-start)<1)
+    assert(requests==0 and scores==0 and packed==0)
+elseif case=="upgrades" then
+    local done=request.upgradeScope
+    assert(done.done==#done.rows and next(done.results))
+    local before=scores
+    ui:SetViewStateValue("By Slot","sort","best_upgrade");check("sort")
+    ui:SetFilter("hideWorseThanOwned",true);check("hide")
+    ui:SetViewStateValue("By Slot","availableNow",true);check("available")
+    local rows=visible()
+    assert(before==scores)
+    ui:ChooseRecommendationSource("combined")
+    local expanded=check("personal source")
+    local key=assert(next(done.results))
+    assert(expanded.upgradeScope.results[key] and scores==before,"valid assessment lost")
+    assert(ui.renderModel.resultText:find("unresolved",1,true))
+elseif case=="cancel" then
+    local clock,elapsed=debugprofilestop,0
+    debugprofilestop=function() elapsed=elapsed+.002;return elapsed end
+    ui.checkUpgradesButton:Click()
+    local run=request.upgradeScope
+    assert(run.job)
+    for i=1,300 do
+        H.now=H.now+1/60
+        H.tick()
+        if next(run.results) then break end
+    end
+    local saved=assert(next(run.results),"missing partial results")
+    assert(run.job and run.done<#run.rows)
+    ui.checkUpgradesButton:Click()
+    debugprofilestop=clock
+    check("cancel")
+    assert(not run.job)
+    local previous=requests
+    ui:ChooseRecommendationSource("combined")
+    local restored=check("partial")
+    assert(restored.upgradeScope.key==run.key and restored.upgradeScope.results[saved],"lost partial result")
+    assert(requests==previous)
+    ui:ChooseRecommendationSource("guide")
+    request=check("return")
+    assert(request.upgradeScope.results[saved])
+    ui.checkUpgradesButton:Click()
+    check("resume")
+    assert(next(request.upgradeScope.results))
+end
+if case=="specs" then
+    local profiles, purposes=0,0
+    for class, specs in pairs(BigBiSListData.published_gear.profiles) do
+        ui:SetClass(class)
+        for spec in pairs(specs) do
+            profiles=profiles+1
+            ui:SetSpec(spec)
+            for _,id in ipairs({"damage","threat","survival","throughput","sustained"}) do
+                if rating:GetEndgamePurpose(class,spec,id)==id then
+                    ui:SetBisPurpose(id)
+                    local active=check(class.."/"..spec.."/"..id)
+                    purposes=purposes+1
+                    local list=visible()
+                    for _,row in ipairs(list) do
+                        assert(row.published_pick and row.class==class and row.spec==spec)
+                    end
+                    assert(#list>0 and scores==0 and requests==0 and packed==0)
+                end
+            end
+        end
+    end
+    assert(profiles==28 and purposes==36)
+end
+
+if case=="dungeons" then
+    ui:SetViewStateValue("By Slot","groupBy","dungeons");check("dungeons")
+    local group
+    for _,entry in ipairs(ui.renderModel.entries) do
+        if entry.dungeon then
+            local d=entry.dungeon
+            assert(d.guideCount>=d.count and d.pendingCount<=d.guideCount)
+            group=entry
+        end
+    end
+    assert(group)
+    group.activate();check("dungeon")
+    assert(ui.renderModel.rowCount>0)
+    assert(scores==0 and packed==0 and requests==0)
+end
+assert(#H.errors==0,table.concat(H.errors,"\n"))
+"""

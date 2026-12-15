@@ -189,6 +189,7 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
         state.purpose, state.purposeLabel = self:GetBisPurpose(state)
         filters.slots, filters.search, filters.ownedState = {[candidateSlot] = true}, "", "all"
         filters.shortlist, filters.purpose = true, state.purpose
+        filters.guideOnly, filters.alternativeSlots = true, nil
         local labels = {}
         for _, chip in ipairs(self:GetActiveFilterChips()) do
             local facet = chip.label and chip.label:match("^([^:]+):")
@@ -1033,7 +1034,7 @@ function UI:CreateSlotComparisonFrame()
     self.comparisonOwnership = widgets:CreateDropdown("BigBiSListComparisonOwnership", frame, 124,
         function()
             local state = self.slotComparison
-            return state and state.ownership == "recommended" and "Recommended" or state and state.ownership == "owned" and "Owned gear" or "All candidates"
+            return state and state.ownership == "recommended" and "Guide picks" or state and state.ownership == "owned" and "Owned gear" or "All candidates"
         end,
         function()
             local options = {
@@ -1041,7 +1042,7 @@ function UI:CreateSlotComparisonFrame()
             { value = "owned", text = "Owned gear", checked = self.slotComparison and self.slotComparison.ownership == "owned" },
             }
             if self.slotComparison and self.slotComparison.compact then
-                table.insert(options, 1, {value = "recommended", text = "Recommended", checked = self.slotComparison.ownership == "recommended"})
+                table.insert(options, 1, {value = "recommended", text = "Guide picks", checked = self.slotComparison.ownership == "recommended"})
             end
             return options
         end, function(value) self:SetComparisonOwnership(value) end)

@@ -307,6 +307,9 @@ local function exported(case, stage, situation)
     assert(ui.renderModel == model, "Scrolling rebuilt the BiS List")
 end
 
+-- The combined audit exercises every published recommendation and
+-- distinguishes packaged alternatives from the same exact item.
+addon:GetCharacterDB().recommendationSources = {PR = "combined"}
 local selection = addon:GetCharacterDB().selection
 selection.class, selection.spec, selection.phase, selection.tab, selection.mode = activeClass, activeSpec, "PR", "By Slot", "endgame"
 ui:Open()

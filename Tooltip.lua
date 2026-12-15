@@ -1033,7 +1033,9 @@ local function publishHover(addon, tooltip, state, settings, immediate, checkpoi
         widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key, current, true)
     elseif synchronous then
         widgets:SetTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key)
-    elseif firstDraw and checkpoint then
+    -- Paint the primary verdict in the producing job, before it moves on
+    -- to secondary specs. Keep the same combat budget and ownership guard.
+    elseif checkpoint and (firstDraw or not widgets:IsTooltipSectionCurrent(tooltip, key, mode.signature)) then
         widgets:PaintTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key, checkpoint, current)
     else
         widgets:QueueTooltipSection(tooltip, mode.lines, mode.signature, expandedMode, key, current, checkpoint ~= nil or defer)

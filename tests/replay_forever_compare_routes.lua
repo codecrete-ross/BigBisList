@@ -48,7 +48,7 @@ H.settle()
 local pages = {L = "By Slot", G = "Equipped"}
 local originLabels = {L = "BiS List", G = "My Gear"}
 local scopes = {recommended = "R", owned = "O", all = "A"}
-local scopeLabels = {R = "Recommended", O = "Owned gear", A = "All candidates"}
+local scopeLabels = {R = "Guide picks", O = "Owned gear", A = "All candidates"}
 local actions = {"list", "gear", "compare", "recommended", "owned", "all", "details", "back"}
 local states = {"L", "G", "LR", "GR", "LO", "GO", "LA", "GA", "LRD", "GRD", "LAD", "GAD"}
 local sortKeys = {guideOrder = "stat_rank", itemName = "item", change = "comparison"}

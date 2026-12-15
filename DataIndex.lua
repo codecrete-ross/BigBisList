@@ -4059,10 +4059,18 @@ local function includeByFilter(row, filters, selectedPhaseIndex)
             end
         end
     else
-        if filters.rankGroup and filters.rankGroup ~= "all" and row.rank_group ~= filters.rankGroup then
+        local group = row.rank_group
+        if filters.shortlist and filters.endgamePhase == "PR" then
+            if row.published_pick then
+                if row.published_pick.guide_rank == "BiS" then group = "bis"
+                elseif row.published_pick.kind == "alternative" then group = "ranked"
+                elseif group == "ranked" or group == "bis" then group = nil end
+            elseif group == "ranked" or group == "bis" then group = nil end
+        end
+        if filters.rankGroup and filters.rankGroup ~= "all" and group ~= filters.rankGroup then
             return false
         end
-        if tableHasAnyEnabled(filters.rankGroups) and not filters.rankGroups[row.rank_group] then
+        if tableHasAnyEnabled(filters.rankGroups) and not filters.rankGroups[group] then
             return false
         end
     end
@@ -7449,7 +7457,7 @@ function BigBiSList:GetPublishedGear(class, spec, phase)
     return bySpec and bySpec[phase]
 end
 
-function LEVELING_HELPERS.publishedGearRow(addon, index, context, claim, rank)
+function LEVELING_HELPERS.publishedGearRow(addon, index, context, claim, rank, guideOnly)
     local entry = {class = context.class, spec = context.spec, item_id = claim.item,
         slot = claim.slot, variant_id = claim.identity, variant_name = claim.name, level_min = context.level}
     local row = buildLevelingRecommendationRow(index, entry) or {
@@ -7457,7 +7465,7 @@ function LEVELING_HELPERS.publishedGearRow(addon, index, context, claim, rank)
     }
     local source = BigBiSListData.published_gear.sources[claim.source]
     row.published_pick, row.source_url = claim, source.url
-    row.stat_rank = addon.ForeverGearRating:GetGuideEntry(context, claim.slot, claim.identity)
+    if not guideOnly then row.stat_rank = addon.ForeverGearRating:GetGuideEntry(context, claim.slot, claim.identity) end
     row.stat_identity, row.item_link = claim.identity, claim.link
     row.variant_id = claim.identity ~= tostring(claim.item) and claim.identity or nil
     row.leveling, row.computed_recommendation, row.level_label = nil, nil, nil
@@ -7488,11 +7496,15 @@ function LEVELING_HELPERS.shortlistRows(addon, class, spec, phase, filters, prev
     local index = addon:GetDataIndex(phase)
     local published = addon:GetPublishedGear(class, spec, phase)
     local generation = context.catalog.observedVersion or 0
-    local cache = context.shortlist
-    if not cache or cache.index ~= index or cache.generation ~= generation then
-        cache = {index = index, generation = generation, slots = {}}
-        context.shortlist = cache
-        context.phaseGuideIndex, context.guideChoices = nil, nil
+    -- A published slot is complete even when it has fewer than three
+    -- entries. Never populate its cache from the packaged ranking worker.
+    local guideOnly = filters.guideOnly and phase == "PR"
+    local cacheKey = guideOnly and "publishedShortlist" or "shortlist"
+    local cache = context[cacheKey]
+    if not cache or cache.index ~= index or cache.generation ~= generation or cache.published ~= published then
+        cache = {index = index, generation = generation, slots = {}, published = published}
+        context[cacheKey] = cache
+        if not guideOnly then context.phaseGuideIndex, context.guideChoices = nil, nil end
     end
     local checkpoint = preview or rating:GetWorkCheckpoint()
     local requested, missing = {}, {}
@@ -7508,7 +7520,7 @@ function LEVELING_HELPERS.shortlistRows(addon, class, spec, phase, filters, prev
         local mask = {}
         for _, slot in ipairs(slots) do mask[slot] = true end
         local legal = {class = class, race = context.race, faction = context.faction, slots = mask}
-        local ranked = LEVELING_HELPERS.phaseRows(addon, class, spec, phase, legal, preview, context, slots)
+        local ranked = guideOnly and {} or LEVELING_HELPERS.phaseRows(addon, class, spec, phase, legal, preview, context, slots)
         local built = {}
         for _, group in ipairs(ranked) do
             built[group.slot] = LEVELING_HELPERS.rankShortlist(group.items, context.purpose.label, checkpoint)
@@ -7517,7 +7529,7 @@ function LEVELING_HELPERS.shortlistRows(addon, class, spec, phase, filters, prev
             local items, publishedIdentities = {}, {}
             for _, claim in ipairs(published and published[slot] or {}) do
                 if checkpoint then checkpoint() end
-                items[#items + 1] = LEVELING_HELPERS.publishedGearRow(addon, index, context, claim, #items + 1)
+                items[#items + 1] = LEVELING_HELPERS.publishedGearRow(addon, index, context, claim, #items + 1, guideOnly)
                 publishedIdentities[claim.identity] = true
             end
             for _, original in ipairs(built[slot] or {}) do
