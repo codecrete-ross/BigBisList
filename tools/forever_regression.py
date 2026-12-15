@@ -3081,7 +3081,7 @@ def native_leveling_tooltip_fixtures(inputs, level_fixtures):
 def native_leveling_tooltip_controls(out, lua, runtime, inputs, fixtures, pin, build):
     stale = mutation_copy(runtime, out, "keep-expired-leveling-advice", "Tooltip.lua", [(
         '            ui:RunTimed("tooltip publication", addon.Widgets.InvalidateTooltipSection, addon.Widgets, tooltip)\n',
-        '            -- Inject stale leveling advice without disturbing phase invalidation.\n',
+        '            state.player = player; return -- Apply the level but freeze the expired display.\n',
     )])
     class_sort = (
         "        if a.class ~= b.class then\n"

@@ -29,12 +29,12 @@ return function(client)
         return false
     end
     local function checkBand(lines)
-        assert(authored(lines, "Holy") and authored(lines, "BiS") and authored(lines, "Survivability best owned"),
+        assert(authored(lines, "Holy") and authored(lines, "Guide BiS") and authored(lines, "Survivability best owned"),
             "The first exact Band draw lost authored or computed advice")
     end
     local function checkHelm(lines)
-        assert(authored(lines, "Protection") and authored(lines, "Option")
-            and authored(lines, "Survivability stats unavailable") and not authored(lines, "BiS")
+        assert(authored(lines, "Protection") and authored(lines, "Guide Option")
+            and authored(lines, "Survivability stats unavailable") and not authored(lines, "Guide BiS")
             and not authored(lines, "Survivability best owned"), "The recycled bank tooltip kept old item advice")
     end
     client.open()

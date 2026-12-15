@@ -313,12 +313,18 @@ local function settle(label, expected, witness)
         return worked
     end
     if budgetReady and label == "fresh-restricted" then
+        -- The primary verdict may paint before the independent Solo
+        -- projection. Keep checking every frame until both are visible.
+        local function complete()
+            local verdict, _, _, _, text = publication("settling")
+            return verdict == expected and text:find("Solo best owned", 1, true) and budgetReady()
+        end
         for _ = 1, 600 do
             H.tick()
-            if publication("settling") == expected and budgetReady() then break end
+            if complete() then break end
             H.now = H.now + 1/60
         end
-        assert(publication("settling") == expected and budgetReady(), "The measured native tooltip did not settle")
+        assert(complete(), "The measured native tooltip did not settle")
     else
         H.settle()
     end

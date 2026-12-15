@@ -7,7 +7,7 @@ return function(client, origin)
     local enabled = {"1", "0"}
     local items = {
         A = {id = 22334, name = "Band of Mending", survival = "Survivability best owned", values = {"Protection", "Threat best owned"}},
-        B = {id = 18718, name = "Grand Crusader's Helm", survival = "Survivability stats unavailable", values = {"Protection", "Option"}},
+        B = {id = 18718, name = "Grand Crusader's Helm", survival = "Survivability stats unavailable", values = {"Protection", "Guide Option"}},
     }
     local function parts(state) return state:match("^(.)(.)(.)(.)$") end
 

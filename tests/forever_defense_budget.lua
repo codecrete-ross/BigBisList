@@ -9,7 +9,10 @@ return function(H, addon, mode)
         if real then return os.clock() * 1000 end
         if frame ~= H.now then frame, ticks = H.now, 0 end
         ticks = ticks + 1
-        return raw() + ticks * .001
+        -- Mirrored ring pairs share scores. Charge two microseconds per
+        -- probe so the first purpose still spans the three-frame headroom
+        -- check. The ordinary and extended allowances stay unchanged.
+        return raw() + ticks * .002
     end
     GetCursorPosition = function() return 110, 220 end
     IsMouseButtonDown = function() return false end

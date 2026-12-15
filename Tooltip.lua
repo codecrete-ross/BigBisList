@@ -1237,8 +1237,10 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         and not addon.ForeverItemDisplays:PendingDiscoverySlot(state.itemId, state.link) then
         warm, warming = highlights:GetWarmTooltip(state.itemId, state.link, state.owner, info, offer)
     end
-    if warm and state.defenseRecovering and tooltipExpanded(addon, settings) and not warm.expanded then
-        -- Keep the authored preview until the selected advice is ready.
+    if warm and not warm.expanded and ((state.defenseRecovering or oldExpanded) and tooltipExpanded(addon, settings)
+        or state.settled and state.expandedAdvice and not state.waiting and not next(state.pending or {})) then
+        -- A compact-only producer must not replace a completed Alt section
+        -- or interrupt the authored preview during Defense recovery.
         warm = nil
     end
     if warm then
@@ -1318,8 +1320,12 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
                 checkpoint()
                 local expanded = tooltipExpanded(addon, settings)
                 if not current() or not tooltipStillMatches(tooltip, state) then return end
-                local prepared = prepareItemTooltip(addon, tooltip, state.itemId, state.link, state.owner, info, settings, data,
-                    {offer = offer, mark = mark, expanded = expanded, compared = true, statBlock = first, preview = true})
+                -- Expanded advice must retain authored ranges while the other
+                -- specs are still pending. Reuse those matches on completion.
+                local primary = {offer = offer, mark = mark, expanded = expanded, compared = true,
+                    statBlock = first, preview = not expanded}
+                local prepared = prepareItemTooltip(addon, tooltip, state.itemId, state.link, state.owner, info, settings, data, primary)
+                if expanded then source.rawMatches = primary.rawMatches end
                 local mode = capturePresentation(addon, prepared, settings, checkpoint)
                 checkpoint()
                 if not current() then return end
