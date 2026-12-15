@@ -25,6 +25,8 @@ BASE = "6500562e5a44f9ed281cce1b807c5f059bcfabbc"
 VENDORS = "79427ec90a7aba101980b8caa90e2142274164cb"
 PANEL_AND_BUYBACK = "f179fda53fe1fddb374c0303574321e7218d3abd"
 CATALOG = "data/canonical/forever/discovery.json"
+RAID_RUNTIME = {"UI.lua", "PublishedGearForever.lua"}
+RAID_PATHS = RAID_RUNTIME | {"data/canonical/forever/raid_progression.json", "tools/forever_raid_progression.py"}
 STATE = Path.home() / "Library/Application Support/BigBiSList/handoffs"
 RECEIPT = Path.home() / "Documents/Big BiS List/.migration/receipts/current-forever-install.json"
 INDEX = ROOT / "docs/internal/approved-plans/index.md"
@@ -41,6 +43,9 @@ ROUTES = {
                          "Never claim missing rankings or unverified acquisition."),
     "P28-priorities-v1": ("33", "Reconcile the updated stat component with the phase selector and endgame purposes."),
     "P31-discovery-v1": ("33", "Adopt the changed discovery catalog and verify ongoing automatic ingestion and provisional isolation."),
+    "P33-installed-v1": ("34", "Refresh the live baseline for Plan 34 from the verified progression installation. "
+                         "Reconcile shared work and coordinate the first eligible 34A delivery. "
+                         "If already delivered, continue the remaining milestones without reinstalling."),
     "P33-external-v1": ("29", "Recheck external comparisons and provisional badge exclusions with the new phase inputs."),
     "P33-coverage-v1": ("27", "Include progression controls in the continuing nonblocking coverage work."),
 }
@@ -104,8 +109,12 @@ def checked_live(receipt, tip):
     return commit
 
 
+def changed_paths(commit):
+    return set(git("diff", "--name-only", "-z", BASE, commit).decode().split("\0"))
+
+
 def source_events(tip):
-    changed = set(git("diff", "--name-only", "-z", BASE, tip).decode().split("\0"))
+    changed = changed_paths(tip)
     if "ForeverEnhancements.lua" in git("show", f"{tip}:{TOC}").decode().splitlines():
         yield "P30-endgame-pr-v1"
     if {"tools/forever_spec_guides.py", "ForeverBrowse.lua",
@@ -117,8 +126,7 @@ def source_events(tip):
             yield "P31-discovery-v1"
     # The raid browser uses its own progression projection. The legacy
     # phase list stays PR-only so it cannot silently admit unverified ranks.
-    if {"UI.lua", "PublishedGearForever.lua", "data/canonical/forever/raid_progression.json",
-            "tools/forever_raid_progression.py"} <= changed:
+    if RAID_PATHS <= changed:
         yield "P33-external-v1"
         yield "P33-coverage-v1"
 
@@ -152,6 +160,9 @@ def discover(db, tip, receipt):
                 events["P28-installed-v1"] = live
             else:
                 events["P30-installed-v1"] = live
+        # The shared tip can already have raid data while the player still has Pre-Raid only.
+        if RAID_RUNTIME <= current["files"].keys() and RAID_PATHS <= changed_paths(live):
+            events["P33-installed-v1"] = live
     except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         # Incomplete Windows evidence cannot stop independent source notifications.
         warnings.append(f"Live events withheld: {error}")

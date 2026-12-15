@@ -16,8 +16,8 @@ TIP = "a" * 40
 LIVE = "b" * 40
 
 
-def receipt():
-    names = [handoffs.TOC, "ForeverEnhancements.lua"]
+def receipt(*extra_files):
+    names = [handoffs.TOC, "ForeverEnhancements.lua", *extra_files]
     files = {name: {"bytes": 3, "sha256": sha256(b"lua").hexdigest()} for name in names}
     inventory = sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return {
@@ -25,8 +25,8 @@ def receipt():
         "client_build": {"forever_rows": [{"Product": "wowf", "Active": "1", "Version": "1.60.1.71427"}]},
         "target": r"G:\Battle.net Games\World of Warcraft\_forever_\Interface\AddOns\BigBiSList",
         "player_access": {"standard_user": True, "sid": "fixture", "toc": handoffs.TOC,
-                          "inventory_sha256": inventory, "file_count": 2},
-        "files": files, "package": {"sha256": "0" * 64}, "file_count": 2,
+                          "inventory_sha256": inventory, "file_count": len(files)},
+        "files": files, "package": {"sha256": "0" * 64}, "file_count": len(files),
         "missing_files": [], "extra_files": [], "mismatched_files": [],
         "rollback_verified": True, "rollback_copy": "private",
     }
@@ -138,6 +138,37 @@ class HandoffTests(unittest.TestCase):
         events, warnings = handoffs.discover(self.db, TIP, self.root / "absent.json")
         self.assertEqual(events, self.events)
         self.assertEqual(len(warnings), 1)
+
+    def test_plan34_receives_verified_raid_install_once(self):
+        path = self.root / "receipt.json"
+        current = receipt("UI.lua", "PublishedGearForever.lua")
+        event = "P33-installed-v1"
+        previous = "c" * 40
+
+        def paths(commit):
+            return {TIP: handoffs.RAID_PATHS, LIVE: handoffs.RAID_PATHS, previous: handoffs.RAID_RUNTIME}[commit]
+
+        with patch.object(handoffs, "contains", return_value=True), \
+                patch.object(handoffs, "package_inventory", return_value=([], current["files"])), \
+                patch.object(handoffs, "git", return_value=b"lua"), \
+                patch.object(handoffs, "changed_paths", side_effect=paths):
+            path.write_text(json.dumps(dict(current, source_commit=previous)), encoding="utf-8")
+            events, warnings = handoffs.discover(self.db, TIP, path)
+            self.assertFalse(warnings)
+            self.assertIn("P33-external-v1", events)
+            self.assertNotIn(event, events)
+            path.write_text(json.dumps(dict(current, action="rehearse")), encoding="utf-8")
+            events, warnings = handoffs.discover(self.db, TIP, path)
+            self.assertTrue(warnings)
+            self.assertNotIn(event, events)
+            path.write_text(json.dumps(current), encoding="utf-8")
+            events, warnings = handoffs.discover(self.db, TIP, path)
+            self.assertFalse(warnings)
+            self.assertEqual(LIVE, events[event])
+            job, = handoffs.claim(self.db, {event: events[event]}, 1)
+            self.assertEqual(handoffs.owner("34"), job["thread"])
+            handoffs.acknowledge(self.db, job["token"], job["thread"], 2)
+            self.assertEqual([], handoffs.claim(self.connect(), {event: TIP}, 9000))
 
     def test_catalog_checks_integrated_payload_and_semantics(self):
         diff = [handoffs.CATALOG]
