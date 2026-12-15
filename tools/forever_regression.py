@@ -4268,6 +4268,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("facet-routes", FACET_ROUTE_DRIVER.name, [exact_root, "S111", build_number, *menu_source_args(facet_callers, 4)]),
         ("plan28-pre-raid", "replay_forever_spec_priorities.lua", [exact_root, "endgame", plan28_source, build_number]),
         ("plan28-leveling", "replay_forever_spec_priorities.lua", [exact_root, "leveling", plan28_source, build_number]),
+        ("plan28-pre-raid-roster", PLAN28_BROWSE.name, [exact_root, "endgame", plan28_source, build_number, "roster"]),
+        ("plan28-leveling-roster", PLAN28_BROWSE.name, [exact_root, "leveling", plan28_source, build_number, "roster"]),
         ("plan28-cold-available", "replay_forever_spec_priorities.lua",
          [exact_root, "endgame", plan28_source, build_number, "cold-available"]),
         ("plan28-cold-available-open", "replay_forever_spec_priorities.lua",
@@ -4392,6 +4394,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                              [exact_root, facet_source, build_number, phase, entry]))
     runs.append(("visible-artwork", "replay_forever_packaged_art.lua", [exact_root]))
     runs.append(("enhancements", "replay_forever_enhancements.lua", [exact_root, "controls"]))
+    runs.append(("supply-routes", "replay_forever_enhancements.lua",
+                 [exact_root, "supply-routes", "absent", build_number]))
     runs.append(("workspace-navigation", "replay_forever_workspace_states.lua", [exact_root, "E11W", build_number]))
     paired = {}
     guide_phase_seed, guide_phase_key, guide_phase_env, guide_phase_receipt = saved_guide_phase_fixture(out, lua, runtime, inputs)
@@ -4799,6 +4803,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["model"] = digest(AVAILABILITY_LIFECYCLE)
         elif name == "availability-overlays":
             key["fixtures"] = {path.name: digest(path) for path in (*availability_overlay_fixtures(inputs), AVAILABILITY_OVERLAYS)}
+        elif name == "supply-routes":
+            key["fixtures"] = {path.name: digest(path) for path in (SUPPLY_ROUTES, TRANSITION_WALK)}
         elif name == "yielding-controls":
             key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
         elif name == "stat-advice":
@@ -6227,6 +6233,10 @@ def plan28_controls(out, lua, runtime, inputs):
         ("plan28-filtered-rings-control", runtime, "endgame", filtered_ring_walk, None),
     ]
     for name, before, after, scenario, failure in (
+        ("plan28-missing-priority",
+         "        cell.stats:SetText(priorityText(row.panel))",
+         '        cell.stats:SetText(selection.spec == "Fury" and "Crit" or priorityText(row.panel))',
+         ("roster",), "Missing leading priority Weapon Skill 305"),
         ("plan28-score-on-cache-miss",
          '                            bucket.items[row.item_id] = true\n'
          '                            if row.published_pick then',
@@ -8707,6 +8717,21 @@ def search_transition_ledger(out, lua, runtime, inputs, build, callers, *, comba
                              walk_pairs=True, direct_publications_required=True, destinations=destinations)
 
 
+SUPPLY_ROUTES = ROOT / "tests/forever_supply_routes.lua"
+
+
+def supply_transitions(out, lua, runtime, inputs):
+    displays = {"absent": "Missing", "active": "Active", "restricted": "Unconfirmed", "bank": "In bank"}
+    actions = {"remove": "absent", "apply": "active", "restrict": "restricted", "deposit": "bank"}
+    destinations = {state: {**actions, "duplicate": state} for state in displays}
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    return transition_ledger(
+        out, lua, runtime, inputs, ROOT / "tests/replay_forever_enhancements.lua",
+        tuple(displays), tuple(destinations["absent"]), lambda start: ["supply-routes", start, build],
+        fixtures=(SUPPLY_ROUTES, TRANSITION_WALK), publications_required=True, walk_pairs=True,
+        destinations=destinations, direct_publications_required=True, settled_display=displays.get)
+
+
 def transitions(out, lua, runtime, inputs):
     tests = ROOT / "tests"
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
@@ -8847,6 +8872,7 @@ def transitions(out, lua, runtime, inputs):
         lambda start: native_talent_args(talent_fixtures, start, build),
         fixtures=(*talent_fixtures, NATIVE_TALENT_DRIVER), publications_required=True)
     models = {"by-slot": filters, "availability-lifecycle": lifecycle, "availability-overlays": overlays,
+              "supply-routes": supply_transitions(out / "supply-routes", lua, runtime, inputs),
               "filter-strip": filter_strip,
               "native-talent-routes": talent_routes,
               "combat": combat, "workspace": workspace,
