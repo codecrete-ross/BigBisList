@@ -1,19 +1,26 @@
 {
-  "build": "1.60.1.71346",
+  "build": "1.60.1.71427",
   "compatible_builds": {
     "1.60.1.71139": {
-      "scope_sha256": "20ba630a487d39c450aefba29e1f0b400631c6b352128f54ff8de6650a12d31d",
+      "scope_sha256": "8ba10ed655cd4be4bc4a3e1a4e812b322316edde1b4134b43e52b5212994fe44",
       "source_export_revision": "b843e38cf07b9b669c9e11362855cbaab39a65f4",
       "source_push_list_sha256": "5d8779a8a5054d01109c3506fb93f35c74cdd956cba4e69ed5e274281003c838",
-      "target_export_revision": "354686b7f1664bdde798dba5ad56e8f61d22a5ba",
-      "target_push_list_sha256": "8fc442b25109901a07d2b84254b6587db285f69f2120870c23aa675fc223d260"
+      "target_export_revision": "c6dce0cb936f17792a468ef878fc1de63424b3ce",
+      "target_push_list_sha256": "e16bd1a25e1a1e0ff2843ab897c6e12b81a933730df4f78db3e9aa6c06067cf9"
     },
     "1.60.1.71309": {
-      "scope_sha256": "20ba630a487d39c450aefba29e1f0b400631c6b352128f54ff8de6650a12d31d",
+      "scope_sha256": "8ba10ed655cd4be4bc4a3e1a4e812b322316edde1b4134b43e52b5212994fe44",
       "source_export_revision": "96e67e5e08546bd67e2470cf91f95dadcb0c816b",
       "source_push_list_sha256": "303d1399e614ccbca2f046f78e368a47bf1c7a27949853fce717ea94b37e432c",
-      "target_export_revision": "354686b7f1664bdde798dba5ad56e8f61d22a5ba",
-      "target_push_list_sha256": "8fc442b25109901a07d2b84254b6587db285f69f2120870c23aa675fc223d260"
+      "target_export_revision": "c6dce0cb936f17792a468ef878fc1de63424b3ce",
+      "target_push_list_sha256": "e16bd1a25e1a1e0ff2843ab897c6e12b81a933730df4f78db3e9aa6c06067cf9"
+    },
+    "1.60.1.71346": {
+      "source_export_revision": "354686b7f1664bdde798dba5ad56e8f61d22a5ba",
+      "source_push_list_sha256": "8fc442b25109901a07d2b84254b6587db285f69f2120870c23aa675fc223d260",
+      "scope_sha256": "8ba10ed655cd4be4bc4a3e1a4e812b322316edde1b4134b43e52b5212994fe44",
+      "target_export_revision": "c6dce0cb936f17792a468ef878fc1de63424b3ce",
+      "target_push_list_sha256": "e16bd1a25e1a1e0ff2843ab897c6e12b81a933730df4f78db3e9aa6c06067cf9"
     }
   },
   "enchants": {
@@ -2761,6 +2768,15 @@
             },
             "label": "Use: Heal your target for 810 to 990. (5 Min Cooldown)"
           }
+        },
+        "1.60.1.71427": {
+          "client_digest": "8fc4443f78b2cd44483e986282f902f0a824b3632bfa4a82d6dfa68930c58223",
+          "rule": {
+            "amounts": {
+              "proc_hps": 900
+            },
+            "label": "Use: Heal your target for 810 to 990. (5 Min Cooldown)"
+          }
         }
       },
       "client_digest": "1eff16a3e6cfe8fa55a2104af1bcedccfb6598724b80ac22eabfc76fb6fdcd60",
@@ -3082,7 +3098,7 @@
   },
   "sets": {
     "1669": {
-      "client_digest": "058f2a767138c00baf7b49f5fed6009654c349c677312e3568c78ed98510fb8e",
+      "client_digest": "51b4f4bb04858de152eb8f79ca7013fdaab1674bcfb0432af7b6481475e44d99",
       "evidence": [
         "client",
         "dungeon-set-rate-log",
@@ -3121,13 +3137,24 @@
             "mp5": 8
           }
         },
-        "7950": {
-          "spell_id": 14049,
+        "8493": {
+          "spell_id": 30772,
           "text": "+40 attack power.",
           "stats": {
             "attack_power": 40
           }
         }
+      },
+      "previous_binding": {
+        "row": 7950,
+        "spell_id": 14049,
+        "replacement": 8493,
+        "client_digest": "058f2a767138c00baf7b49f5fed6009654c349c677312e3568c78ed98510fb8e",
+        "builds": [
+          71139,
+          71309,
+          71346
+        ]
       }
     },
     "1671": {
@@ -3441,15 +3468,66 @@
       }
     },
     "1667": {
-      "client_digest": "34b9a1997cbd2dea32efea4b65d91a98ec078dccc05b6a62cbf35d3ab9a073b5",
-      "evidence": ["client", "druid-set-log", "druid-set-simulator"],
+      "client_digest": "68744b78ed4eb21a6fe1f1932c9ead44f34e4b10de907ef2e930cfdc67ce49ef",
+      "evidence": [
+        "client",
+        "druid-set-log",
+        "druid-set-simulator"
+      ],
       "bonuses": {
-        "6301": {"spell_id": 18679, "text": "+8 All Resistances.", "stats": {"arcane_resistance": 8, "fire_resistance": 8, "frost_resistance": 8, "nature_resistance": 8, "shadow_resistance": 8}},
-        "6304": {"spell_id": 450608, "text": "Nature's Bounty · 200 Mana per eligible cast proc, 4 Energy per second for 5 sec from white swings, or 10 Rage from incoming white swings.", "resource": "natures_bounty"},
-        "7938": {"spell_id": 1302708, "text": "Landed incoming hits have a 5% chance to grant 10% movement speed for 8 sec. (1 min cooldown)", "situational": true},
-        "7941": {"spell_id": 18378, "text": "Restores 8 mana per 5 sec.", "stats": {"mp5": 8}},
-        "7948": {"spell_id": 14049, "text": "+40 Attack Power.", "stats": {"attack_power": 40}},
-        "7949": {"spell_id": 14047, "text": "+23 Spell Damage and Healing.", "stats": {"spell_power": 23}}
+        "6301": {
+          "spell_id": 18679,
+          "text": "+8 All Resistances.",
+          "stats": {
+            "arcane_resistance": 8,
+            "fire_resistance": 8,
+            "frost_resistance": 8,
+            "nature_resistance": 8,
+            "shadow_resistance": 8
+          }
+        },
+        "6304": {
+          "spell_id": 450608,
+          "text": "Nature's Bounty · 200 Mana per eligible cast proc, 4 Energy per second for 5 sec from white swings, or 10 Rage from incoming white swings.",
+          "resource": "natures_bounty"
+        },
+        "7938": {
+          "spell_id": 1302708,
+          "text": "Landed incoming hits have a 5% chance to grant 10% movement speed for 8 sec. (1 min cooldown)",
+          "situational": true
+        },
+        "7941": {
+          "spell_id": 18378,
+          "text": "Restores 8 mana per 5 sec.",
+          "stats": {
+            "mp5": 8
+          }
+        },
+        "7949": {
+          "spell_id": 14047,
+          "text": "+23 Spell Damage and Healing.",
+          "stats": {
+            "spell_power": 23
+          }
+        },
+        "8492": {
+          "spell_id": 30772,
+          "text": "+40 Attack Power.",
+          "stats": {
+            "attack_power": 40
+          }
+        }
+      },
+      "previous_binding": {
+        "row": 7948,
+        "spell_id": 14049,
+        "replacement": 8492,
+        "client_digest": "34b9a1997cbd2dea32efea4b65d91a98ec078dccc05b6a62cbf35d3ab9a073b5",
+        "builds": [
+          71139,
+          71309,
+          71346
+        ]
       }
     }
   },
@@ -3494,7 +3572,7 @@
     "log-0177": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0177-proc-rates-of-five-weapons-and-red-whelp-gloves-from-the-11-22-sweep.md",
     "ankh-item": "https://www.wowhead.com/forever/item=1713/ankh-of-life",
     "assistant-item": "https://www.wowhead.com/forever/item=272437/adaptive-combat-assistant",
-    "client": "https://github.com/wowsims/gamedata/tree/354686b7f1664bdde798dba5ad56e8f61d22a5ba",
+    "client": "https://github.com/wowsims/gamedata/tree/c6dce0cb936f17792a468ef878fc1de63424b3ce",
     "crest-item": "https://www.wowhead.com/forever/item=13375/crest-of-retribution",
     "crest-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0149-revelation-which-hits-roll-the-chance-and-the-charge.md",
     "crusader-rate": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0135-crusader-procs-per-minute.md",

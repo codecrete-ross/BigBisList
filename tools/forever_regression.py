@@ -6989,7 +6989,7 @@ def player_controls(out, lua, runtime, inputs):
     trade_fixtures = native_trade_fixtures(inputs)
     if trade_fixtures:
         unbound_trade = mutation_copy(runtime, out, "lose-trade-update-hook", "AcquisitionHighlights.lua", [(
-            '    hookGlobal("TradeFrame_UpdateTargetItem", onUpdated("trade"))\n', "",
+            '    hookGlobal("TradeFrame_UpdateTargetItem", onUpdated("trade", "tradeEnchant"))\n', "",
         )])
         missing_advice = mutation_copy(runtime, out, "ignore-native-trade-tooltip", "Tooltip.lua", [(
             '    if info and readable(info.append) then return end',
@@ -7058,10 +7058,10 @@ def player_controls(out, lua, runtime, inputs):
     merchant_fixtures = native_merchant_fixtures(inputs)
     if merchant_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
-        stale_merchant = mutation_copy(runtime, out, "keep-sold-out-advice", "AcquisitionHighlights.lua", [(
-            '        if entry.kind == kind and not present[row] then\n'
-            '            if kind == "vendor" then addon:InvalidateOfferTooltip(entry) end\n',
-            '        if entry.kind == kind and not present[row] then\n',
+        sold_out = mutation_copy(runtime, out, "lose-sold-out-comparison", "AcquisitionHighlights.lua", [(
+            '        local currency = info and read(info.currencyID, "number")\n',
+            '        if info and read(info.numAvailable, "number") == 0 then return end\n'
+            '        local currency = info and read(info.currencyID, "number")\n',
         )])
         missing_update = mutation_copy(runtime, out, "lose-merchant-update-hook", "AcquisitionHighlights.lua", [(
             '    hookGlobal("MerchantFrame_Update", onUpdated("vendor"))\n', "",
@@ -7069,7 +7069,7 @@ def player_controls(out, lua, runtime, inputs):
         for name, target, mode, failure in (
             ("native-merchant-stock", runtime, "stock", None),
             ("native-merchant-pages", runtime, "direct", None),
-            ("keep-sold-out-advice", stale_merchant, "stock", "P1c/soldOut first expected"),
+            ("lose-sold-out-comparison", sold_out, "stock", "P1c/soldOut first expected"),
             ("lose-merchant-update-hook", missing_update, "direct", "P1o/next first expected"),
         ):
             args = [pin, "P1o", build, mode]
@@ -7173,9 +7173,10 @@ def player_controls(out, lua, runtime, inputs):
     auction_fixtures = native_auction_fixtures(inputs)
     if auction_fixtures:
         pin = str(Path(os.environ["BBL_FOREVER_UI_SOURCE"]).resolve())
-        show_owned = mutation_copy(runtime, out, "show-owned-auction-badge", "AcquisitionHighlights.lua", [(
-            'if id and id > 0 and read(data.containsOwnerItem, "boolean") == false then',
-            'if id and id > 0 then',
+        hide_owned = mutation_copy(runtime, out, "hide-owned-auction-badge", "AcquisitionHighlights.lua", [(
+            '        if id and id > 0 then\n            local key = read(data.itemKey, "table")',
+            '        if id and id > 0 and not read(data.containsOwnerItem, "boolean") then\n'
+            '            local key = read(data.itemKey, "table")',
         )])
         omit_bids = mutation_copy(runtime, out, "omit-native-auction-bids", "AcquisitionHighlights.lua", [(
             '"ITEM_SEARCH_RESULTS_ADDED", "BIDS_UPDATED",',
@@ -7184,7 +7185,7 @@ def player_controls(out, lua, runtime, inputs):
         arguments = [pin, build, "A1", "direct"]
         for name, target, failure in (
             ("native-auction-routes", runtime, None),
-            ("show-owned-auction-badge", show_owned, "An unavailable or self-owned auction kept a badge"),
+            ("hide-owned-auction-badge", hide_owned, "The self-owned Lionheart Helm has no correct badge"),
             ("omit-native-auction-bids", omit_bids, "The addon did not receive BIDS_UPDATED"),
         ):
             key = {**inputs, "driver": digest(NATIVE_AUCTION_ROUTES), "tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER),
@@ -7194,7 +7195,7 @@ def player_controls(out, lua, runtime, inputs):
             detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in output.read_text()
             results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
         results.extend(auction_workspace_controls(out, lua, runtime, inputs, pin, build, auction_fixtures))
-        results.extend(auction_pair_controls(out, lua, runtime, inputs, pin, build, auction_fixtures, show_owned))
+        results.extend(auction_pair_controls(out, lua, runtime, inputs, pin, build, auction_fixtures, hide_owned))
         results.extend(auction_tab_controls(out, lua, runtime, inputs, pin, build, auction_fixtures))
     professions_fixtures = native_profession_fixtures(inputs)
     if professions_fixtures:
@@ -7512,7 +7513,8 @@ def auction_pair_controls(out, lua, runtime, inputs, pin, build, callers, owned)
     skip_second = mutation_copy(runtime, out, "skip-second-native-auction", "AcquisitionHighlights.lua", [(
         '    visitScroll(box, only, function(row)\n        local data = shown(row) and read(row.rowData, "table")',
         '    local inspected = 0\n    visitScroll(box, only, function(row)\n        inspected = inspected + 1\n'
-        '        if inspected > 1 then return end\n        local data = shown(row) and read(row.rowData, "table")',
+        '        local data = shown(row) and read(row.rowData, "table")\n'
+        '        if inspected > 1 and data and read(data.containsOwnerItem, "boolean") == false then return end',
     )])
     args = [pin, build, "S/O2", "paired-direct", str(NATIVE_AUCTION_PAIRS), str(model)]
     key = {**auction_pair_inputs(inputs, pin, callers, model), "script": digest(NATIVE_AUCTION_ROUTES), "args": args}
@@ -7521,7 +7523,7 @@ def auction_pair_controls(out, lua, runtime, inputs, pin, build, callers, owned)
         ("native-auction-two-rows", runtime, None),
         ("skip-second-native-auction", skip_second,
          "S/O2 available first expected S/A2/11/Tess and observed S/A2/10/Tess"),
-        ("show-owned-second-auction", owned, "L/P owned first expected L/O0/10/- and observed L/O0/11/-"),
+        ("hide-owned-second-auction", owned, "L/P owned first expected L/O0/11/- and observed L/O0/10/-"),
     ):
         record, log = run_once(out, label, [lua, NATIVE_AUCTION_ROUTES, target, *args],
                                {**key, "fault": fault, "runtime": digest(target / "AcquisitionHighlights.lua")})
@@ -9175,13 +9177,43 @@ def inherited_prepared_seed(case, name, inputs, captured_inputs, field):
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     prior = receipt["inputs"]
     seed = receipt_path.with_name(name)
+    # The two exported Interface trees are identical. Only these historical
+    # Paladin fixtures have separately verified mechanics on the new build.
+    prior_client = prior["client"]
+    same_client = prior_client == inputs["client"]
+    if not same_client:
+        if (prior_client != {"branch": "forever", "build": "1.60.1.71346",
+                             "commit": "733304ddcbc8d5253be566457fd2e95f59985d76"}
+                or inputs["client"] != {"branch": "forever", "build": "1.60.1.71427",
+                                        "commit": "28a0b3411eda620d36866662e04400b8d27cdd2f"}):
+            raise ValueError("No reviewed cross-build comparison fixture")
+        proofs = [json.loads((ROOT / f"data/raw/client/forever/runtime-compatibility-{build}.json").read_text())
+                  for build in (71346, 71427)]
+        for field_name in ("profile_traits", "shared_mechanics_digest", "roll_scope_digest", "tuning", "client_item_updates"):
+            if proofs[0][field_name] != proofs[1][field_name]:
+                raise ValueError(f"Prepared replay inputs differ for {field_name}")
     if (receipt["exit"] != 0 or prior["commit"] != delivery["source_commit"]
-            or prior["package"] != delivery["archive_sha256"] or prior["client"] != inputs["client"]
+            or prior["package"] != delivery["archive_sha256"]
             or prior[field] != captured_inputs or digest(seed) != receipt["files"][name]):
         raise ValueError(f"The archived {case} save does not match the installed package and captured inputs")
     provenance = {"commit": prior["commit"], "package": prior["package"], "seed": receipt["files"][name],
                   "replay_receipt": entry["sha256"], "delivery_receipt": manifest["delivery_sha256"]}
+    provenance["source_client"] = prior_client
     return seed, provenance
+
+
+def repopulated_fixture(out, lua, runtime, inputs, seed, provenance, build):
+    """Retain the verified historical oracle across the one-time format reset."""
+    driver = ROOT / "tests/replay_forever_repopulate.lua"
+    name = seed.stem + "-repopulated"
+    target = out / (name + ".lua")
+    key = {**inputs, "archive_source": provenance, "fixture_driver": digest(driver), "replay_build": build}
+    previous = provenance.get("source_client", {}).get("build", build).rsplit(".", 1)[-1]
+    receipt, log = run_once(out, name, [lua, driver, runtime, seed, target, build, previous], key, files=(target,))
+    if receipt["exit"] or "legacy reset and fixture repopulation passed" not in log.read_text(encoding="utf-8"):
+        raise ValueError(f"Failed to repopulate the verified {seed.name} replay fixture")
+    return target, {**provenance, "repopulated": digest(target), "fixture_driver": digest(driver),
+                    "reset_log": receipt["output"]}
 
 
 def captured_preparation(out, lua, runtime, inputs, capture, spec, suffix):
@@ -9201,7 +9233,7 @@ def captured_preparation(out, lua, runtime, inputs, capture, spec, suffix):
                               evidence, extra_env=env, files=(seed,))
     installed = inherited_prepared_seed(spec.lower() + "-seed", seed.name, inputs, fixtures, "fixtures")
     if installed:
-        seed, provenance = installed
+        seed, provenance = repopulated_fixture(out, lua, runtime, inputs, *installed, build_number)
         evidence["prepared_baseline"] = provenance
     return seed_result, seed, case, common, env, evidence
 
@@ -9377,6 +9409,21 @@ def installed_viewport_delay(installed, candidate, fps):
             "delta_frames": new_frames - old_frames, "stalled": new_frames > max(target_frames, old_frames) + 1}
 
 
+def inspected_viewport_installation(receipt, inspection):
+    """A client patch can leave a verified installation in place between releases."""
+    files = receipt["files"]
+    inventory = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    player = inspection["player_access"]
+    if (inspection.get("matches_verified_install") is not True
+            or inspection["prior_source_commit"] != receipt["source_commit"]
+            or inspection["files"] != files or inspection["file_count"] != len(files)
+            or inspection["target"] != receipt["target"] or not player["sid"]
+            or player != receipt["player_access"] or player["inventory_sha256"] != inventory
+            or any(inspection[field] for field in ("extra_files", "missing_files", "mismatched_files"))):
+        raise ValueError("Live viewport inspection differs from the verified ordinary-player installation")
+    return inspection["client_build"]
+
+
 def inherited_viewport_performance(out, lua, runtime, inputs):
     """Replay the inherited save on the verified installation and the candidate."""
     configured = os.getenv("BBL_FOREVER_INHERITED_VIEWPORT_FIXTURE")
@@ -9397,7 +9444,13 @@ def inherited_viewport_performance(out, lua, runtime, inputs):
     receipt_path = Path(installed["receipt"]).resolve(strict=True)
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     build = inputs["client"]["build"]
-    active_builds = {row["Version"] for row in receipt["client_build"]["forever_rows"]
+    client_build = receipt["client_build"]
+    inspection_digest = None
+    if installed.get("inspection"):
+        inspection_path = Path(installed["inspection"]).resolve(strict=True)
+        inspection_digest = digest(inspection_path)
+        client_build = inspected_viewport_installation(receipt, json.loads(inspection_path.read_bytes()))
+    active_builds = {row["Version"] for row in client_build["forever_rows"]
                      if row["Active"] == "1" and row["Product"] == "wowf"}
     player = receipt["player_access"]
     commit = receipt["source_commit"]
@@ -9429,6 +9482,7 @@ def inherited_viewport_performance(out, lua, runtime, inputs):
     env.update({f"BBL_SESSION_{role.upper()}": str(paths[role]) for role in roles if role != "save"})
     evidence = {key: value for key, value in inputs.items() if key not in {"commit", "package"}}
     evidence.update(replay_client=replay_client, client_callers=callers, fixtures=hashes, driver=digest(driver), fps=60,
+                    live_inspection_sha256=inspection_digest,
                     native_chat_driver=digest(NATIVE_CHAT))
     episodes = {}
     metrics = {
@@ -9444,8 +9498,13 @@ def inherited_viewport_performance(out, lua, runtime, inputs):
                                      ("candidate", runtime, inputs["commit"], inputs["package"])):
         ledger = out / f"inherited-{role}.csv"
         key = {**evidence, "measured_commit": name, "measured_archive": sha}
+        seed = paths["save"]
+        if role == "candidate":
+            seed, key["prepared_baseline"] = repopulated_fixture(
+                out, lua, runtime, inputs, seed, {"seed": hashes["save"]}, numeric_build)
+            evidence["prepared_baseline"] = key["prepared_baseline"]
         result, log = run_once(out, f"inherited-{role}",
-                               [lua, driver, "60", "By Slot", paths["save"], "-", ledger, "180",
+                               [lua, driver, "60", "By Slot", seed, "-", ledger, "180",
                                 numeric_build, "-", "default", "reload", package], key,
                                extra_env=env, files=(ledger,))
         text = log.read_text(encoding="utf-8")
@@ -10397,7 +10456,9 @@ def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
         if run("intact-band-seed", "baganator", {**band_flags, "BBL_HOVER_FIRST_SAVED": "seed",
                 "BBL_HOVER_FIRST_SAVE_PATH": str(band_seed)}, files=(band_seed,), capture=fixture):
             installed = inherited_prepared_seed("intact-band-seed", band_seed.name, inputs, hashes, "captured_inputs")
-            connected_seed, baseline = installed if installed else (band_seed, None)
+            connected_seed, baseline = (repopulated_fixture(
+                out, lua, runtime, inputs, *installed, inputs["client"]["build"].rsplit(".", 1)[1])
+                if installed else (band_seed, None))
             connected_out = out / "storage-settings-workspaces"
             connected_out.mkdir(exist_ok=True)
             connected_states = [f"{pane}{flags:03b}" for pane in "LGCWSTUVlgcwstuv" for flags in range(8)]
@@ -11005,7 +11066,8 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
             installed = inherited_prepared_seed(f"{host}-open-60-cold-candidate", seed.name, inputs, hashes, "capture")
             baseline = None
             if installed:
-                seed, baseline = installed
+                seed, baseline = repopulated_fixture(
+                    out, lua, runtime, inputs, *installed, inputs["client"]["build"].rsplit(".", 1)[1])
             case_env = {**env, **capture_env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": "closed",
                         "BBL_ADAPTIVE_CASE": "partial-viewport", "BBL_HOVER_CONTROL": "adaptive-band",
                         "BBL_HOVER_CACHE": "cold", "BBL_ADAPTIVE_VIEWPORT_REPORT_ONLY": "1"}

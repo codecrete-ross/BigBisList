@@ -296,7 +296,7 @@ for _, threshold in ipairs({4, 6}) do
 end
 
 local saved = addon:GetCharacterDB().guideComparisons
-assert(saved and saved.version == 11, "The stored guide still uses the previous format")
+assert(saved and saved.version == 12, "The stored guide still uses the previous format")
 saved.version = 10
 assert(not rating:HasSavedViews(), "Presentation from the old format remained eligible")
 

@@ -791,6 +791,9 @@ function rating:GetCatalog(data)
             if updated then for field, value in pairs(updated) do item[field] = value end end
             if item.effect_rules then addon.ForeverScoring:SelectItemEffectVersion(item, build) end
             item.effect_set = item.set_key and data.effect_sets and data.effect_sets[item.set_key]
+            if item.effect_set and item.effect_set.previous and contains(item.effect_set.previous_builds, build) then
+                item.effect_set = item.effect_set.previous
+            end
             item.variant_link = data.variant_links and data.variant_links[key]
         else
             local id, suffix = key:match("^(%d+):0:0:0:1:(%d+)$")

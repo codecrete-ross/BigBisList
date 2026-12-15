@@ -983,7 +983,7 @@ local item = context.catalog.items['9479']
 local result = rating:GetOwnedOpportunity(context,item,'item:9479',true)
 assert(result and result.conditional and result.buildUnavailable)
 local cache = addon:GetCharacterDB().guideComparisons
-assert(cache and cache.version == 11 and next(cache.comparisons))
+assert(cache and cache.version == 12 and next(cache.comparisons))
 '''
         first = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=setup + common + SERIALIZE,
                                capture_output=True, encoding='utf-8', timeout=120)
@@ -1012,7 +1012,7 @@ end
         for name, (mutation, body) in variants.items():
             with self.subTest(changed=name):
                 body = body.replace('assert(result and result.conditional and result.buildUnavailable)', 'assert(result and result.conditional)')
-                body = body.replace('assert(cache and cache.version == 11 and next(cache.comparisons))', 'assert(cache and cache.version == 11)')
+                body = body.replace('assert(cache and cache.version == 12 and next(cache.comparisons))', 'assert(cache and cache.version == 12)')
                 expected = int(name == "unrelated_observation")
                 changed = subprocess.run([self.lua, '-'], cwd=ADDON_DIR,
                     input=setup + restore + mutation + body + f"\nassert(calls == {expected}, 'Incorrect comparison reuse')\n",
@@ -1376,7 +1376,7 @@ local function use(build, signature, compiler)
     source.guide_signature, bundle.signature, bundle.generation = signature, signature, compiler
     rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
 end
-for _, build in ipairs({"71139", "71309", "71346", "999999"}) do
+for _, build in ipairs({"71139", "71309", "71346", "71427", "999999"}) do
     addon:GetCharacterDB().guideComparisons = nil
     use(build, oldSource, oldCompiler)
     assert(rating:SaveAdvice(owned, "advice/transition", "band", {notice=build}, inputs, current))
@@ -1390,11 +1390,14 @@ for _, build in ipairs({"71139", "71309", "71346", "999999"}) do
 end
 
 addon:GetCharacterDB().guideComparisons = nil
-use("71346", newSource, "e708de0faace6d7627cfc2ad109ed0cbaca4fb18c360b3997f9265e36b1b4760")
+use("71346", "3365c4bedb3cbaeeb1dde76c18168d96c2df56081480fb1b855881d09b59fdae",
+    "3bafdd3c76c9785fe4c656848c413e0bd6281ca12734c1c118b237a5e9453b2f")
 assert(rating:SaveAdvice(owned, "advice/transition", "band", {notice="active Guide"}, inputs, current))
 use("71346", newSource, newCompiler)
 local restored = rating:ReadAdvice(owned, "advice/transition", "band", current)
 assert(restored and restored.notice == "active Guide", "A byte-identical active Guide rebuild discarded advice")
+use("71427", newSource, newCompiler)
+assert(not rating:ReadAdvice(owned, "advice/transition", "band", current), "New client reused an old build identity")
 ''')
 
     def test_saved_table_can_restore_before_the_advice_index_finishes(self):
@@ -1695,16 +1698,88 @@ assert(currentAdvice ~= priorAdvice and pageKey("wishlist") ~= priorWishlist)
 assert(pageKey("phase") == priorRanks, "A formatting revision invalidated the shortlist")
 ''')
 
+    def test_wishlist_can_publish_while_its_saved_page_is_encoding(self):
+        self.lua_run(r'''
+addon:GetCharacterDB().wishlist['9479'] = true
+addon:SetSelection('Paladin', 'Retribution', 'LEVELING', 'Wishlist')
+local model, owned, key, record, paused
+local save, readable = rating.SavePreparedPage, addon.IsReadableValue
+function rating:SavePreparedPage(snapshot, pageKey, value, inputs, current, checkpoint)
+    if model or value.workspaceKey ~= 'leveling/Wishlist' then
+        return save(self, snapshot, pageKey, value, inputs, current, checkpoint)
+    end
+    model, owned, key = value, snapshot, pageKey
+    assert(not model.contextKey and not model.viewKey, 'Wishlist already published')
+    local thread, job = coroutine.running(), self.work
+    local reachedOwned
+    function addon.IsReadableValue(field)
+        if coroutine.running() == thread and field == snapshot then reachedOwned = true end
+        return readable(field)
+    end
+    record = save(self, snapshot, pageKey, value, inputs, current, function()
+        if reachedOwned and not paused then
+            paused = true
+            while not model.contextKey do
+                job.notBeforeFrame = GetTime()
+                coroutine.yield()
+            end
+        end
+        checkpoint()
+    end)
+    addon.IsReadableValue = readable
+    return record
+end
+local function advanceUntil(predicate, message)
+    for _ = 1, 600 do
+        if predicate() then return end
+        H.now = H.now + 1/60
+        H.tick()
+    end
+    error(message)
+end
+addon:InitUIEvents()
+ui:PrepareRememberedWorkspace()
+advanceUntil(function() return paused end, 'The hidden Wishlist save did not pause during encoding')
+assert(not model.contextKey, 'The hidden Wishlist published before opening')
+ui:Open()
+advanceUntil(function() return record end, 'The interleaved save did not finish')
+assert(model.contextKey and model.viewKey == 'wishlist', 'The Wishlist did not publish before the save resumed')
+local restored = assert(rating:GetSavedPreparedPage(owned, key, nil, nil, 'wishlist'),
+    'The interleaved save lost its Wishlist entries')
+assert(type(restored.entries) == 'table', 'The interleaved save lost its Wishlist entries')
+assert(restored.rowCount == 1 and restored.entries[1].data.item_id == 9479)
+
+local function republish()
+    ui:Invalidate('query', 'Wishlist fixture reload')
+    ui:Refresh()
+    H.settle()
+    local request = assert(ui.currentWorkspaceTarget.request)
+    assert(request.state == 'ready' and request.result.entries[1].data.item_id == 9479,
+        'Wishlist recovery failed to prepare the saved item')
+    for _, frame in ipairs(ui.activeRenderFrames) do
+        if frame:IsVisible() and frame.boundData and frame.boundData.item_id == 9479 then return request end
+    end
+    error('The prepared Wishlist row did not appear')
+end
+assert(republish().validatedRestore, 'A complete saved Wishlist was rebuilt')
+local records = addon:GetCharacterDB().guideComparisons.views
+local damaged = assert(records[key])
+damaged.nodes[tonumber(damaged.root:sub(2))][2].entries = nil
+assert(not republish().validatedRestore, 'A saved Wishlist without entries was treated as complete')
+assert(records[key] and records[key] ~= damaged, 'The unreadable saved page was not replaced')
+''')
+
     def test_fresh_process_restores_each_remembered_view(self):
         build = ADDON_DIR / "build"
         build.mkdir(exist_ok=True)
         with TemporaryDirectory(dir=build) as directory:
-            def replay(view, source, target, variant="default", mode="seed", fps=60):
+            def replay(view, source, target, variant="default", mode="seed", fps=60, delay_search=False):
                 result = subprocess.run(
                     [self.lua, "tests/replay_forever_preparation.lua", str(fps), view,
                      str(source), str(target), "-", "300", "71139", "-", variant, mode],
                     cwd=ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
-                    env={**os.environ, "BBL_REMEMBER_SCROLL": "1", "BBL_SAVED_VIEWPORT_REPORT_ONLY": "1"},
+                    env={**os.environ, "BBL_REMEMBER_SCROLL": "1", "BBL_SAVED_VIEWPORT_REPORT_ONLY": "1",
+                         "BBL_DELAY_EXACT_SEARCH": "1" if delay_search else "0"},
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 return result.stdout
@@ -1726,6 +1801,10 @@ assert(pageKey("phase") == priorRanks, "A formatting revision invalidated the sh
                                     timings = [line for line in output.splitlines() if "validated_cached_viewport_ms="
                                                in line or line.startswith("active_addon_p95_ms=")]
                                     raise TimingThresholdMiss("Cached BiS List missed the 100 ms viewport target. " + " ".join(timings))
+                    if view == "Gear Guide" and variant == "search":
+                        delayed = replay(view, cache, "-", variant, "relog", delay_search=True)
+                        self.assertIn("delayed_exact_search=true", delayed)
+                        self.assertIn("candidate_scans=0 score_calls=0", delayed)
                     if view == "Gear Guide" and variant == "default":
                         replay(view, cache, "-", variant, "reload", fps=20)
                         for change in ("gear", "bank", "native", "character", "damaged"):

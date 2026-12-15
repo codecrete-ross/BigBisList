@@ -259,7 +259,7 @@ for _,event in ipairs({'ADDON_LOADED','PLAYER_LOGIN','PLAYER_ENTERING_WORLD'}) d
   if variant=='empty' then ui:GetFilters().search='unmatchable replay filter' end
   if workspace or view=='Wishlist' and variant~='empty' then addon:GetCharacterDB().wishlist['9479']=true end
  end
- if event=='ADDON_LOADED' and clientBuild=='71346' and os.getenv('BBL_BROAD_NATIVE_STARTUP_ROUTE')=='held' then
+ if event=='ADDON_LOADED' and clientBuild~='71139' and os.getenv('BBL_BROAD_NATIVE_STARTUP_ROUTE')=='held' then
   -- The hidden personal workspace still needs the unreadable equipment guard.
   addon:SetSelection('Paladin',playerSpec,'LEVELING','Equipped')
  end
@@ -304,6 +304,14 @@ function rating:GetSavedPreparedPage(owned,key,checkpoint,options,purpose)
  local record=root and root.views and root.views[key]
  local kind=type(purpose)=='table' and purpose.kind or purpose
  if record and not firstGuideRestore and (kind=='guide' or kind=='bis-list-search') then firstGuideRestore=kind end
+ if record and kind=='bis-list-search' and os.getenv('BBL_DELAY_EXACT_SEARCH')=='1' then
+  local start=GetTime()
+  while GetTime()-start < .45 do
+   self.work.notBeforeFrame=GetTime()
+   coroutine.yield()
+  end
+  print('delayed_exact_search=true')
+ end
  if guideRestoreOrder and kind == 'guide' and not releaseStartupInventory then
   releaseStartupInventory = true
   inventoryLedRestore = self.snapshot == owned and self.inventory ~= nil
@@ -764,6 +772,9 @@ for frame=1,fps*replaySeconds do
   local query=model and model.targetQuery
   local viewportVisible=false
   visibleListEntries(function(entry)
+   if view=='Gear Guide' and variant=='search' and not privateCharacter and not recordedRet then
+    assert(model.exactSearch and entry.data.item_link=='item:12021', 'Guide published a generic row before exact lookup')
+   end
    viewportVisible=true
    if not firstViewport then firstViewport=frame end
    local slot=entry.data and entry.data.slot
@@ -987,6 +998,11 @@ if expectsHit then
     "scans=" .. scans, "projections=" .. projections, "restored_views=" .. pageHits)
   end
   assert(pageHits>0 and scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
+ end
+ if saved.result~=result and variant=='search' and not privateCharacter and not recordedRet then
+  local i=1
+  while saved.result:byte(i)==result:byte(i) and i<=#result do i=i+1 end
+  print('search mismatch at byte',i,'expected',saved.result:sub(i,i+80),'observed',result:sub(i,i+80))
  end
  assert(saved.result==result,'Saved ordering or advice changed')
  if guideRestoreOrder then

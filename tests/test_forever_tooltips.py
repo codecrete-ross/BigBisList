@@ -252,7 +252,8 @@ assert(text(GameTooltip)==shown)
 for i=1,20 do addon:ScheduleItemTooltipRefresh(900004); H.settle() end
 assert(calls==0 and not GameTooltip.__bigBisSectionRefresh, "An unrelated item refreshed this hover")
 addon:ScheduleItemTooltipRefresh(900003); H.settle()
-assert(calls>0 and text(GameTooltip)==shown and not GameTooltip.__bigBisSectionRefresh)
+assert(calls==0 and text(GameTooltip)==shown and not GameTooltip.__bigBisSectionRefresh,
+    "A matching item event must reuse the resolved comparison while its inputs are unchanged")
 assert((GameTooltip.rebuilds or 0)==0)
 GameTooltip:Hide()
 assert(not GameTooltip.__bigBisListState and not GameTooltip.__bigBisSection:IsShown())

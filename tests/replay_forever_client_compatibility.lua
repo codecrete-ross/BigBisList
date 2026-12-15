@@ -27,6 +27,7 @@ local function character(key, actor, id, chosenLevel, chosenRanks)
 end
 
 local buildOrder = {71139, 71309}
+if liveBuild == 71427 then buildOrder[#buildOrder + 1] = 71346 end
 if liveBuild ~= 71139 and liveBuild ~= 71309 then buildOrder[#buildOrder + 1] = liveBuild end
 local testedBuilds = {unpack(buildOrder)}
 testedBuilds[#testedBuilds + 1] = 79999
@@ -81,7 +82,7 @@ for _, key in ipairs({"Paladin/Protection", "Paladin/Retribution"}) do
     end
 end
 
-if liveBuild == 71346 then
+if liveBuild == 71346 or liveBuild == 71427 then
     local removed = 129646
     local node = (model.traits[removed] or model.traits[tostring(removed)]).node_id
     for _, key in ipairs({"Hunter/Beast mastery", "Hunter/Marksmanship", "Hunter/Survival"}) do
@@ -155,11 +156,25 @@ for _, version in ipairs(buildOrder) do
     end
 end
 
-if liveBuild == 71346 then
+if liveBuild == 71346 or liveBuild == 71427 then
     local oldReview, newReview
     for _, version in ipairs(testedBuilds) do
         build, rating.catalog = version, nil
-        local buildKnown, patched = build ~= 79999, build == 71346
+        local buildKnown, patched = build ~= 79999, build == 71346 or build == 71427
+        if buildKnown then
+            for _, id in ipairs({"226772", "226881"}) do
+                local set = assert(rating:GetPublishedFacts(id).effect_set)
+                local found = 0
+                for _, bonus in ipairs(set.bonuses) do
+                    if bonus.spell_id == 14049 or bonus.spell_id == 30772 then
+                        assert(bonus.spell_id == (build == 71427 and 30772 or 14049))
+                        assert(bonus.pieces == 6 and bonus.stats.attack_power == 40)
+                        found = found + 1
+                    end
+                end
+                assert(found == 1)
+            end
+        end
         local stats, uncertain = scoring:GetExactStats(13397, {armor = 52}, "item:13397:925")
         assert(stats.armor == 52 and stats.defense == (buildKnown and (patched and 5 or 2) or nil))
         assert(not not uncertain == not buildKnown)

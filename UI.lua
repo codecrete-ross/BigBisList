@@ -3721,7 +3721,7 @@ function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope
         char.ignoredItems, char.wishlist,
         char.leveling and char.leveling.manualLevel, rating:SavedGearKey(owned), items,
         kind == "wishlist" and rating.adviceFormatVersion or nil, encounter ~= "///" and encounter or nil,
-        variants or nil)
+        variants or kind == "bis-list-search" and BigBiSListData.runtime_indexes.discovery_revision or nil)
 end
 
 function UI:RequestViewQuery(key, build)
@@ -6858,6 +6858,7 @@ function UI:FillDataRow(row, preparedOnly, measurements)
     elseif gearView and gearView.today then
         slot = self:GearRowText(gearView, data, nameWidth)
     end
+    if data.discoveryPending then slot = "Provisional" .. (slot ~= "" and " · " .. slot or "") end
     if data.addonAlternative then slot = slot ~= "" and ("Addon alternative · " .. slot) or "Addon alternative" end
     if data.wishlist_any then slot = slot ~= "" and (slot .. " · Any version") or "Any version" end
     -- The secondary slot line has a reserved budget; item names never overlap it.
@@ -11568,6 +11569,18 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     anchor:SetSize(1, 1)
     local contentHeight = 5
 
+    if detailData and detailData.discoveryRoute then
+        anchor = self:CreateDetailsText(content, anchor, "Acquisition", detailData.discoveryRoute)
+        contentHeight = contentHeight + anchor.contentHeight
+    end
+    if detailData and detailData.discoveryPending then
+        anchor = self:CreateDetailsText(content, anchor, "Provisional", BigBiSList:DiscoveryExplanation(detailData.slot))
+        contentHeight = contentHeight + anchor.contentHeight
+        if detailData.discoveryOnly then
+            finish(contentHeight + 16)
+            return
+        end
+    end
     local guideRow = self:IsPublishedGuideRow(detailData, detailMode)
     local claim = guideRow and detailData.published_pick
     local guidePhase = detailData and detailData.phase or contextPhase
@@ -13531,7 +13544,10 @@ function UI:CreateMainFrame(hidden, deferred)
         self:ClearGuideOpen()
         self.refreshDebounceSerial = (self.refreshDebounceSerial or 0) + 1
         self:UpdateStatusBar()
-        self.resumeGuideRefresh = self.pendingGuideModel or self.guideStage or self.renderModel
+        -- The base page may be complete while its search is still running.
+        -- A hidden search cancels itself, so request it again on reopen.
+        local search = BigBiSList.isForever and self.currentWorkspaceTarget and self.currentWorkspaceTarget.search
+        self.resumeGuideRefresh = search and search.job ~= nil or self.pendingGuideModel or self.guideStage or self.renderModel
             and (self.renderModel.targetQuery and not self.renderModel.targetQuery.done
                 or self.renderModel.endgame and not self.renderModel.complete)
         self:SaveWindow()

@@ -59,7 +59,7 @@ def display(state):
     if len(native) == 1:
         return state + "/--/-"
     tag, hover = native
-    glyphs = "11" if tag == "A" else "10"
+    glyphs = "11"
     seller = {"0": "-", "1": "Lira", "2": "Tess" if tag == "A" else "You"}[hover]
     return f"{state}/{glyphs}/{seller}"
 

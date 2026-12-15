@@ -293,6 +293,14 @@ def validate(index: dict, ledger: dict, client: str) -> None:
                 or set(entry["evidence"]) - ledger["sources"].keys()
                 or not all(payload["spells"].values())):
             raise ValueError(f"Client threshold or spell graph changed for Forever set {identifier}")
+        if prior := entry.get("previous_binding"):
+            current = rows.get(str(prior["replacement"]))
+            eligible = {int(build.rsplit(".", 1)[1]) for build in ledger.get("compatible_builds", {})}
+            if (not current or current["Threshold"] != 6 or current["SpellID"] != 30772
+                    or prior["spell_id"] != 14049 or str(prior["row"]) in rows
+                    or not re.fullmatch(r"[a-f0-9]{64}", prior["client_digest"])
+                    or not set(prior["builds"]) <= eligible):
+                raise ValueError(f"Recheck historical set compatibility for Forever {identifier}")
         for bonus, review in entry["bonuses"].items():
             spell = rows[bonus]["SpellID"]
             if spell != review["spell_id"] or not any(key in review for key in ("stats", "resource", "timed", "situational", "unpriced")):
@@ -436,4 +444,20 @@ def reviewed_sets() -> dict:
                        **({"has_conditional_bonus": True} if any(
                            "timed_rule" in bonus or "mana_chance" in bonus.get("resource_rule", {})
                            for bonus in bonuses) else {})}
+        # The two reissued six-piece effects changed record IDs only.
+        # Keep the old spell, display order and dependency digest on prior clients.
+        if prior := entry.get("previous_binding"):
+            version = dict(entry)
+            del version["previous_binding"]
+            version["client_digest"] = prior["client_digest"]
+            version["bonuses"] = dict(entry["bonuses"])
+            replacement = version["bonuses"].pop(str(prior["replacement"]))
+            version["bonuses"][str(prior["row"])] = {**replacement, "spell_id": prior["spell_id"]}
+            records = sorted(payload["definition"]["bonuses"], key=lambda row: (row["Threshold"], row["ID"]))
+            original = [(prior["row"] if row["ID"] == prior["replacement"] else row["ID"], bonus)
+                        for row, bonus in zip(records, bonuses, strict=True)]
+            earlier = [{**bonus, "spell_id": prior["spell_id"]} if row == prior["row"] else bonus
+                       for row, bonus in sorted(original, key=lambda pair: (pair[1]["pieces"], pair[0]))]
+            result[key]["previous"] = {**result[key], "bonuses": earlier, "review": digest([version, earlier])}
+            result[key]["previous_builds"] = prior["builds"]
     return result

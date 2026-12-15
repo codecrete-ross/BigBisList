@@ -1700,7 +1700,18 @@ local function catalogRows(context, search, checkpoint)
     local catalog = context.catalog
     local id, link = searchIdentity(search)
     local lower = search:lower()
-    local rows = {}
+    local rows, included = {}, {}
+    local discovery = BigBiSListData.runtime_indexes.discovery or {}
+    local function discover(key, record)
+        if not record or included[key] then return end
+        local number = tonumber(key:match("^%d+"))
+        rows[#rows + 1] = {class = context.class, spec = context.spec, item_id = number,
+            stat_identity = key, name = record[1], slot = record[2], quality = record[3],
+            item_link = link or record[5] or ("item:" .. key), catalogOnly = true, discoveryOnly = true,
+            discoveryPending = record[4], discoveryRoute = record[6],
+            acquisition_display = {source_label = record[6] or "Unconfirmed acquisition"}}
+        included[key] = true
+    end
     local function add(key, exactLink)
         local item = catalog.items[key]
         if item and item.name and item.slot then
@@ -1715,12 +1726,25 @@ local function catalogRows(context, search, checkpoint)
                 level = math.max(context.level, item.level or 0), _leveling = context.leveling}
             row.acquisition_display = addon:GetRowAcquisitionDisplay(row, scope, context.phase, true)
             row.matched_access_option = row.acquisition_display.option
+            included[key] = true
+            row.discoveryPending = discovery[key] and discovery[key][4] or nil
             rows[#rows + 1] = row
         end
     end
     if id then
-        local key = link and rating:NormalizeLink(id, link) or tostring(id)
-        if key then add(key, link) end
+        local key
+        if link then key = rating:NormalizeLink(id, link) else key = tostring(id) end
+        if key then
+            add(key, link)
+            discover(key, discovery[key])
+        end
+        if not link then
+            local prefix = tostring(id) .. ":"
+            for variant, record in pairs(discovery) do
+                checkpoint()
+                if variant:sub(1, #prefix) == prefix then discover(variant, record) end
+            end
+        end
         return rows
     end
     local fields, nameIndex, rolls = catalog.data.item_fields, nil, {}
@@ -1740,6 +1764,10 @@ local function catalogRows(context, search, checkpoint)
                 if name:find(roll.name, 1, true) then add(key .. ":0:0:0:1:" .. roll.suffix) end
             end
         end
+    end
+    for key, record in pairs(discovery) do
+        checkpoint()
+        if record[1]:lower():find(lower, 1, true) then discover(key, record) end
     end
     return rating:SortInWork(rows, function(a, b)
         if a.name ~= b.name then return a.name < b.name end
@@ -4191,6 +4219,9 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
         catalog, exact = self:GetBrowseSearchRows(target, context, filters.search or "")
         if filters.search and filters.search ~= "" then activity = false end
         local search = target.search
+        -- A Guide bucket can finish before the exact lookup. Its generic
+        -- row lacks the requested item link. Search completion redraws it.
+        if search and search.exactLookup and search.job and not exact then return end
         savedSearch = search and search.exactLookup and search.validatedRestore and exact and #exact > 0
     end
     if unified and self:TopThreeActive(filters) then

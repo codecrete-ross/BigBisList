@@ -521,13 +521,15 @@ def transfer_candidate(root: Path, state: Path, *, restore: bool) -> None:
         release.git(root, "bundle", "create", bundle, BUNDLE_REF, "^" + base)
 
 
-def submit(root: Path, state: Path, baseline: str, today: str, author: str) -> dict:
+def submit(root: Path, state: Path, baseline: str, today: str, author: str, *, reprepare=True) -> dict:
     receipt_path = state / "weekly.json"
     result = load_json(receipt_path)
     if result["status"] != "ready":
         return result
     main = fetch_main(root)
     if main != result["base"]:
+        if not reprepare:
+            raise ValueError("Main advanced before submission")
         # Reuse collected responses. A changed main must never acquire another
         # worktree's files or continue under the old release receipt.
         result = prepare(root, state, baseline, today, online=False, comparison=None)
@@ -577,7 +579,7 @@ def submit(root: Path, state: Path, baseline: str, today: str, author: str) -> d
         pr = gh_json(root, "pr", "view", branch, "--json", "number,url,headRefOid")
     if pr["headRefOid"] != commit:
         raise ValueError("The PR head changed after verification")
-    for row in pulls:
+    for row in pulls if reprepare else ():
         if (row["number"] != pr["number"] and not row["isCrossRepository"]
                 and author_login(row["author"]["login"]) == author and row["headRefName"].startswith(DATA_BRANCH + version + "-")):
             command(root, "gh", "pr", "close", str(row["number"]))

@@ -1,5 +1,20 @@
 {
   "flavor": "forever",
+  "discovery_sources": {
+    "unlock": "https://worldofwarcraft.blizzard.com/en-gb/news/24320506/world-of-warcraft-forever-raids-go-live-9-december",
+    "raid": "https://wowforeverraid.com/raid-loot",
+    "tier": "https://wowforeverraid.com/tier-tokens",
+    "announcement": "https://us.forums.blizzard.com/en/wow/t/wow-forever-raid-items-update-incoming/2447823/1",
+    "builds": "https://wago.tools/api/builds",
+    "items": "https://www.wowhead.com/forever/items",
+    "quests": "https://www.wowhead.com/forever/quests",
+    "factions": "https://www.wowhead.com/forever/factions",
+    "professions": "https://www.wowhead.com/forever/professions",
+    "item-sets": "https://www.wowhead.com/forever/item-sets",
+    "npcs": "https://www.wowhead.com/forever/npcs",
+    "objects": "https://www.wowhead.com/forever/objects",
+    "entity_tooltip": "https://nether.wowhead.com/forever/tooltip/"
+  },
   "stat_advice_sources": "stat_advice_review.json",
   "bis_variant_review_sources": "bis_variant_reviews.json",
   "enhancement_guide_sources": {
