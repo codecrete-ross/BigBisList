@@ -251,7 +251,7 @@ def wowhead_outfits(markup: str, url: str) -> tuple[list[dict], list[list[str]]]
                     first = re.search(r"\[tr[^\]]*\](.*?)\[/tr\]", markup[table_body:match.start()], re.S)
                     cells = re.findall(r"\[td[^\]]*\](.*?)\[/td\]", first[1], re.S) if first else []
                     labels = [re.sub(r"\[[^\]]+\]", "", cell).strip().casefold() for cell in cells]
-                    if labels[:2] == ["slot", "name"]:
+                    if labels[:2] in (["slot", "name"], ["slot", "item"]):
                         tables.append(table_tabs)
     return outfits, tables
 
