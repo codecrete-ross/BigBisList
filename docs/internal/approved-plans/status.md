@@ -2,7 +2,31 @@
 
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
-The shared Forever development branch is `codex/forever-integration`. It brings the Plan 27 runtime and checks, Plan 28 guide views, and planning records together. The installation receipt identifies the exact player build. [Integration branch and source history](../adr/2026-12-10-consolidate-forever-development.md) · [Current installation](../../../.migration/receipts/current-forever-install.json)
+The shared Forever development branch is `codex/forever-integration`. It gathers the ongoing Forever plans and their checks. The installation receipt identifies the exact player build. [Integration branch and source history](../adr/2026-12-10-consolidate-forever-development.md) · [Current installation](../../../.migration/receipts/current-forever-install.json)
+
+## Raid progression and outstanding delivery
+
+**December 14, 2026.** The player approved [Plan 33](33-forever-raid-progression-stat-priorities-and-outstanding-delivery.md). Planning assigned the full text to [one raid implementation chat](thread://01a2776d-7089-7de2-84c4-8b74c3208af0?hostId=local) on GPT‑6.3 Astra Medium. Its checkout is `/Users/kehlankrumme/.codex/worktrees/plan33/Big BiS List` on `codex/forever-plan33` from `6fc28c21bb1297d9090a6a94c6418e2b599681ad`. This adds the Plan 32 records and approved archive to the verified shared and installed [6500562e](https://github.com/codecrete-ross/BigBisList/commit/6500562e5a44f9ed281cce1b807c5f059bcfabbc) on Forever 1.60.1.71427.
+
+[Continuations and handoff recovery](../adr/2026-12-14-forever-handoffs.md) documents the corrected Plan 29 to 30 handoff. Planning received app delivery receipts for each of the six existing owners below (`P33-<owner>-v1`) and the new Plan 33 chat. Delivery of a task and acceptance of the installed feature are separate.
+
+| Owner | Last verified milestone at assignment | Outstanding action |
+|---|---|---|
+| [27c](thread://01a252a7-b71f-70d1-9308-72f17a3dd734?hostId=local) | Ongoing coverage decision in the installed branch | Extend executable and UI coverage from validated checkpoints without delaying delivery. |
+| [28](thread://01a25cd3-60f2-7a23-921a-d5d0d97ac18f?hostId=local) | Leveling and Pre-Raid guide on the client | Replace the paragraph with a compact stat panel and full Spec guide. Hand the component to 33 for phase selection. |
+| [29](thread://01a26c89-1be3-7f61-af16-d54ecba2ae97?hostId=local) | Installed `79427ec9` verified on 71346 and retained through `6500562e` | Check vendor and external comparisons on 71427 and where phase eligibility changes. |
+| [30](thread://01a26ca2-585b-7f01-b745-3f0f743bd587?hostId=local) | Plan 29 installation and later Plan 32 receipt supplied | Complete and deliver the Pre-Raid Enhancements tab. Preserve PR-only visibility under Endgame. |
+| [31](thread://01a271d5-5fc4-7691-a3bd-7dbad7c44f56?hostId=local) | The installed search has 268 provisional entries. The December 14 attempt found 30 additions on an older base | Reconcile and qualify against the latest branch. Resume failed sources and automatic integration. Supply the progression catalog to 33. The collector never installs. |
+| [32](thread://01a272c4-ed42-7390-912f-b452de9b154c?hostId=local) | Verified install on 71427 including independent player access and rollback | Measure populated reloads, improve size and CPU costs, and preserve valid results. Natural client measurements remain open. |
+| [33](thread://01a2776d-7089-7de2-84c4-8b74c3208af0?hostId=local) | Full plan assigned alongside earlier work | Implement the cumulative tier selector, Raids, Tier Sets and phase-specific advice. Keep unsupported ranks and unverified discoveries separate. Own the combined checks and delivery for these changes. |
+
+**First integration checkpoint.** Planning verified the [Plan 30 integration](https://github.com/codecrete-ross/BigBisList/commit/d062c94ec327618f8459986d93999834ab1845b5) and forwarded its PR-only tab placement, history and scoring rules to Plan 33 (`P30-endgame-pr-v1`). Plan 30 reserved the first incremental installation for its frozen candidate. No installation credit follows from a merge. The [current receipt](../../../.migration/receipts/current-forever-install.json) identifies the actual live build.
+
+**Buyback follow-up.** Planning verified that [4e585689](https://github.com/codecrete-ross/BigBisList/commit/4e585689e8cfe7f4c1a3d66f61d4b4167f03b812) descends directly from the frozen Plan 30 commit. It retries failed offers on a fresh binding and preserves independently verified personal advice when a route is provisional. Plan 29 reported two focused tests and five detected faults. Planning routed the commit to Plan 28 for the next combined qualification and confirmed delivery of the coordination messages to Plans 29, 31 and 33. Broader verification and installation of this repair remain open.
+
+**Handoff check.** Eight targeted tests passed. The first real check reconciled the current ordinary-player installation and the integrated Enhancements source with two completed app deliveries. A repeated check returned zero notices. [Recovery procedure](../forever-verification.md#resume-dependent-work)
+
+Previously reported Escape errors, the December 7 missing tooltip, Pix Xizzix and reload behavior need player confirmation. Strict public checks and the first accepted public release remain open. Automatic public publication stays dormant.
 
 ## Faster Forever reloads
 
@@ -80,6 +104,8 @@ Planning verified the hashes of all 28 [archived December 9 Wowhead BiS response
 The owner reported 35 focused tests passed, exact regeneration, Lua 5.1 profile checks and 55 unchanged pages in the offline intake. [Sources and limitations](https://github.com/codecrete-ross/BigBisList/blob/bb8bf4ee44cb23484031b6a0f1a726002596b96a/docs/internal/forever-enhancement-catalog.md). The [installation receipt](../../../.migration/receipts/current-forever-install.json) still identifies `8d95409d`. Forward the verified Plan 29 commit and ordinary-player receipt to this same owner at handoff. Runtime integration, local and hosted FullData, rollback rehearsal and G-drive installation follow that handoff. In-game acceptance remains with the player.
 
 ## Universal item comparisons and gear badges
+
+**Installation verified.** On December 13 at 10:10 p.m. Pacific the player account matched all 30 files and Camelot TOC at [79427ec9](https://github.com/codecrete-ross/BigBisList/commit/79427ec90a7aba101980b8caa90e2142274164cb) on 1.60.1.71346. [Plan 29 report](../../../.migration/staging/plan29/exact/79427ec90a7aba101980b8caa90e2142274164cb/implementation-handoff.md) records 798 unit tests, 376 packaged controls, 187 host controls, the isolated rollback and the 17-item vendor fixture. The later [Plan 32 installation](#faster-forever-reloads) retains those features. Live gameplay remains with the player.
 
 **December 12, 2026.** The player approved [Plan 29](29-forever-universal-item-comparisons-and-gear-badges.md) for implementation after the verified Plan 28 handoff. One GPT‑6.2 Sol Max [implementation chat](thread://01a26c89-1be3-7f61-af16-d54ecba2ae97?hostId=local) has the full plan and owns the work through integration, verification and installation. [Handoff and comparison policy](../adr/2026-12-12-universal-gear-advice-after-plan-28.md)
 

@@ -30,6 +30,10 @@ completion criteria for player-facing plans and reviews.
   planning chat. Report what was implemented, what was verified locally or
   live, what is incomplete, deferred or blocked and why, and the relevant
   commits, PRs and evidence.
+- On a verified Forever integration or installation milestone, send Planning
+  the commit and evidence so it can immediately [resume dependent work](docs/internal/forever-verification.md#resume-dependent-work).
+  Use the existing assignment and preserve in-flight checks. The daily
+  collector recovers missed handoffs without polling implementation chats.
 - Minimize unnecessary model calls during implementation and verification.
   Batch independent checks, let scripts or CI wait for long jobs, and bring
   the result back to the model when it needs a decision or a report.
