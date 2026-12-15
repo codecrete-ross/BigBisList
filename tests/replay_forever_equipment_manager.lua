@@ -73,6 +73,7 @@ return function(evidence, hover, redraw, writeLedger)
             assert(after.scans-prior.scans==1 and count("Invalidate")==1 and count("WarmOwnedAdvice")==1,
                 "Expected one final reconciliation")
             assert(not ui.ownershipUpdating and not ui.equipmentSwap)
+            if index > 1 then assert(after.scores == prior.scores, "Repeated scoring for a prepared loadout") end
             for _,slot in ipairs(slots) do
                 assert(ui.currentOwned.locationKeys["equipment:"..slot]==GetInventoryItemID("player",slot).."/"..GetInventoryItemLink("player",slot))
             end
