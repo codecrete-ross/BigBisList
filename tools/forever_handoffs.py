@@ -110,11 +110,12 @@ def source_events(tip):
         before, after = [json.loads(git("show", f"{ref}:{CATALOG}")) for ref in (BASE, tip)]
         if any(before[key] != after[key] for key in ("items", "progression")):
             yield "P31-discovery-v1"
-    if {"UI.lua", "data/canonical/forever/phases.json"} <= changed:
-        phases = json.loads(git("show", f"{tip}:data/canonical/forever/phases.json"))["phases"]
-        if any(p["key"] != "PR" for p in phases):
-            yield "P33-external-v1"
-            yield "P33-coverage-v1"
+    # The raid browser uses its own progression projection. The legacy
+    # phase list stays PR-only so it cannot silently admit unverified ranks.
+    if {"UI.lua", "PublishedGearForever.lua", "data/canonical/forever/raid_progression.json",
+            "tools/forever_raid_progression.py"} <= changed:
+        yield "P33-external-v1"
+        yield "P33-coverage-v1"
 
 
 def verified_receipt(db, raw, tip):

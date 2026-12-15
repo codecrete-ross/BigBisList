@@ -134,9 +134,19 @@ class HandoffTests(unittest.TestCase):
             self.assertEqual(["P31-discovery-v1"], list(handoffs.source_events(TIP)))
 
     def test_shared_feature_signals_are_independent_of_installation(self):
-        paths = ["UI.lua", "data/canonical/forever/phases.json", "ForeverBrowse.lua",
+        paths = ["UI.lua", "data/canonical/forever/raid_progression.json", "PublishedGearForever.lua",
+                 "tools/forever_raid_progression.py", "ForeverBrowse.lua",
                  "tools/forever_spec_guides.py", "tests/replay_forever_spec_priorities.lua"]
         with patch.object(handoffs, "git", side_effect=[
-                "\0".join(paths).encode(), b"ForeverEnhancements.lua", b'{"phases":[{"key":"PR"},{"key":"T1"}]}']):
+                "\0".join(paths).encode(), b"ForeverEnhancements.lua"]):
             self.assertEqual(["P30-endgame-pr-v1", "P28-priorities-v1", "P33-external-v1",
                               "P33-coverage-v1"], list(handoffs.source_events(TIP)))
+
+    def test_incomplete_raid_sources_do_not_dispatch(self):
+        paths = {"UI.lua", "PublishedGearForever.lua", "data/canonical/forever/raid_progression.json",
+                 "tools/forever_raid_progression.py"}
+        for missing in paths:
+            changes = paths.difference({missing}) | {"data/canonical/forever/phases.json"}
+            with self.subTest(missing=missing), patch.object(handoffs, "git", side_effect=[
+                    "\0".join(changes).encode(), b"UI.lua"]):
+                self.assertEqual([], list(handoffs.source_events(TIP)))
