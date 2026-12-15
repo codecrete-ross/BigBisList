@@ -126,6 +126,14 @@ def read_probe(log):
             issues = [issue for _,issue in watch([dict(type="swap",**info)])]
             if info.get("event_peak_ms",0)>10:
                 issues.append("slow-event")
+            if info["swap"]>1 and info.get("scores"):
+                issues.append("return-scores")
+        elif line.startswith("stationary-after-swaps/"):
+            info = metrics(line)
+            required = ("frames","timers","resumes","scans","checks","reads","scores","redraws")
+            issues = [] if all(k in info for k in required) else ["missing-idle-counters"]
+            if any(info.values()):
+                issues.append("post-swap-activity")
         elif line.startswith("badge-clock "):
             info = dict(field.split("=",1) for field in line.split()[1:] if "=" in field)
             info.update(metrics(line))
@@ -156,12 +164,17 @@ def read_probe(log):
             info = metrics(line)
             issues = []
             visible, ready = info.get("final_primary_visible_ms"), info.get("primary_comparison_ms")
+            if (info.get("section_ms") or 0)>500:
+                issues.append("slow-section")
             if visible is not None and visible>1000:
                 issues.append("slow-primary")
             if visible is not None and ready is not None:
                 info["ready_to_visible_ms"] = visible-ready
                 if ready > visible:
                     issues.append("clock-order")
+                elif (fps := re.search(r"-(20|60|144)$",log.stem)) and visible-ready>1000/int(fps[1])+.011:
+                    # Eligibility is unknown between the two clocks.
+                    issues.append("publication-gap")
         else:
             continue
         rows.append(dict(line=number,label=line.split()[0],observed=info,issues=issues))
@@ -176,7 +189,12 @@ def paired(directory):
         if not re.fullmatch(r"[a-zA-Z0-9_-]+",name) or name in result:
             raise ValueError("Invalid or duplicate attempt")
         log = directory/(name+".log")
-        result[name] = dict(exit=int(code),sha256=digest(log),rows=read_probe(log))
+        if log.is_symlink() or not log.is_file():
+            raise ValueError("Missing or indirect replay log")
+        before = digest(log)
+        result[name] = dict(exit=int(code),sha256=before,rows=read_probe(log))
+        if digest(log) != before:
+            raise ValueError("Replay changed during analysis")
     return result
 
 

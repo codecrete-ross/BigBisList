@@ -12,11 +12,51 @@ from tools.forever_investigate import analyze, alerts, broad_draw, distribution,
 from tools.forever_explore import inventory, paired, sequence, reduce_failure, validate_walk
 from tools.forever_observe import best_pair, watch
 from tools.forever_recovery import due
+from tools.forever_development import scan, draft
 from tools.forever_history_probe import readings
 from tools.forever_ring_explore import route, validate
 
 
 class Investigation(unittest.TestCase):
+    def test_development_receipts(self):
+        with TemporaryDirectory() as temp, closing(sqlite3.connect(":memory:")) as db:
+            root = Path(temp)
+            folder = root/"evidence"/"candidate"/"controls"
+            folder.mkdir(parents=True)
+            log = folder/"native-60.log"
+            (folder/"summary.tsv").write_text("native-60\t0\n")
+            log.write_text("swap=2 intermediate_scans=0 scans=1 scores=4\n"
+                           "stationary-after-swaps/60fps frames=0 timers=1 resumes=0 scans=0 "
+                           "checks=0 reads=0 scores=0 redraws=0\n"
+                           "held native_ms=0 section_ms=0 primary_comparison_ms=200 final_primary_visible_ms=234\n")
+            for _ in range(2):
+                self.assertEqual(scan(root,root,db),[])
+            rows = db.execute("SELECT commit_id, detail FROM observations").fetchall()
+            self.assertEqual(len(rows),3)
+            self.assertTrue(all(commit is None for commit,_ in rows))
+            self.assertEqual({json.loads(d)["trigger"] for _,d in rows},
+                             {"return-scores","post-swap-activity","publication-gap"})
+            log.write_text("swap=2 intermediate_scans=0 scans=1 scores=0\n")
+            self.assertEqual(scan(root,root,db),[])
+            self.assertEqual(len(list((root/"development").glob("*.json"))),2)
+            (folder/"summary.tsv").write_text("missing\t0\n")
+            self.assertTrue(scan(root,root,db))
+
+    def test_draft(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp)/"guide.log"
+            path.write_text("Ran 142 tests in 245.142s\n\nOK\n")
+            self.assertEqual(draft(path)["tests"],142)
+            text = "".join(f"{label}\tbisList\tready\tnil\t0\t0\t{packed}\n"
+                           for label,packed in zip(["open","top","slot","all","guide restored"],[0,0,22,327,327]))
+            path.write_text(text)
+            self.assertFalse(draft(path)["issues"])
+            path.write_text(text.replace("nil\t0","nil\t1"))
+            self.assertEqual(draft(path)["issues"],["passive-calculation"])
+            path.write_text(text.splitlines()[0])
+            with self.assertRaises(ValueError):
+                draft(path)
+
     def test_inventory(self):
         rows = list(inventory())
         self.assertTrue(any(row.get("event")=="PLAYER_LOGIN" for row in rows))

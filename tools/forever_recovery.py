@@ -136,6 +136,9 @@ def main():
             return bool(recover(store,[receipt],retry=store/f"retry-{digest(receipt)}.json"))
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         failed = recover(store,finished())
+        from tools.forever_development import scan
+        with closing(sqlite3.connect(store/"defects.sqlite")) as db, db:
+            failed.extend(scan(store, HOME/"plan34", db))
         if not args.collect_only:
             from tools.forever_explore import explore
             now = dt.datetime.now(ZoneInfo("America/Los_Angeles")).date()

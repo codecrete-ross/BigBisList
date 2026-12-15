@@ -216,14 +216,14 @@ def record(db, result):
         family TEXT PRIMARY KEY, priority TEXT DEFAULT 'Investigation',
         owner TEXT, cause TEXT, correction TEXT, integration TEXT, delivery TEXT)""")
     for suite, case, kind, pos in result["issues"]:
-        report = result["reports"][suite]
+        report = result["reports"][case if suite=="development" else suite]
         action = next((r for r in result["cases"].get(case,{}).get("actions",[]) if r["line"] == pos), {})
         family = "/".join((suite,case,action.get("label",""),kind))
         measurement = action or result.get("adaptive",{}).get(case,{})
         if suite == "host-controls":
             measurement = next((x for x in result.get("broad",[]) if x["name"]==case),{})
         detail = dict(report=report, package=result["package"], case=case, position=pos,
-                      measurement=measurement, artifact=f"{suite}/report.json", trigger=kind)
+                      measurement=measurement, artifact=report.get("source",f"{suite}/report.json"), trigger=kind)
         db.execute("INSERT OR IGNORE INTO defects(family) VALUES(?)", (family,))
         db.execute("INSERT OR IGNORE INTO observations VALUES(?,?,?,?)",
                    (family, report["sha256"], result["commit"], json.dumps(detail)))
