@@ -305,6 +305,20 @@ def prepare_patch(worktree: Path, state: Path, report: dict, baseline: str, prev
             **({"candidate_winners": winners} if winners else {})}
 
 
+def raid_claim_review(candidate, verified, raid_ids):
+    """Block newly inferred Pre-Raid claims without removing approved alternate routes."""
+    def key(page, claim):
+        return (page["publisher"], page["profile"], str(claim["item"]), claim.get("slot"),
+                tuple(claim.get("bonuses") or ()), claim.get("suffix"), claim.get("suffix_name"))
+    approved = {key(page, claim) for page in verified["sources"] for claim in page.get("claims", [])
+                if claim.get("phase") == "PR"}
+    return [{"publisher": page["publisher"], "profile": page["profile"], "order": claim.get("order"),
+             "item": claim["item"], "section": claim.get("section"), "url": page.get("url")}
+            for page in candidate["sources"] for claim in page.get("claims", [])
+            if claim.get("phase") == "PR" and str(claim["item"]) in raid_ids
+            and key(page, claim) not in approved]
+
+
 def guide_intake(worktree: Path, state: Path, log: Path, *, online: bool, today: str, icy_proof: Path | None) -> dict:
     from tools.forever_guide_sources import REVIEW, SNAPSHOT, fetch_guides
     from tools.forever_published_bis import source_errors
@@ -324,6 +338,20 @@ def guide_intake(worktree: Path, state: Path, log: Path, *, online: bool, today:
         if fields:
             changed.append({"publisher": page["publisher"], "profile": page["profile"], "fields": fields,
                             "revision": page.get("revision"), "previous": original and original.get("revision")})
+    raid_ids = set()
+    catalog = worktree / release.CANONICAL / "discovery.json"
+    if catalog.is_file():
+        raid_ids.update(k for k, row in load_json(catalog)["items"].items() if row["phase"] == "raid-1")
+    for projection in (worktree / "data/raw/client/forever").glob("raid-*.json"):
+        raid_ids.update(load_json(projection)["items"])
+    leads = state / "leads.json"
+    if leads.is_file():
+        pending = load_json(leads)
+        raid_ids.update(pending.get("routes", {}))
+        raid_ids.update(pending.get("tier", {}))
+    phase_review = raid_claim_review(candidate, verified, raid_ids)
+    if phase_review:
+        errors.append(f"{len(phase_review)} new Pre-Raid guide claims overlap raid leads and need phase review")
     if not errors:
         errors.extend(source_errors(candidate, review, worktree))
     stat_sources = verify_scoring_sources(worktree, cache / "stat-priorities", online=online)
@@ -340,7 +368,7 @@ def guide_intake(worktree: Path, state: Path, log: Path, *, online: bool, today:
         "checked_at": receipts["checked_at"], "online": online,
         "requests": {publisher: len(rows) for publisher, rows in receipts["publishers"].items()},
         "parsed": len(candidate["sources"]), "changed": changed, "errors": errors,
-        "stat_sources": stat_sources,
+        "stat_sources": stat_sources, "phase_review": phase_review,
         "coverage_error": coverage_error, "icy_qualification": str(icy_proof) if icy_proof else None,
         "gaps": [{key: page[key] for key in ("profile", "publisher", "gap")} for page in candidate["sources"] if page.get("gap")],
     }

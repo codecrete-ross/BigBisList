@@ -72,6 +72,17 @@ class ObservationTests(unittest.TestCase):
             markup = f"[table][tr][td]Slot[/td][td]{label}[/td][/tr][/table]"
             self.assertEqual(len(wowhead_outfits(markup, "")[1]), int(label != "Enchant"))
 
+    def test_raid_claim_review_preserves_only_matching_pre_raid_advice(self):
+        from tools.forever_weekly import raid_claim_review
+        claim = dict(phase="PR", item=42, slot="Ring", bonuses=[1], order=1)
+        page = dict(publisher="Wowhead", profile="Druid/Balance", claims=[claim])
+        verified = {"sources": [page]}
+        claims = [claim, dict(claim, bonuses=[2], order=2), dict(claim, phase="raid-1"),
+                  dict(claim, item=43, order=4), dict(claim, item=44)]
+        candidate = {"sources": [dict(page, claims=claims)]}
+        held = raid_claim_review(candidate, verified, {"42", "43"})
+        self.assertEqual([v["order"] for v in held], [2, 4])
+
     def test_missed_wednesday(self):
         from tools.forever_collector import cycle
         self.assertEqual(cycle("2026-12-17", {"day": "2026-12-15"}), {"missed": 1, "full": True})
