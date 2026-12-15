@@ -785,8 +785,9 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         end
     end
     local selection = comparisonContext or live or self:GetCharacterDB().selection or {}
-    local effectivePhaseKey = raidRow and "raid-1" or comparisonContext and comparisonContext.phase
+    local effectivePhaseKey = comparisonContext and comparisonContext.phase
         or (live and live.phase) or (self.GetEffectivePhaseKey and self:GetEffectivePhaseKey(selection) or selection.phase)
+    if raidRow then effectivePhaseKey = "raid-1" end
     local levelingMode = effectivePhaseKey == LEVELING_PHASE_KEY
     local selectedLevel = levelingMode and ((live and live.level)
         or (comparisonContext and comparisonContext.level) or (self.GetSelectedLevelingLevel and self:GetSelectedLevelingLevel())) or nil
