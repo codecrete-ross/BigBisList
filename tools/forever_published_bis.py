@@ -109,9 +109,10 @@ def expected_rows(document: dict, review: dict, factions: dict, equipment: dict,
             condition, labels = display_condition(qualifier, situations, advice, review["situations"])
             hover = []
             if claim["kind"] == "ranked" or advice:
-                hover.append(label)
-                hover.extend(f"{key}={labels.get(key, review['situations'][key]['label'])}" for key in situations)
-                if condition and not situations:
+                hover.append(f"Guide {label}" if claim["kind"] == "ranked" else label)
+                displayed = {key: labels.get(key, review["situations"][key]["label"]) for key in situations}
+                hover.extend(f"{key}={value}" for key, value in displayed.items())
+                if condition and condition not in displayed.values():
                     hover.append(condition)
                 if claim.get("tabs"):
                     hover.append("Outfit · " + " / ".join(claim["tabs"]))
