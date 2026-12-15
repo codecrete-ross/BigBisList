@@ -99,3 +99,26 @@ runs. Aggregate replay CPU increased from 5.787 to 6.075 seconds. Both
 revisions scored 2211 times. A separate trial scored once more in the
 first live Baganator switch at 144 FPS. Timing limits remain unchanged,
 and observed budget overruns remain part of the qualification evidence.
+
+### Independent cold badge clocks
+
+For the captured Band of Mending cold replay, set
+`BBL_MEASURE_PUBLICATION=1` and `BBL_MEASURE_BADGE=1`. Use the matched
+native and live Baganator hosts separately. The optional Lua 5.1 probe
+observes the actual storage policy and decision commit on the test host.
+It does not change the addon package or run in the client.
+
+* `gain_ms` is the first completed active-spec storage comparison with an
+  eligible gain. This alone cannot authorize drawing a badge.
+* `offered_ms` is when the tooltip offers its result to storage. The two
+  input fields identify missing, pending or current badge inputs.
+* `decision_ms` is the positive storage decision after current inputs,
+  exact source, item, specialization and comparison revision are checked.
+  `bound` reports whether the decision already has subscribers.
+* `requested_ms` is the optional observed refresh request. `draw_ms` is
+  the matching host callback. `visible_ms` verifies the actual icon,
+  visibility, clipping and glyph. The slower diagnostic observer is separate.
+
+The probe requires all four principal measurements and checks that the
+active spec's icon followed its matching decision. A saved direct draw or
+a different item fixture requires a separate probe.

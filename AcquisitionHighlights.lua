@@ -1616,7 +1616,7 @@ end
 
 local badgeInputs
 local decisions, heldDecisions, tooltipEvidence = {}, {}, {}
-local requestDecision, refreshDecisionBindings, applyTooltipEvidence
+local requestDecision, refreshDecisionBindings, applyTooltipEvidence, retryVisible
 
 local function isBadgeSpec(spec)
     return spec.role == "active" or spec.role == "dual"
@@ -1903,7 +1903,17 @@ applyTooltipEvidence = function(evidence)
         end
     end
     local mark, ready = storageVerdict(verdict, entry)
-    if ready then publishDecision(record, entry, mark, "tooltip") end
+    if ready then
+        local unbound = mark and not next(record.bindings)
+        publishDecision(record, entry, mark, "tooltip")
+        -- A host can have identified the row before the background pass
+        -- reaches its binding. Recheck just this visible copy now.
+        if unbound then
+            for row, state in pairs(visibleSources[entry.sourceId] or {}) do
+                if shown(row) and state.decision ~= record then retryVisible(row, state) end
+            end
+        end
+    end
     return true
 end
 
@@ -1923,7 +1933,15 @@ function highlights:PublishStorageComparison(source, context, spec, result, offe
     end
     evidence.results[spec.name] = result
     if applyTooltipEvidence(evidence) then tooltipEvidence[source] = nil
-    else tooltipEvidence[source] = evidence; refreshDecisionBindings() end
+    else
+        tooltipEvidence[source] = evidence
+        refreshDecisionBindings()
+        -- Finish the hovered copy's input check before secondary tooltip
+        -- projections. The rest of the panel keeps its usual priority.
+        if not self.inputJob.bindingRows then
+            self.inputJob.priority, self.inputJob.adviceBackground = -5.5, nil
+        end
+    end
 end
 
 local function restoreUnavailableStorageAdvice(item, inputs, current, checkpoint)
@@ -2038,7 +2056,6 @@ requestDecision = function(entry, binding, publish)
     return record
 end
 
-local retryVisible
 local function bindCachedBank(row, state, details, immediate)
     local bank = addon.BaganatorBank
     local copies, panel, reason = bank:Locate(row, details)
@@ -2397,7 +2414,7 @@ refreshDecisionBindings = function(inputsChanged)
     local active = highlights.inputJob
     if active then
         if inputsChanged and active.slices then active.rebind = true end
-        if inUse then active.priority, active.adviceBackground = -4, nil end
+        if inUse then active.priority, active.adviceBackground = math.min(-4, active.priority), nil end
         return
     end
     highlights.inputJob = rating:QueueWork(inUse and -4 or 2, function(step)
@@ -2413,6 +2430,8 @@ refreshDecisionBindings = function(inputsChanged)
             local _, status = rating:PrepareBadgeCache()
             if badgeInputs == inputs then inputs.cachePending = status end
         end
+        rating.work.bindingRows = true
+        if rating.work.priority == -5.5 then rating.work.priority = -4 end
         local deferred = {}
         for panel, pending in pairs(nativeBindingsPending) do deferred[panel] = pending end
         for panel, pending in pairs(deferred) do

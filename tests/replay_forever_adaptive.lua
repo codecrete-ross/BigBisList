@@ -218,6 +218,8 @@ return function(evidence, item, owner, enter, window, leave)
         publication = dofile("tests/forever_publication_probe.lua")(addon,tooltip)
         dofile("tests/forever_publication_hooks.lua")(addon,tooltip,H,function() return publication end)
     end
+    local badgeClock = os.getenv("BBL_MEASURE_BADGE") == "1"
+        and dofile("tests/forever_badge_publication_probe.lua")(addon, item, owner, H, start)
     local firstScore, firstSaved, lastSaved, firstBadge, firstVisible
     local badgeQueueWait, badgeOrigin, scorerQueueWait
     local badgeArt, badgeGlyph, badgeVisual
@@ -514,6 +516,7 @@ return function(evidence, item, owner, enter, window, leave)
         cacheHits, persisted, #exact, evidence.read().scores, exactScores, evidence.native:Postcalls() - initialDraws,
         phaseFrames, maximum, wholeHigh, ordinaryHigh, tostring(workContinues == true),
         ms(firstBadgePaint), tostring(firstPaintGlyph or "-"), lostBadgeFrames))
+    if badgeClock then badgeClock(firstBadgePaint and (firstBadgePaint - start) * 1000, firstPaintGlyph) end
     assert(firstBadgePaint, "The actual Band badge glyph never became visible")
     if mode == "cold" then assert(lostBadgeFrames == 0, "The visible Band badge disappeared during the unchanged cold replay") end
     assert(firstScore and firstSaved and firstAdvice and firstBadge and firstVisible,
