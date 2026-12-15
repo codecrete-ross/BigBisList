@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -96,6 +97,20 @@ def current_parent(base):
     return output("git", "ls-remote", "--exit-code", f"https://github.com/{REPO}.git", ref) == f"{base}\t{ref}"
 
 
+def investigate(out):
+    """Start private analysis after releasing timing. Never change the gate decision."""
+    receipt = out/"local.json"
+    if not receipt.is_file():
+        return
+    try:
+        with (out/"investigation.log").open("ab") as log:
+            subprocess.Popen([sys.executable,"-B","-m","tools.forever_recovery","--receipt",str(receipt)],
+                             cwd=ROOT,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,
+                             start_new_session=True)
+    except OSError as error:
+        print(f"Investigation deferred to daily recovery: {error}",flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True)
@@ -157,6 +172,7 @@ def main():
               "completed": success, "seconds": round(time.monotonic() - started, 3),
               "guide_workers": args.guide_workers, "legacy_guide": args.legacy_guide}
     (out / "sequence.json").write_text(json.dumps(report) + "\n")
+    investigate(out)
     return 0 if success else 1
 
 
