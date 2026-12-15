@@ -13,6 +13,16 @@ return function(H, ui, stacks, settle, origin)
     Enum = Enum or {}
     Enum.BankType = {Character=1}
     C_Bank = {FetchPurchasedBankTabIDs=function() return {6} end}
+    -- Observe the fixture counts at the successful scan. An active aura
+    -- can coexist with banked copies, so its label cannot establish stock.
+    local confirmed, scans = nil, 0
+    local scan = ui.ScanBankItems
+    function ui:ScanBankItems(...)
+        local count = stacks[6][1] or 0
+        local ok = scan(self,...)
+        if ok then confirmed, scans = count, scans+1 end
+        return ok
+    end
     H.fireEvent("BANKFRAME_OPENED")
     H.fireEvent("BAG_UPDATE", 0)
     H.fireEvent("BAG_UPDATE_DELAYED")
@@ -24,17 +34,21 @@ return function(H, ui, stacks, settle, origin)
     H.now = H.now + 1
     settle()
 
-    local function read()
+    local function read(phase)
         local found
         for _, frame in ipairs(H.frames) do
             if frame.boundMode == "enhance" and frame.boundData and frame:IsVisible() then
                 assert(not found and frame.boundData.item_id == 13452, "Unexpected filtered supply row")
                 local status = frame.cells.readiness:GetText()
-                local bank = status == "In bank" and 4 or 0
+                local bank = assert(confirmed,"Missing bank snapshot")
+                if phase and arg[5] == "explore" then
+                    print("snapshot",phase,scans,bank,stacks[6][1] or 0,
+                        not not ui.pendingPersonalBankScan,not not ui.ownershipCheck)
+                end
                 local application = frame.cells.application:GetText()
                 assert((application:find("\n", 1, true) ~= nil) == (status == "Active"))
                 assert(application:match("^[^\n]+") == "Bags 0 · Bank " .. bank,
-                    "Supply status and visible inventory disagree")
+                    "Supply inventory disagrees with completed scan: "..application.." expected bank "..bank)
                 found = status
             end
         end
@@ -49,10 +63,13 @@ return function(H, ui, stacks, settle, origin)
         aura = nil
         if target == "active" then aura = {spellId=17538, expirationTime=0} end
         if target == "restricted" then aura = {spellId=17538, expirationTime=secret} end
-        if changedBank then H.fireEvent("PLAYERBANKSLOTS_CHANGED") end
-        H.fireEvent("UNIT_AURA", "player")
+        if changedBank then H.fireEvent("PLAYERBANKSLOTS_CHANGED",1) end
+        H.fireEvent("UNIT_AURA", "player",{isFullUpdate=true})
         local function sample(phase)
-            local observed = read()
+            local observed = read(phase)
+            if phase == "settled" then
+                assert(confirmed == (stacks[6][1] or 0),"Bank scan did not confirm the final inventory")
+            end
             local expected = labels[target]
             assert(observed == expected, source .. "/" .. action .. " " .. phase ..
                 " displayed " .. observed .. " instead of " .. expected)
@@ -89,5 +106,19 @@ return function(H, ui, stacks, settle, origin)
         print("model", "direct", origin, action, current, current)
     end
     restore()
+    if arg[5] == "explore" then
+        current = play(current,"deposit",nil,true)
+        local before = scans
+        aura = {spellId=17538, expirationTime=0}
+        H.fireEvent("UNIT_AURA","player",{isFullUpdate=true})
+        settle()
+        assert(read("active-with-stock") == "Active" and confirmed == 4 and scans == before,
+            "Aura change lost banked supplies or rescanned inventory")
+        aura = nil
+        H.fireEvent("UNIT_AURA","player",{isFullUpdate=true})
+        settle()
+        assert(read() == "In bank")
+        restore()
+    end
     dofile("tests/forever_transition_walk.lua")(origin, states, paths, play)
 end

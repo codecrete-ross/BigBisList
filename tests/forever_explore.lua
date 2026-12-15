@@ -74,5 +74,5 @@ function dofile(path)
         print("completed",index,fps)
     end
 end
-arg[2],arg[3],arg[4] = "supply-routes","absent","71427"
+arg[2],arg[3],arg[4],arg[5] = "supply-routes","absent","71427","explore"
 original("tests/replay_forever_enhancements.lua")

@@ -197,7 +197,7 @@ def explore(out, seed, weekly, lua, candidate=None):
                 indices = [int(s.split("\t")[1]) for s in lines if s.startswith("step\t")]
                 if not stopped:
                     stopped.append(max(indices,default=len(steps)))
-                    print("Last observations",[s for s in lines if s.startswith(("step\t","display\t"))][-7:])
+                    print("Last observations",[s for s in lines if s.startswith(("step\t","display\t","snapshot\t"))][-10:])
                 return next((s for s in lines if "forever_supply_routes.lua:" in s),
                             f"incomplete exit {result['exit']}")
             error = replay(actions)
