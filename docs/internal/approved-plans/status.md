@@ -21,6 +21,22 @@ The version 12 journal and compact storage are integrated with Plan 29. The firs
 
 The frozen candidate comparison parsed 150,310 records in 9.99, 2.80 and 1.10 seconds respectively. For the installed successor, matched writes took 37.88, 5.69 and 2.83 seconds and parses took 10.20, 3.23 and 1.15 seconds. All restored without scoring. The proxy used raw Deflate and Base64 outside WoW. The 90% target remains open. Initial population took more CPU and synthetic dispatch spikes reached 78 ms at double scale. Eight ten-minute settled scenarios had zero recurring callbacks. In the earlier frozen comparison, both packages took 23 frames to restore the historical viewport against a six-frame target. Measure actual native behavior and later natural reloads separately. The player owns in-game acceptance. Public release automation remains dormant.
 
+### Plan 33 storage handoff
+
+[02b937f5](https://github.com/codecrete-ross/BigBisList/commit/02b937f557a05a8ea54928316297ccbdeccb8f3a) includes the pre-raid hydration and stat guidance fixes. The storage changes share verified fragments of large inputs, keep exact score changes separate from reusable layouts and encode repeated tooltip text once per record. Existing version 12 records remain readable. The raid owner merged this tip for combined qualification. The separate pre-raid installation does not include this storage update.
+
+| 150,310 populated synthetic records | Fallback | Deflate proxy |
+| --- | ---: | ---: |
+| Serialized bytes | 80,266,134 | 51,569,483 |
+| Reduction from Plan 29 | 90.66% | 94.00% |
+| Write time | 3.89 s | 1.39 s |
+| Parse time | 1.63 s | 0.47 s |
+| Population CPU | 53.27 s | 51.95 s |
+| Peak dispatch | 5.67 ms | 6.38 ms |
+| Peak direct request | 15.65 ms | 18.01 ms |
+
+Both paths restored without scoring or recurring dispatches in ten simulated idle minutes. Storage, lost-fragment and collision controls, interrupted recovery, remembered views and enhancement hydration passed. The inherited viewport matched rows and scroll with no repeated scores. Both archives took 23 frames against the strict six-frame target. In a separate instrumented proxy replay, 166 of 7,351 initial requests after changes and one of 80,860 subsequent requests exceeded 2 ms during population. Spikes remain. The first natural version 12 save on the earlier installation contained only 6,727 records. Equivalent warmed client timings and player acceptance remain pending. Plan 33 owns the combined FullData, rollback and live installation checks.
+
 ## Daily Forever discovery and data releases
 
 **December 13, 2026.** The player approved [Plan 31](31-automated-forever-item-discovery-integration-and-publication.md). The [implementation chat](thread://01a271d5-5fc4-7691-a3bd-7dbad7c44f56?hostId=local) received the complete plan on GPT‑6.3 Astra Medium. Its checkout is `/Users/kehlankrumme/.codex/worktrees/plan31/Big BiS List` on `codex/forever-plan31`. The starting point was [72ee1f87](https://github.com/codecrete-ross/BigBisList/commit/72ee1f87639a4ba7645a7723154b283a9f8142d7), verified against the remote `codex/forever-integration` branch. Work on discovery and the backfill can proceed alongside Plans 28–30. The search changes follow the coordinated installation order.
