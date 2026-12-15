@@ -20,11 +20,6 @@ function dofile(path)
             H.now = H.now + span
             local tick, fire = H.tick, H.fireEvent
             local initial, frames = H.now, 0
-            H.tick = function()
-                H.now = initial + frames/fps
-                frames = frames + 1
-                return tick()
-            end
             local function visible(phase)
                 for _, frame in ipairs(H.frames) do
                     if frame.boundMode == "enhance" and frame.boundData and frame:IsVisible() then
@@ -33,23 +28,43 @@ function dofile(path)
                     end
                 end
             end
+            H.tick = function()
+                H.now = initial + frames/fps
+                frames = frames + 1
+                local activity = tick()
+                visible("frame")
+                return activity
+            end
+            local function notify(event)
+                -- BankDocumentation.lua:414 and UnitAuraDocumentation.lua:647, build 71427.
+                if event == "PLAYERBANKSLOTS_CHANGED" then fire(event,1)
+                elseif event == "UNIT_AURA" then fire(event,"player",{isFullUpdate=true})
+                else error("Unexpected supply notification "..event) end
+                visible(event)
+            end
             local queued
             H.fireEvent = function(event, ...)
                 if variant == "reverse" and event == "PLAYERBANKSLOTS_CHANGED" then
                     queued = event
                     return
                 end
-                fire(event, ...)
-                visible(event)
-                if queued then fire(queued); visible(queued); queued = nil end
-                if variant == "burst" then fire(event, ...) end
+                notify(event)
+                if queued then notify(queued); queued = nil end
+                if variant == "burst" then notify(event) end
             end
             print("step",index,state,action,variant)
             local expected = targets[action] or state
             local started = os.clock()
-            state = play(state,action,index)
-            assert(state == expected and not queued, "unsettled transition")
+            local ok, result = pcall(play,state,action,index)
             H.tick, H.fireEvent = tick, fire
+            if not ok then
+                H.now = H.now + 1/fps
+                H.settle()
+                visible("after-drain")
+                error(result,0)
+            end
+            state = result
+            assert(state == expected and not queued, "unsettled transition")
             print("sample",index,frames,#H.timers,#H.frames,collectgarbage("count"),(os.clock()-started)*1000)
             if index % 30 == 0 then
                 collectgarbage("collect")
