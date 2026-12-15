@@ -1637,6 +1637,9 @@ end
 
 local function prepareDependentBadgeInputs(inputs)
     addon.BaganatorBank:Prepare(inputs)
+    -- Visible rows call decisionFor with their actual slot. Avoid building
+    -- large serialized scopes for every unseen group after a set switch.
+    if inputs.owned.fromSetSwitch then return end
     for group in pairs(inputs.groups) do rating:GetBadgeScope(inputs, group) end
 end
 
@@ -1688,11 +1691,12 @@ local function prepareInputs(firstSavedDraw)
                 end
             end
             inputs.wornChangedGroups, inputs.wornChanged = wornChangedGroups, next(wornChangedGroups) ~= nil
-            for group in pairs(badgeInputs.scopes) do
-                local scope = rating:GetBadgeScope(inputs, group)
-                currentScopes[scope] = true
-                local oldScope = badgeInputs.scopes[group]
-                if oldScope ~= scope and changes then
+            for group, oldScope in pairs(badgeInputs.scopes) do
+                local active = not owned.fromSetSwitch or decisions[oldScope] and next(decisions[oldScope])
+                    or heldDecisions[oldScope] and next(heldDecisions[oldScope])
+                local scope = active and rating:GetBadgeScope(inputs, group)
+                if scope then currentScopes[scope] = true end
+                if scope and oldScope ~= scope and changes then
                     for key, record in pairs(heldDecisions[oldScope] or {}) do
                         if record.mark ~= nil and addon.BadgeDependencies:Retains(changes, badgeInputs, inputs, group, record.mark, record.itemId) then
                             local entries = heldDecisions[scope] or {}
