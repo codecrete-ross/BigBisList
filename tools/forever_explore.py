@@ -61,17 +61,58 @@ def validate_walk(lines, steps, fps):
             act = fields[3]
             target = expected.get(act,state)
             active, settled = True, False
-        elif fields[0] == "publication" and active:
-            if (settled or fields[1:3] != [state,act] or fields[3] not in ("first","intervening","settled")
+            frames, display, snapshot = 0, None, None
+        elif active and fields[:2] == ["display","frame"]:
+            if settled or display is not None or snapshot is not None or len(fields)!=5:
+                raise ValueError("Unexpected frame")
+            display = fields[2:]
+        elif active and fields[0]=="snapshot":
+            if settled or snapshot is not None or len(fields)!=7:
+                raise ValueError("Unexpected snapshot")
+            snapshot = fields[1:]
+        elif fields[0]=="publication" and active:
+            phase = fields[3] if len(fields)==7 else None
+            if (settled or fields[1:3] != [state,act] or not snapshot or phase!=snapshot[0]
                     or fields[4:6] != [labels[target]]*2 or fields[6:] != [str(count+1)]):
-                raise ValueError(f"Wrong publication {count+1}: {line}")
-            settled = fields[3] == "settled"
+                raise ValueError("Wrong publication")
+            _, scans, confirmed, physical, pending, ownership = snapshot
+            if physical != ("4" if target=="bank" else "0") or int(scans)<1:
+                raise ValueError("Wrong fixture stock")
+            if phase=="settled":
+                if display or not frames or confirmed!=physical or (pending,ownership)!=("false","false"):
+                    raise ValueError("Unsettled inventory")
+                settled = True
+            else:
+                if phase!=("first" if frames==0 else "intervening") or not display:
+                    raise ValueError("Missing or reordered frame")
+                item, label, stock = display
+                if (item,label)!=("13452",labels[target]):
+                    raise ValueError("Wrong visible supply")
+                if stock.partition(" / ")[0]!="Bags 0 · Bank "+confirmed:
+                    raise ValueError("Displayed stock differs from completed scan")
+                frames += 1
+            display, snapshot = None, None
         elif fields[0] == "sample":
-            if not active or not settled or fields[1] != str(count+1):
+            if not active or not settled or len(fields)!=7 or fields[1:3]!=[str(count+1),str(frames)]:
                 raise ValueError("Missing settled sample")
             state, count, active = target, count+1, False
     if active or count != len(steps) or lines[-1:] != [f"completed\t{len(steps)}\t{fps}"]:
         raise ValueError("Incomplete walk")
+
+
+def resources(lines):
+    """Keep total action CPU separate from any single callback."""
+    from tools.forever_investigate import distribution
+    samples = [line.split("\t") for line in lines if line.startswith("sample\t")]
+    retained = [line.split("\t") for line in lines if line.startswith("retained\t")]
+    values = {name:distribution([float(row[i]) for row in samples])
+              for i,name in enumerate(("frames","timers","controls","heap_kib","action_cpu_ms"),2)}
+    if retained:
+        values["post_gc"] = [dict(step=int(n),heap_kib=float(heap),controls=int(controls),timers=int(timers))
+                             for _,n,heap,controls,timers in retained]
+        first, last = values["post_gc"][0], values["post_gc"][-1]
+        values["growth"] = {key:last[key]-first[key] for key in ("heap_kib","controls","timers")}
+    return values
 
 
 def inventory(runtime=ROOT):
@@ -198,7 +239,7 @@ def paired(directory):
     return result
 
 
-def explore(out, seed, weekly, lua, candidate=None, private=False):
+def explore(out, seed, weekly, lua, candidate=None, private=False, *, extended=False):
     commit = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     if not Path(lua).is_file():
         raise ValueError("A Lua 5.1 executable is required")
@@ -224,7 +265,7 @@ def explore(out, seed, weekly, lua, candidate=None, private=False):
             print(mode,"failed",text[-500:])
             return True
     for fps in (20,60,144):
-        for count, span in ([(60,60),(480,60)] if weekly else [(24,0)]):
+        for count, span in ([(60,60),(480,60)] if weekly or extended else [(24,0)]):
             actions = sequence(seed+fps,count)
             stopped = []
             def replay(steps):
@@ -239,6 +280,10 @@ def explore(out, seed, weekly, lua, candidate=None, private=False):
                 if result["exit"] == 0:
                     try:
                         validate_walk(lines,steps,fps)
+                        if steps == actions:
+                            summary = dict(log=digest(log),steps=token,measurements=resources(lines))
+                            print("resources",fps,count,json.dumps(summary["measurements"],sort_keys=True))
+                            (folder/(name+".resources.json")).write_text(json.dumps(summary,indent=2))
                     except ValueError as failure:
                         return str(failure)
                     return None
@@ -278,5 +323,6 @@ if __name__ == "__main__":
     parser.add_argument("out",type=Path)
     parser.add_argument("--seed",type=int,default=35)
     parser.add_argument("--weekly",action="store_true")
+    parser.add_argument("--extended",action="store_true",help="Run long public supply walks without private histories")
     args = parser.parse_args()
-    raise SystemExit(explore(args.out.resolve(),args.seed,args.weekly,shutil.which("lua") or "lua"))
+    raise SystemExit(explore(args.out.resolve(),args.seed,args.weekly,shutil.which("lua") or "lua",extended=args.extended))

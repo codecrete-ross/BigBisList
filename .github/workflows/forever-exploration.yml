@@ -58,4 +58,6 @@ jobs:
           ln -s "$(command -v lua5.1)" "$RUNNER_TEMP/bin/lua"
           export PATH="$RUNNER_TEMP/bin:$PATH"
           python3 -B -m unittest tests.test_forever_investigate
-          python3 -B -m tools.forever_explore "$RUNNER_TEMP/walks" --seed "$GITHUB_RUN_NUMBER"
+          options=()
+          if [[ "$GITHUB_REF_NAME" == codex/forever-plan35 ]]; then options+=(--extended); fi
+          python3 -B -m tools.forever_explore "$RUNNER_TEMP/walks" --seed "$GITHUB_RUN_NUMBER" "${options[@]}"

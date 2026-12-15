@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tools.forever_investigate import analyze, alerts, broad_draw, distribution, interactions, record, regression
-from tools.forever_explore import inventory, paired, sequence, reduce_failure, validate_walk
+from tools.forever_explore import resources, inventory, paired, sequence, reduce_failure, validate_walk
 from tools.forever_observe import best_pair, watch
 from tools.forever_recovery import due
 from tools.forever_development import scan, draft
@@ -156,14 +156,22 @@ held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
 
     def test_interrupted_and_wrong_draw(self):
         lines = ["step\t1\tabsent\tapply\tburst",
+                 "display\tframe\t13452\tActive\tBags 0 · Bank 0 /  ",
+                 "snapshot\tfirst\t1\t0\t0\tfalse\tfalse",
                  "publication\tabsent\tapply\tfirst\tActive\tActive\t1",
+                 "snapshot\tsettled\t1\t0\t0\tfalse\tfalse",
                  "publication\tabsent\tapply\tsettled\tActive\tActive\t1",
-                 "sample\t1", "completed\t1\t60"]
+                 "sample\t1\t1\t2\t666\t320000\t3.1", "completed\t1\t60"]
         validate_walk(lines,["apply burst"],60)
-        for bad in (lines[:-1],lines[:2]+lines[3:],
+        for bad in (lines[:-1],lines[:2]+lines[3:],lines[:1]+lines[4:],
+                    [s.replace("Bank 0","Bank 4") for s in lines],
+                    [s.replace("13452","123") for s in lines],
                     [lines[0],lines[1].replace("Active","Missing"),*lines[2:]]):
             with self.assertRaises(ValueError):
                 validate_walk(bad,["apply burst"],60)
+        stats = resources(lines+["retained\t30\t225000\t666\t2","retained\t60\t226000\t667\t2"])
+        self.assertEqual(stats["growth"],dict(heap_kib=1000,controls=1,timers=0))
+        self.assertEqual(stats["action_cpu_ms"]["worst"],3.1)
 
     def test_storage(self):
         for mode in ("reload","relog"):
