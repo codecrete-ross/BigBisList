@@ -89,9 +89,17 @@ def schedule(invoke, serial=False):
     return not any(errors)
 
 
+def current_parent(base):
+    check(re.fullmatch("[0-9a-f]{40}", base) and output("git", "rev-parse", "HEAD^") == base,
+          "Expected the collection candidate's exact parent")
+    ref = "refs/heads/codex/forever-integration"
+    return output("git", "ls-remote", "--exit-code", f"https://github.com/{REPO}.git", ref) == f"{base}\t{ref}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True)
+    parser.add_argument("--integration-base", help="Recheck the collection parent after waiting for the Mac")
     parser.add_argument("--hooks", type=Path, required=True, help="Private, reviewed delivery adapters")
     parser.add_argument("--scratch", type=Path, required=True)
     parser.add_argument("--serial", action="store_true", help="Also request the serial hosted workflow")
@@ -139,6 +147,9 @@ def main():
 
     with mac_lane():
         frozen(args.commit)
+        if args.integration_base and not current_parent(args.integration_base):
+            print("Integration advanced while queued. Regenerate before dispatch.", flush=True)
+            return 75
         check_inputs()
         success = schedule(invoke, args.serial)
         frozen(args.commit)

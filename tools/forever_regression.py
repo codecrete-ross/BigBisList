@@ -4268,6 +4268,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
         ("facet-routes", FACET_ROUTE_DRIVER.name, [exact_root, "S111", build_number, *menu_source_args(facet_callers, 4)]),
         ("plan28-pre-raid", "replay_forever_spec_priorities.lua", [exact_root, "endgame", plan28_source, build_number]),
         ("plan28-leveling", "replay_forever_spec_priorities.lua", [exact_root, "leveling", plan28_source, build_number]),
+        ("plan28-pre-raid-roster", PLAN28_BROWSE.name, [exact_root, "endgame", plan28_source, build_number, "roster"]),
+        ("plan28-leveling-roster", PLAN28_BROWSE.name, [exact_root, "leveling", plan28_source, build_number, "roster"]),
         ("plan28-cold-available", "replay_forever_spec_priorities.lua",
          [exact_root, "endgame", plan28_source, build_number, "cold-available"]),
         ("plan28-cold-available-open", "replay_forever_spec_priorities.lua",
@@ -6231,6 +6233,10 @@ def plan28_controls(out, lua, runtime, inputs):
         ("plan28-filtered-rings-control", runtime, "endgame", filtered_ring_walk, None),
     ]
     for name, before, after, scenario, failure in (
+        ("plan28-missing-priority",
+         "        cell.stats:SetText(priorityText(row.panel))",
+         '        cell.stats:SetText(selection.spec == "Fury" and "Crit" or priorityText(row.panel))',
+         ("roster",), "Missing leading priority Weapon Skill 305"),
         ("plan28-score-on-cache-miss",
          '                            bucket.items[row.item_id] = true\n'
          '                            if row.published_pick then',

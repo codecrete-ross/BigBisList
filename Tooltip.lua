@@ -608,8 +608,8 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
         local spec = row.class == selection.class and row.spec or row.class .. " " .. row.spec
         widgets:AddTooltipSpec(tooltip, row.class, row.spec, spec)
         local phase = row.context and row.context.phase or prepared.phase
-        local evidence = row.guideEvidence or not prepared.preview and rating:GetPublishedSituations(row.class, row.spec, phase,
-            prepared.itemId, prepared.itemLink, row.result)
+        local evidence = row.guideEvidence or not prepared.discoverySlot and not prepared.preview
+            and rating:GetPublishedSituations(row.class, row.spec, phase, prepared.itemId, prepared.itemLink, row.result)
         local guideRank = phase ~= LEVELING_PHASE_KEY and evidence and evidence.recommendation and evidence.recommendation.guide_rank
         if phase ~= LEVELING_PHASE_KEY then widgets:AddGuideRecommendation(tooltip, evidence, expanded)
         else widgets:AddSituationRows(tooltip, evidence, expanded) end
@@ -638,7 +638,7 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
             if choice.guaranteed then tooltip:AddLine("Includes guaranteed reward", 0.76, 0.8, 0.86, false) end
             if expanded then
                 local placement = row.result.placement
-                if not guideRank then
+                if not guideRank and not prepared.discoverySlot then
                     if row.result.bis then
                         local color = widgets.Theme.bisRank
                         tooltip:AddLine(placement.phase == "PR" and "Pre-Raid BiS" or "BiS", color[1], color[2], color[3], false)
@@ -745,8 +745,8 @@ local function tooltipExpanded(addon, settings)
     return (addon.isForever and settings.compact == false) or not not (settings.showAllOnAlt and IsAltKeyDown and IsAltKeyDown())
 end
 
-function BigBiSList:DiscoveryExplanation(slot)
-    if slot == "Acquisition" then return "Item identified. Acquisition and unlock requirements remain unconfirmed." end
+function BigBiSList:DiscoveryExplanation(slot, compared)
+    if compared or slot == "Acquisition" then return "Item identified. Acquisition and unlock requirements remain unconfirmed." end
     return "Item identified. Acquisition and unlock requirements remain unconfirmed. A comparison requires verified stats and effects."
 end
 
@@ -762,8 +762,20 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     local comparisonContext = comparisonTooltipContext(tooltip)
     local rowVerdict = row and row.item_id == itemId and (row.targetVerdict or row.stat_swap or row.gearSwap)
     local pendingDiscovery = self.ForeverItemDisplays and self.ForeverItemDisplays:PendingDiscoverySlot(itemId, itemLink)
+    -- An unconfirmed route cannot supply gear facts. An independently reviewed
+    -- exact catalog entry can still support a personal comparison on hover.
+    local allowComparison = not pendingDiscovery
+    if pendingDiscovery and itemLink and pendingDiscovery ~= "Acquisition" and not addonTooltip(tooltip) then
+        local rating = self.ForeverGearRating
+        local key = rating:NormalizeLink(itemId, itemLink)
+        local data = BigBiSListData.stat_rank
+        local facts = key and data and data.items[key] and rating:GetCatalog(data).items[key]
+        allowComparison = facts and facts.level and facts.stats and next(facts.stats) and not facts.stats_unavailable
+            and not facts.has_random_stats and not rating:IsArmorMissing(facts)
+            and not facts.unreadable_effects and not next(facts.missing_effects or {})
+    end
     if self.ForeverGearRating and itemLink and self.UI and self.UI.GetOwnedSnapshot
-        and not comparisonContext and not rowVerdict and not pendingDiscovery then
+        and not comparisonContext and not rowVerdict and allowComparison then
         live = self:GetTooltipPlayerContext()
         if live and addonTooltip(tooltip) and self.UI:GetSelection().class ~= live.class then live = nil end
         local exactLink = offer and offer.owned and offer.link or itemLink
@@ -795,7 +807,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     local preview = source and source.preview
     local rawMatches = source and source.rawMatches
     local step = self.ForeverGearRating and self.ForeverGearRating:GetWorkCheckpoint()
-    if preview or levelingMode and first and first.summary and first.summary.packed then
+    if pendingDiscovery or preview or levelingMode and first and first.summary and first.summary.packed then
         rawMatches = {}
     elseif not rawMatches then
         if step then step(.14) end
@@ -805,7 +817,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         if source then source.rawMatches = rawMatches end
     end
     local guidePreview
-    if self.ForeverGearRating and (not statBlock or #statBlock.rows == 0) then
+    if not pendingDiscovery and self.ForeverGearRating and (not statBlock or #statBlock.rows == 0) then
         local context = comparisonContext or live or (not addonTooltip(tooltip) and self:GetTooltipPlayerContext()) or selection
         local class, spec = context.class, context.spec
         local phase = context.phase or effectivePhaseKey
@@ -860,7 +872,7 @@ local function tooltipPresentation(self, prepared, settings, checkpoint)
     end
     if prepared.discoverySlot then
         tooltip:AddLine("Provisional", 1, 0.82, 0.28)
-        tooltip:AddLine(self:DiscoveryExplanation(prepared.discoverySlot), 0.86, 0.88, 0.91, true)
+        tooltip:AddLine(self:DiscoveryExplanation(prepared.discoverySlot, statBlock), 0.86, 0.88, 0.91, true)
     end
     if prepared.updating then
         tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false)

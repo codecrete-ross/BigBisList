@@ -80,6 +80,7 @@ def latest_rows(raw: bytes, build: str, table_hashes: set[int]) -> dict:
     if len(raw) < 44 or FILE_HEADER.unpack_from(raw) != (b"XFTH", 9, int(build.rsplit(".", 1)[1])):
         raise ValueError("Raidbots cache header does not match the reviewed build")
     latest = defaultdict(dict)
+    synthetic = defaultdict(dict)
     offset = 44
     while offset < len(raw):
         if offset + ROW_HEADER.size > len(raw):
@@ -93,12 +94,20 @@ def latest_rows(raw: bytes, build: str, table_hashes: set[int]) -> dict:
             continue
         version = (push, sequence)
         record = (version, state, raw[start:offset])
-        previous = latest[table].get(identifier)
+        # db2tool e52b44f: synthetic IDs are not chronological. A later
+        # server record invalidates earlier on-demand copies of this row
+        # without discarding a still newer server push seen out of order.
+        if 0 < push < 0x01000000:
+            synthetic[table].pop(identifier, None)
+        bucket = synthetic if push >= 0x01000000 else latest
+        previous = bucket[table].get(identifier)
         # If equal-version records disagree, leave the fact undisclosed.
         if previous and version == previous[0] and record != previous:
             record = (version, 0, b"")
         if not previous or version >= previous[0]:
-            latest[table][identifier] = record
+            bucket[table][identifier] = record
+    for table, rows in synthetic.items():
+        latest[table].update(rows)
     return latest
 
 

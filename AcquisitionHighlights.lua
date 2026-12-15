@@ -2488,7 +2488,8 @@ bindOffers = function(kind, only)
             if record and record.mark ~= nil then paint()
             elseif not inputsCurrent(badgeInputs) then refreshDecisionBindings() end
             if entry.decision and entry.decision.mark == nil then clearMark(row, true) end
-        elseif entry.itemId and rating:IsPotentialGear(entry.itemId) then
+        elseif entry.itemId and not entry.identityRequested and rating:IsPotentialGear(entry.itemId) then
+            entry.identityRequested = true
             highlights:RequestOfferIdentity(entry.itemId)
         end
     end
@@ -4384,7 +4385,11 @@ function highlights:Initialize()
             clearKind("loot", true)
         elseif event == "GET_ITEM_INFO_RECEIVED" or event == "ITEM_DATA_LOAD_RESULT" then
             local itemId = read(id, "number")
-            if not itemId or not addon.IsReadableValue(success) or success == false then return end
+            if not itemId or not addon.IsReadableValue(success) then return end
+            -- A completed request covers the current bindings. A fresh visit can
+            -- request this ID again, including after a failed client load.
+            offerItemRequests[itemId] = nil
+            if success == false then return end
             -- The native tooltip can repaint without a merchant or list update.
             -- Rebind only visible rows that were waiting on this item.
             local waiting = {}

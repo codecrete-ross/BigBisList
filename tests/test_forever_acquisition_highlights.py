@@ -1710,6 +1710,46 @@ assert(offer.kind == "actions" and offer.sourceId == 25 and offer.copy == "previ
 assert(reads > 0, "The dispatched binding never read the action")
 ''')
 
+    def test_failed_buyback_reopens_and_provisional_discoveries_never_earn_badges(self):
+        self.run_lua(r'''
+MerchantFrame = CreateFrame("Frame", nil, UIParent)
+MerchantFrame.selectedTab, MERCHANT_ITEMS_PER_PAGE, BUYBACK_ITEMS_PER_PAGE = 2, 1, 1
+local vendor = row(MerchantFrame, 1, "MerchantItem1ItemButton")
+local ready, requests = false, 0
+C_MerchantFrame = {GetBuybackItemID = function() return 901004 end}
+GetNumBuybackItems = function() return 1 end
+GetBuybackItemLink = function() if ready then return link(901004) end end
+C_Item.RequestLoadItemDataByID = function(id)
+    if id == 901004 then requests = requests + 1 end
+end
+highlights:Initialize()
+H.settle()
+assert(requests == 1 and not mark(vendor, 901004), "Unresolved Buyback item must request its own link")
+event("ITEM_DATA_LOAD_RESULT", 901004, false)
+event("MERCHANT_UPDATE")
+assert(requests == 1, "Failed Buyback request repeated on an unchanged binding")
+MerchantFrame:Hide()
+H.settle()
+MerchantFrame:Show()
+H.settle()
+assert(requests == 2, "A failed Buyback request blocked a new visit")
+ready = true
+event("ITEM_DATA_LOAD_RESULT", 901004, true)
+assert(mark(vendor, 901004), "Missing late Buyback badge")
+local badge = assert(vendor:GetChildren())
+MerchantFrame:Hide()
+H.settle()
+BigBiSListData.runtime_indexes.discovery["901004"] = {"Fixture gear", "Head", "rare", true}
+MerchantFrame:Show()
+H.settle()
+assert(not badge:IsVisible() and not mark(vendor, 901004), "Provisional item regained its cached badge")
+BigBiSListData.runtime_indexes.discovery["901004"][4] = false
+MerchantFrame:Hide()
+MerchantFrame:Show()
+H.settle()
+assert(mark(vendor, 901004), "Verified item lost its earned Buyback badge")
+''')
+
     def test_purchases_trade_mail_crafting_and_late_bank_scores(self):
         self.run_lua(r'''
 MerchantFrame = CreateFrame("Frame", nil, UIParent)

@@ -413,6 +413,11 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(set(parsed["ItemSparse"]), {72})
         self.assertEqual(parsed["ItemSparse"][72][0], {"RequiredLevel": 7})
         self.assertEqual(quests, {})
+        cache = (raw + row(72, 0x01000001, 1, bytes([8])) + row(72, 1, 1, bytes([4]))
+                 + row(71, 0x01000002, 1, bytes([9])) + row(73, 0x01000003, 1, bytes([16]))
+                 + row(73, 3, 3, b""))
+        parsed, _ = hotfix.read_cache(cache, "1.60.1.70790", layout)
+        self.assertEqual({k: v[0]["RequiredLevel"] for k, v in parsed["ItemSparse"].items()}, {71: 9, 72: 7})
         with self.assertRaisesRegex(ValueError, "reviewed build"):
             hotfix.read_cache(raw, "1.60.1.70938", layout)
         with self.assertRaisesRegex(ValueError, "row header"):
