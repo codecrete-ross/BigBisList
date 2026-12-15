@@ -11,7 +11,7 @@ from tools.project import ADDON_DIR
 class ForeverEquipmentAdviceTests(unittest.TestCase):
     def replay(self, body):
         result = subprocess.run(
-            [find_lua51(), "-"], cwd=ADDON_DIR, timeout=90, capture_output=True, text=True,
+            [find_lua51(), "-"], cwd=ADDON_DIR, timeout=90, capture_output=True, encoding="utf-8",
             input="local fullCatalog=true\n" + FIXTURE + GEAR + body +
             "\nassert(#H.errors==0, table.concat(H.errors,'\\n'))",
         )
