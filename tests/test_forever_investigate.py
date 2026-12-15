@@ -1,0 +1,83 @@
+import json
+import sqlite3
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from tools.forever_investigate import analyze, alerts, distribution, interactions, record, regression
+from tools.forever_explore import sequence, reduce_failure
+from tools.forever_observe import best_pair, watch
+
+
+class Investigation(unittest.TestCase):
+    def test_clocks(self):
+        row, = interactions("""native/invalidated/combat/20fps held first_ms=0.00 callback_max_ms=10.001
+held final_ms=2400.00 frame_max_ms=1.50
+held first_visible_section_ms=0.00 first_current_purpose_ms=2400.00
+held native_ms=0.00 primary_comparison_ms=- final_primary_visible_ms=1100 settled_visible_ms=2400
+held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
+        self.assertEqual(list(alerts(row)),["callback_max_ms","final_primary_visible_ms"])
+        self.assertIsNone(row["primary_comparison_ms"])
+        self.assertEqual(row["jobs"][0]["cancelled"],1)
+        self.assertEqual(row["jobs"][0]["job"],"tooltip publication")
+        self.assertNotIn("p95",distribution(range(19)))
+        self.assertEqual(distribution(range(1,101))["p99"],99)
+
+    def test_matched(self):
+        pairs = [dict(run=i,before=250,after=300,context="A",instrumented=False) for i in range(3)]
+        self.assertIsNone(regression(pairs[:2]))
+        self.assertFalse(regression(pairs))
+        for p in pairs:
+            p["after"] += 1
+        self.assertTrue(regression(pairs))
+        pairs[0]["context"]="B"
+        self.assertIsNone(regression(pairs))
+
+    def test_draws(self):
+        key = ["item:1:2",1,"Protection","raid","reference-A"]
+        draw = dict(type="draw",expected="best",displayed="best",bound=key,requested=key,
+                    published=True,control="tooltip",semantic="best")
+        self.assertEqual(list(watch([draw])),[])
+        for change, issue in [
+            (dict(bound=[key[0],0,*key[2:]]),"stale-publication"),
+            (dict(control="badge",displayed=None),"wrong-badge"),
+            (dict(control="compare",displayed="reference-B"),"wrong-compare"),
+            (dict(published=False,eligible=True,validated_saved=True),"saved-first-draw"),
+            (dict(published=False,eligible=True,ready_before_frame=True),"late-publication"),
+            (dict(control="Details",semantic="worse"),"inconsistent-verdict")]:
+            self.assertEqual(list(watch([draw,{**draw,**change}])),[(1,issue)])
+
+    def test_work(self):
+        for change, issue in [
+            (dict(passive=True,personal_jobs=1),"passive-calculation"),
+            (dict(closed=True,consumer_jobs=1),"missing-cancellation"),
+            (dict(validated=True,scores=1),"repeat-score"),
+            (dict(idle_seconds=600,recurring=1),"idle-work"),
+            (dict(dispatch_count=2,one_shot=True),"duplicate-dispatch")]:
+            self.assertEqual(list(watch([dict(type="work",**change)])),[(0,issue)])
+        self.assertEqual(list(watch([dict(type="swap",intermediate_scans=5,scans=6)])),
+                         [(0,"swap-reconciliation")])
+
+    def test_pair(self):
+        base = dict(owned=True,eligible=True,points=3,hit=4)
+        items = [dict(base,guid="one",unique="A",set="T"),dict(base,guid="two",unique="A",points=7),
+                 dict(base,guid="three",set="T"),dict(base,guid="four",eligible=False,points=100)]
+        self.assertEqual(best_pair(items,5,{"T":5}),{("one","three")})
+
+    def test_reduction(self):
+        self.assertEqual(sequence(5,20),sequence(5,20))
+        self.assertEqual(reduce_failure(list("abcde"),lambda s:"d" in s and "b" in s),(["b","d"],True))
+        self.assertFalse(reduce_failure(list("abc"),lambda s:False,1)[1])
+
+    def test_duplicate_and_stale(self):
+        with sqlite3.connect(":memory:") as db:
+            for commit in ("a","a","b"):
+                record(db,dict(commit=commit,package=commit,issues=[["hosts","case","idle",1]],
+                               cases={},reports={"hosts":dict(sha256=commit)}))
+            self.assertEqual(db.execute("SELECT count(*) FROM defects").fetchone()[0],1)
+            self.assertEqual(db.execute("SELECT count(*) FROM observations").fetchone()[0],2)
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            (root/"manifest.json").write_text(json.dumps(dict(commit="stale",archive_sha256="x")))
+            with self.assertRaises(ValueError):
+                analyze(root)

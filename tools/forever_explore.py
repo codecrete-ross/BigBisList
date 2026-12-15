@@ -1,0 +1,113 @@
+"""Small deterministic packaged walks. No game access, installation or gate changes."""
+import argparse
+import hashlib
+import itertools
+import json
+import random
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from tools.forever_regression import ROOT, digest, run_once, verified_package
+
+ACTIONS = ("apply", "remove", "restrict", "deposit", "duplicate")
+DRIVER = ROOT/"tests/forever_explore.lua"
+
+
+def sequence(seed, count):
+    rng = random.Random(seed)
+    directed = ["deposit normal", "apply reverse", "duplicate burst", "restrict normal", "remove burst"]
+    return (directed + [rng.choice(ACTIONS)+" "+rng.choice(("normal", "normal", "reverse", "burst"))
+                        for _ in range(count)])[:count]
+
+
+def reduce_failure(actions, reproduces, limit=64):
+    """Exhaust short subsequences first. Report incomplete minimization explicitly."""
+    best = list(actions)
+    for length in range(len(actions)):
+        for trial in itertools.combinations(actions, length):
+            if not limit:
+                return best, False
+            limit -= 1
+            if reproduces(list(trial)):
+                return list(trial), True
+    return best, True
+
+
+def inventory():
+    tests = "\n".join(p.read_text() for p in (ROOT/"tests").glob("*.lua"))
+    patterns = {
+        "registration": r'Register(?:Unit)?Event\(\s*"([A-Z_]+)"',
+        "deferred": r'C_Timer\.|OnUpdate|:Schedule|:Enqueue',
+        "invalidation": r'Invalidat|ClearCache|ResetCache',
+        "traversal": r'\b(?:i?pairs)\(',
+        "cancellation": r'Cancel|[Ss]tale|[Rr]evision',
+    }
+    for name in (ROOT/"BigBiSList_Camelot.toc").read_text().splitlines():
+        if not name.endswith(".lua") or (ROOT/name).stat().st_size > 1_000_000:
+            continue
+        owner = None
+        for n, line in enumerate((ROOT/name).read_text().splitlines(),1):
+            if line.strip().startswith("--"):
+                continue
+            fn = re.search(r'function\s+([\w.:]+)',line)
+            if fn:
+                owner = fn[1]
+            for kind, pattern in patterns.items():
+                hit = re.search(pattern,line)
+                if hit:
+                    row = dict(file=name,line=n,kind=kind,nearest_function=owner)
+                    if kind == "registration":
+                        row.update(event=hit[1], literal_replay_reference=hit[1] in tests)
+                    yield row
+
+
+def explore(out, seed, weekly, lua):
+    commit = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+    if not Path(lua).is_file():
+        raise ValueError("A Lua 5.1 executable is required")
+    folder = out/commit
+    folder.mkdir(parents=True,exist_ok=True)
+    runtime, meta = verified_package(folder,commit,None)
+    (folder/"inventory.json").write_text(json.dumps(list(inventory()),indent=2))
+    base = dict(commit=commit, package=meta["archive_sha256"], client="1.60.1.71427",
+                runner=digest(Path(lua)), driver=digest(DRIVER), generator=digest(Path(__file__)),
+                fixtures={p:digest(ROOT/"tests"/p) for p in
+                          ("lua_ui_harness.lua","replay_forever_enhancements.lua","forever_supply_routes.lua")})
+    failed = False
+    for fps in (20,60,144):
+        for count, span in ([(60,60),(480,60)] if weekly else [(24,0)]):
+            actions = sequence(seed+fps,count)
+            def replay(steps):
+                body = "".join(a+"\n" for a in steps)
+                token = hashlib.sha256(body.encode()).hexdigest()
+                name = f"walk-{seed}-{fps}-{span}-{token[:16]}"
+                path = folder/(name+".txt")
+                path.write_text(body)
+                result, log = run_once(folder,name,[lua,DRIVER,runtime,path,str(fps),str(span)],
+                                       dict(base,seed=seed,fps=fps,span=span,steps=token))
+                lines = log.read_text(errors="replace").splitlines()
+                if result["exit"] == 0 and lines[-1:] == [f"completed\t{len(steps)}\t{fps}"]:
+                    return None
+                return next((s for s in lines if "forever_supply_routes.lua:" in s),
+                            f"incomplete exit {result['exit']}")
+            error = replay(actions)
+            if error:
+                failed = True
+                print(fps,error)
+                if not error.startswith("incomplete"):
+                    minimal, proved = reduce_failure(actions,lambda trial: replay(trial)==error,12)
+                    print("reproduction",minimal,"shortest proved",proved)
+            else:
+                print("verified",commit,seed,fps,count,span)
+    return failed
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("out",type=Path)
+    parser.add_argument("--seed",type=int,default=35)
+    parser.add_argument("--weekly",action="store_true")
+    args = parser.parse_args()
+    raise SystemExit(explore(args.out.resolve(),args.seed,args.weekly,shutil.which("lua") or "lua"))

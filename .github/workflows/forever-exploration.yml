@@ -1,0 +1,48 @@
+name: Forever exploration
+on:
+  push:
+    branches: [codex/forever-integration, codex/forever-plan35]
+    paths:
+      - '*.lua'
+      - '!Data.lua'
+      - 'BigBiSList_Camelot.toc'
+      - 'tests/**'
+      - 'tools/forever_*.py'
+      - '.github/workflows/forever-exploration.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: forever-exploration
+  cancel-in-progress: false
+
+jobs:
+  investigate:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Yield to active qualification
+        id: capacity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          busy=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-check.yml/runs?per_page=30" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          echo "busy=$busy" >> "$GITHUB_OUTPUT"
+          if [ "$busy" != "0" ]; then echo "Deferred for qualification" >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/checkout@v7
+        if: steps.capacity.outputs.busy == '0'
+        with:
+          persist-credentials: false
+      - name: Run deterministic public fixtures
+        if: steps.capacity.outputs.busy == '0'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y lua5.1
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -s "$(command -v lua5.1)" "$RUNNER_TEMP/bin/lua"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          python3 -B -m unittest tests.test_forever_investigate
+          python3 -B -m tools.forever_explore "$RUNNER_TEMP/walks" --seed "$GITHUB_RUN_NUMBER"
