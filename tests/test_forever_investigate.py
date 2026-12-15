@@ -1,11 +1,12 @@
 import json
 import sqlite3
 import unittest
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tools.forever_investigate import analyze, alerts, distribution, interactions, record, regression
-from tools.forever_explore import sequence, reduce_failure
+from tools.forever_investigate import analyze, alerts, broad_draw, distribution, interactions, record, regression
+from tools.forever_explore import sequence, reduce_failure, validate_walk
 from tools.forever_observe import best_pair, watch
 
 
@@ -22,6 +23,15 @@ held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
         self.assertEqual(row["jobs"][0]["job"],"tooltip publication")
         self.assertNotIn("p95",distribution(range(19)))
         self.assertEqual(distribution(range(1,101))["p99"],99)
+
+    def test_broad(self):
+        normal = "broad-pinned mode=reload missing=0 losses=0 expected=15 present=15 comparisons=0 scores=0 last_ms=0"
+        self.assertEqual(list(broad_draw(normal)),[])
+        delayed = normal.replace("last_ms=0","last_ms=483.33")
+        self.assertEqual(list(broad_draw(delayed,False)),[])
+        self.assertEqual(list(broad_draw(delayed)),["saved-first-draw"])
+        self.assertEqual(list(broad_draw(normal.replace("scores=0","scores=22"))),["repeat-score"])
+        self.assertEqual(list(broad_draw(normal.replace("losses=0","losses=2"))),["badge-loss"])
 
     def test_matched(self):
         pairs = [dict(run=i,before=250,after=300,context="A",instrumented=False) for i in range(3)]
@@ -64,13 +74,24 @@ held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
                  dict(base,guid="three",set="T"),dict(base,guid="four",eligible=False,points=100)]
         self.assertEqual(best_pair(items,5,{"T":5}),{("one","three")})
 
+    def test_interrupted_and_wrong_draw(self):
+        lines = ["step\t1\tabsent\tapply\tburst",
+                 "publication\tabsent\tapply\tfirst\tActive\tActive\t1",
+                 "publication\tabsent\tapply\tsettled\tActive\tActive\t1",
+                 "sample\t1", "completed\t1\t60"]
+        validate_walk(lines,["apply burst"],60)
+        for bad in (lines[:-1],lines[:2]+lines[3:],
+                    [lines[0],lines[1].replace("Active","Missing"),*lines[2:]]):
+            with self.assertRaises(ValueError):
+                validate_walk(bad,["apply burst"],60)
+
     def test_reduction(self):
         self.assertEqual(sequence(5,20),sequence(5,20))
         self.assertEqual(reduce_failure(list("abcde"),lambda s:"d" in s and "b" in s),(["b","d"],True))
         self.assertFalse(reduce_failure(list("abc"),lambda s:False,1)[1])
 
     def test_duplicate_and_stale(self):
-        with sqlite3.connect(":memory:") as db:
+        with closing(sqlite3.connect(":memory:")) as db, db:
             for commit in ("a","a","b"):
                 record(db,dict(commit=commit,package=commit,issues=[["hosts","case","idle",1]],
                                cases={},reports={"hosts":dict(sha256=commit)}))

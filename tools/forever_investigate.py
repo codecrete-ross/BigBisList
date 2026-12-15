@@ -8,6 +8,7 @@ import re
 import sqlite3
 
 from collections import Counter, defaultdict
+from contextlib import closing
 from pathlib import Path
 from statistics import median
 
@@ -69,6 +70,47 @@ def alerts(row):
         yield "unverified-revision"
 
 
+def broad_draw(line, eligible=True):
+    row = metrics(line)
+    if row["losses"] or row["missing"] or row["expected"] != row["present"]:
+        yield "badge-loss"
+    if "mode=reload " in line:
+        if eligible and (row.get("last_ms") is None or row["last_ms"] > 0):
+            yield "saved-first-draw"
+        if row["scores"] or row["comparisons"]:
+            yield "repeat-score"
+
+
+def controls(base, identity):
+    build = identity["client"]["build"].split(".")[-1]
+    for log in sorted(base.glob(f"broad-bags-{build}-*.log")):
+        receipt = log.with_suffix(".json")
+        if not receipt.is_file():
+            continue
+        saved = json.loads(receipt.read_text())
+        if saved["output"] != digest(log) or any(saved["inputs"][key] != identity[key]
+                                                for key in ("commit","client","package")):
+            raise ValueError(f"Stale broad control {log.name}")
+        lines = log.read_text().splitlines()
+        restricted = []
+        for line in lines:
+            if line.startswith("pinned-native-recovery\t"):
+                _, build_id, frame, compares, scores, premature = line.split("\t")
+                if int(compares) or int(scores):
+                    restricted.append("restricted-work")
+                if int(premature):
+                    restricted.append("premature-badge")
+            if line.startswith("pinned-native-startup\t") and any(map(int,line.split("\t")[2:])):
+                restricted.append("premature-inventory")
+        for line in lines:
+            if line.startswith("broad-pinned "):
+                yield dict(name=log.stem, injected=log.stem.endswith("-fault"),
+                           issues=restricted + list(broad_draw(line, "-startup-" not in log.stem
+                                                              and "-open-route" not in log.stem)),
+                           measurements=metrics(line),
+                           exit=saved["exit"], log=saved["output"])
+
+
 def analyze(root):
     manifest = json.loads((root/"manifest.json").read_text())
     commit, package = manifest["commit"], manifest["archive_sha256"]
@@ -97,6 +139,11 @@ def analyze(root):
             raise ValueError(f"Stale {suite} report")
         build = identity["client"]["build"]
         rows = report["cases"]
+        if suite == "host-controls":
+            result["broad"] = list(controls(path.parent,identity))
+            for pos, control in enumerate(result["broad"]):
+                if not control["injected"]:
+                    findings.extend([suite,control["name"],issue,pos] for issue in control["issues"])
         result["reports"][suite] = dict(build=build, status=report["status"], count=len(rows),
             exits=dict(Counter(str(r.get("exit")) for r in rows)),
             local=report.get("local_prerelease", {}).get("status"), sha256=digest(path))
@@ -172,8 +219,11 @@ def record(db, result):
         report = result["reports"][suite]
         action = next((r for r in result["cases"].get(case,{}).get("actions",[]) if r["line"] == pos), {})
         family = "/".join((suite,case,action.get("label",""),kind))
+        measurement = action or result.get("adaptive",{}).get(case,{})
+        if suite == "host-controls":
+            measurement = next((x for x in result.get("broad",[]) if x["name"]==case),{})
         detail = dict(report=report, package=result["package"], case=case, position=pos,
-                      measurement=action or result.get("adaptive",{}).get(case,{}), artifact=f"{suite}/report.json", trigger=kind)
+                      measurement=measurement, artifact=f"{suite}/report.json", trigger=kind)
         db.execute("INSERT OR IGNORE INTO defects(family) VALUES(?)", (family,))
         db.execute("INSERT OR IGNORE INTO observations VALUES(?,?,?,?)",
                    (family, report["sha256"], result["commit"], json.dumps(detail)))
@@ -183,7 +233,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("store", type=Path)
     args = parser.parse_args()
-    with sqlite3.connect(args.store/"defects.sqlite") as db:
+    with closing(sqlite3.connect(args.store/"defects.sqlite")) as db, db:
         for manifest in sorted(args.store.glob("*/manifest.json")):
             result = analyze(manifest.parent)
             record(db, result)

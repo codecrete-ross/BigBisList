@@ -1,7 +1,8 @@
 """Recover completed local evidence independently of discovery or delivery."""
 import argparse
 import datetime as dt
-import fcntl
+import hashlib
+from contextlib import closing
 import json
 import os
 import re
@@ -43,7 +44,6 @@ def snapshot(receipt, store):
     if manifest["commit"] != commit or manifest["archive_sha256"] != package.parent.name:
         raise ValueError("Stale package manifest")
     reports = [root/s/"report.json" for s in SUITES if (root/s/"report.json").exists()]
-    import hashlib
     identity = hashlib.sha256((str(receipt)+digest(receipt)+digest(package)
                                +"".join(map(digest,reports))).encode()).hexdigest()
     target = store/"runs"/identity
@@ -76,7 +76,7 @@ def snapshot(receipt, store):
 
 def recover(store, receipts):
     failed = []
-    with sqlite3.connect(store/"defects.sqlite") as db:
+    with closing(sqlite3.connect(store/"defects.sqlite")) as db, db:
         for receipt in receipts:
             try:
                 directory = snapshot(receipt,store)
@@ -94,6 +94,7 @@ def recover(store, receipts):
 
 
 def main():
+    import fcntl
     parser = argparse.ArgumentParser()
     parser.add_argument("--collect-only",action="store_true")
     args = parser.parse_args()

@@ -35,6 +35,31 @@ def reduce_failure(actions, reproduces, limit=64):
     return best, True
 
 
+def validate_walk(lines, steps, fps):
+    expected = dict(apply="active", remove="absent", restrict="restricted", deposit="bank")
+    labels = dict(active="Active", absent="Missing", restricted="Unconfirmed", bank="In bank")
+    state, count, active, settled = "absent", 0, False, False
+    for line in lines:
+        fields = line.split("\t")
+        if fields[0] == "step":
+            if active or count >= len(steps) or fields[1:] != [str(count+1),state,*steps[count].split()]:
+                raise ValueError("Unexpected step")
+            act = fields[3]
+            target = expected.get(act,state)
+            active, settled = True, False
+        elif fields[0] == "publication" and active:
+            if (settled or fields[1:3] != [state,act] or fields[3] not in ("first","intervening","settled")
+                    or fields[4:6] != [labels[target]]*2 or fields[6:] != [str(count+1)]):
+                raise ValueError(f"Wrong publication {count+1}: {line}")
+            settled = fields[3] == "settled"
+        elif fields[0] == "sample":
+            if not active or not settled or fields[1] != str(count+1):
+                raise ValueError("Missing settled sample")
+            state, count, active = target, count+1, False
+    if active or count != len(steps) or lines[-1:] != [f"completed\t{len(steps)}\t{fps}"]:
+        raise ValueError("Incomplete walk")
+
+
 def inventory():
     tests = "\n".join(p.read_text() for p in (ROOT/"tests").glob("*.lua"))
     patterns = {
@@ -76,6 +101,16 @@ def explore(out, seed, weekly, lua):
                 fixtures={p:digest(ROOT/"tests"/p) for p in
                           ("lua_ui_harness.lua","replay_forever_enhancements.lua","forever_supply_routes.lua")})
     failed = False
+    seed_file = folder/"enchants.lua"
+    driver = ROOT/"tests/replay_forever_enhancements.lua"
+    for mode in ("seed","reload","relog"):
+        key = dict(base,mode=mode,save=None if mode=="seed" else digest(seed_file))
+        rec, log = run_once(folder,"enhance-"+mode,[lua,driver,runtime,mode,seed_file],
+                            key,files=(seed_file,) if mode=="seed" else ())
+        text = log.read_text()
+        if rec["exit"] or (mode!="seed" and not re.search(r"requests\s+0\s+jobs\s+0\s+scores\s+0",text)):
+            print(mode,"failed",text[-500:])
+            return True
     for fps in (20,60,144):
         for count, span in ([(60,60),(480,60)] if weekly else [(24,0)]):
             actions = sequence(seed+fps,count)
@@ -88,7 +123,11 @@ def explore(out, seed, weekly, lua):
                 result, log = run_once(folder,name,[lua,DRIVER,runtime,path,str(fps),str(span)],
                                        dict(base,seed=seed,fps=fps,span=span,steps=token))
                 lines = log.read_text(errors="replace").splitlines()
-                if result["exit"] == 0 and lines[-1:] == [f"completed\t{len(steps)}\t{fps}"]:
+                if result["exit"] == 0:
+                    try:
+                        validate_walk(lines,steps,fps)
+                    except ValueError as failure:
+                        return str(failure)
                     return None
                 return next((s for s in lines if "forever_supply_routes.lua:" in s),
                             f"incomplete exit {result['exit']}")
@@ -101,6 +140,8 @@ def explore(out, seed, weekly, lua):
                     print("reproduction",minimal,"shortest proved",proved)
             else:
                 print("verified",commit,seed,fps,count,span)
+    if subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip() != commit:
+        raise ValueError("Checkout changed mid-walk")
     return failed
 
 
