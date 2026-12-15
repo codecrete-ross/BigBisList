@@ -3,22 +3,80 @@ import json
 import sqlite3
 import unittest
 from contextlib import closing
+from unittest.mock import patch
+from tools import forever_qualify as qualify
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tools.forever_investigate import analyze, alerts, broad_draw, distribution, interactions, record, regression
-from tools.forever_explore import inventory, paired, sequence, reduce_failure, validate_walk
+from tools.forever_explore import resources, inventory, paired, sequence, reduce_failure, validate_walk
 from tools.forever_observe import best_pair, watch
 from tools.forever_recovery import due
+from tools.forever_development import scan, draft
 from tools.forever_history_probe import readings
+from tools.forever_ring_explore import route, validate
 
 
 class Investigation(unittest.TestCase):
+    def test_development_receipts(self):
+        with TemporaryDirectory() as temp, closing(sqlite3.connect(":memory:")) as db:
+            root = Path(temp)
+            folder = root/"evidence"/"candidate"/"controls"
+            folder.mkdir(parents=True)
+            log = folder/"native-60.log"
+            (folder/"summary.tsv").write_text("native-60\t0\n")
+            log.write_text("swap=2 intermediate_scans=0 scans=1 scores=4\n"
+                           "stationary-after-swaps/60fps frames=0 timers=1 resumes=0 scans=0 "
+                           "checks=0 reads=0 scores=0 redraws=0\n"
+                           "held native_ms=0 section_ms=0 primary_comparison_ms=200 final_primary_visible_ms=234\n")
+            for _ in range(2):
+                self.assertEqual(scan(root,root,db),[])
+            rows = db.execute("SELECT commit_id, detail FROM observations").fetchall()
+            self.assertEqual(len(rows),3)
+            self.assertTrue(all(commit is None for commit,_ in rows))
+            self.assertEqual({json.loads(d)["trigger"] for _,d in rows},
+                             {"return-scores","post-swap-activity","publication-gap"})
+            log.write_text("swap=2 intermediate_scans=0 scans=1 scores=0\n")
+            self.assertEqual(scan(root,root,db),[])
+            self.assertEqual(len(list((root/"development").glob("*.json"))),2)
+            (folder/"summary.tsv").write_text("missing\t0\n")
+            self.assertTrue(scan(root,root,db))
+
+    def test_draft(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp)/"guide.log"
+            path.write_text("Ran 142 tests in 245.142s\n\nOK\n")
+            self.assertEqual(draft(path)["tests"],142)
+            text = "".join(f"{label}\tbisList\tready\tnil\t0\t0\t{packed}\n"
+                           for label,packed in zip(["open","top","slot","all","guide restored"],[0,0,22,327,327]))
+            path.write_text(text)
+            self.assertFalse(draft(path)["issues"])
+            path.write_text(text.replace("nil\t0","nil\t1"))
+            self.assertEqual(draft(path)["issues"],["passive-calculation"])
+            path.write_text(text.splitlines()[0])
+            with self.assertRaises(ValueError):
+                draft(path)
+
     def test_inventory(self):
         rows = list(inventory())
         self.assertTrue(any(row.get("event")=="PLAYER_LOGIN" for row in rows))
         self.assertTrue(any(row["file"]=="UI.lua" for row in rows))
         self.assertNotIn("Data.lua",{row["file"] for row in rows})
+
+    def test_badge_clock(self):
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder/"summary.tsv").write_text("native-adaptive-60\t0\n")
+            log = folder/"native-adaptive-60.log"
+            def sample(decision, glyph):
+                log.write_text(f"badge-clock offered_ms=100 decision_ms={decision} visible_ms=516.67 glyph={glyph}\n"
+                               "adaptive-band badge_ms=850 badge_visual_ms=516.667 badge_visual_glyph=42\n")
+                return paired(folder)["native-adaptive-60"]["rows"][0]
+            self.assertEqual(sample(500,42)["issues"],[])
+            self.assertEqual(sample(500,42)["observed"]["offer_to_decision_ms"],400)
+            self.assertIn("late-badge-glyph",sample(450,42)["issues"])
+            self.assertIn("badge-draw-mismatch",sample(500,43)["issues"])
+            self.assertIn("missing-badge-clock",sample("-",42)["issues"])
 
     def test_paired(self):
         with TemporaryDirectory() as temp:
@@ -98,14 +156,22 @@ held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
 
     def test_interrupted_and_wrong_draw(self):
         lines = ["step\t1\tabsent\tapply\tburst",
+                 "display\tframe\t13452\tActive\tBags 0 · Bank 0 /  ",
+                 "snapshot\tfirst\t1\t0\t0\tfalse\tfalse",
                  "publication\tabsent\tapply\tfirst\tActive\tActive\t1",
+                 "snapshot\tsettled\t1\t0\t0\tfalse\tfalse",
                  "publication\tabsent\tapply\tsettled\tActive\tActive\t1",
-                 "sample\t1", "completed\t1\t60"]
+                 "sample\t1\t1\t2\t666\t320000\t3.1", "completed\t1\t60"]
         validate_walk(lines,["apply burst"],60)
-        for bad in (lines[:-1],lines[:2]+lines[3:],
+        for bad in (lines[:-1],lines[:2]+lines[3:],lines[:1]+lines[4:],
+                    [s.replace("Bank 0","Bank 4") for s in lines],
+                    [s.replace("13452","123") for s in lines],
                     [lines[0],lines[1].replace("Active","Missing"),*lines[2:]]):
             with self.assertRaises(ValueError):
                 validate_walk(bad,["apply burst"],60)
+        stats = resources(lines+["retained\t30\t225000\t666\t2","retained\t60\t226000\t667\t2"])
+        self.assertEqual(stats["growth"],dict(heap_kib=1000,controls=1,timers=0))
+        self.assertEqual(stats["action_cpu_ms"]["worst"],3.1)
 
     def test_storage(self):
         for mode in ("reload","relog"):
@@ -113,6 +179,33 @@ held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
             for line in ("scores\t0","scores\t1\nidle_dispatches\t0","scores\t0\nidle_dispatches\t1"):
                 with self.assertRaises(ValueError):
                     readings(line,mode)
+
+    def test_post_qualification(self):
+        with TemporaryDirectory() as temp, patch.object(qualify.subprocess,"Popen") as start:
+            out = Path(temp)
+            qualify.investigate(out)
+            start.assert_not_called()
+            (out/"local.json").write_text("{}")
+            qualify.investigate(out)
+            self.assertEqual(start.call_args.args[0][-2:],["--receipt",str(out/"local.json")])
+            self.assertTrue(start.call_args.kwargs["start_new_session"])
+            start.side_effect = OSError("offline")
+            with patch("builtins.print") as message:
+                qualify.investigate(out)
+                self.assertIn("deferred",message.call_args.args[0])
+
+    def test_ring_route(self):
+        for seed in range(100):
+            self.assertEqual(len(list(route(seed,120))),120)
+        steps = list(route(35,1))
+        lines = ["walk-start\tBS\tBS\twishlist\t1",
+                 "publication\tBS\twishlist\tsettled\tWS\tWS\t1",
+                 "walk\tBS\tBS\twishlist\tWS\tWS", "ring-complete\t1\tWS"]
+        validate(lines,steps)
+        with self.assertRaises(ValueError):
+            validate([lines[0],lines[1].replace("WS","BS"),*lines[2:]],steps)
+        with self.assertRaises(ValueError):
+            validate(lines[:1]+lines[2:],steps)
 
     def test_missed_week(self):
         with TemporaryDirectory() as temp:
