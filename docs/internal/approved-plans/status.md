@@ -30,6 +30,11 @@ The verified handoff queue sends `P33-installed-v1` once to the Plan 34 owner wh
 
 Preliminary native and Baganator 60 FPS logs show immediate guide text for late item identification. Both Baganator paths and native bags recorded 166.67 ms for the first Band link result. Some frames exceeded budget. Earlier logs recorded a missing set-loss explanation and an Updating flash. They predate the commit, and the broader run stopped before a final result to protect the Plan 33 timing reservation. Planning requested the final results for those two tests and separate visible guide and personal timings in the next batch. No Plan 34 qualification or installation has occurred.
 
+**December 15 development replay.** [Equipment and hover evidence](../forever-equipment-replay.md)
+covers the 36 native swaps, 27 returns with zero repeat scoring, first
+visible verdicts and the unresolved cold captured Band timings. Plan 33
+retains the first installation. No 34A live or acceptance claim.
+
 ## Raid progression and outstanding delivery
 
 **December 14, 2026.** The player approved [Plan 33](33-forever-raid-progression-stat-priorities-and-outstanding-delivery.md). Planning assigned the full text to [one raid implementation chat](thread://01a2776d-7089-7de2-84c4-8b74c3208af0?hostId=local) on GPT‑6.3 Astra Medium. Its checkout is `/Users/kehlankrumme/.codex/worktrees/plan33/Big BiS List` on `codex/forever-plan33` from `6fc28c21bb1297d9090a6a94c6418e2b599681ad`. This adds the Plan 32 records and approved archive to the verified shared and installed [6500562e](https://github.com/codecrete-ross/BigBisList/commit/6500562e5a44f9ed281cce1b807c5f059bcfabbc) on Forever 1.60.1.71427.
