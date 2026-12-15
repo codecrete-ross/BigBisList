@@ -10,6 +10,7 @@
     "region": "us",
     "tool_revision": "e52b44f22d984586386a595eb6a9f9f71d0ed0bb"
   },
+  "client_file": "data/raw/client/forever/raid-71427-115062.json",
   "gap_source": {
     "sha256": "2857e898b1735805260333f6cccfd516b700517d8fa92006373e8fb078138a3f",
     "url": "https://wowforeverraid.com/raid-loot",
@@ -34,315 +35,24 @@
   },
   "restrictions": {
     "16665": {
-      "RequiredLevel": 60,
       "classes": [
         "Hunter"
       ],
       "name": "Tome of Tranquilizing Shot"
     },
-    "17064": {
-      "RequiredLevel": 60,
-      "name": "Shard of the Scale"
-    },
-    "17067": {
-      "RequiredLevel": 60,
-      "name": "Ancient Cornerstone Grimoire"
-    },
-    "17068": {
-      "RequiredLevel": 60,
-      "name": "Deathbringer"
-    },
-    "17075": {
-      "RequiredLevel": 60,
-      "name": "Vis'kag the Bloodletter"
-    },
-    "17078": {
-      "RequiredLevel": 60,
-      "name": "Sapphiron Drape"
-    },
-    "18202": {
-      "RequiredLevel": 60,
-      "name": "Eskhandar's Left Claw"
-    },
-    "18203": {
-      "RequiredLevel": 60,
-      "name": "Eskhandar's Right Claw"
-    },
-    "18204": {
-      "RequiredLevel": 60,
-      "name": "Eskhandar's Pelt"
-    },
-    "18205": {
-      "RequiredLevel": 60,
-      "name": "Eskhandar's Collar"
-    },
-    "18291": {
-      "RequiredSkill": 202,
-      "RequiredSkillRank": 300,
-      "name": "Schematic: Force Reactive Disk"
-    },
-    "18422": {
-      "RequiredLevel": 60,
-      "StartQuestID": 7490,
-      "name": "Head of Onyxia"
-    },
-    "18423": {
-      "RequiredLevel": 60,
-      "StartQuestID": 7495,
-      "name": "Head of Onyxia"
-    },
     "18705": {
-      "RequiredLevel": 60,
       "classes": [
         "Hunter"
       ],
       "name": "Mature Black Dragon Sinew"
     },
-    "18813": {
-      "RequiredLevel": 60,
-      "name": "Ring of Binding"
-    },
-    "228162": {
-      "RequiredLevel": 60,
-      "name": "Deceit"
-    },
-    "228165": {
-      "RequiredLevel": 60,
-      "name": "Dragonslayer's Javelin"
-    },
     "272403": {
-      "RequiredLevel": 60,
       "classes": [
         "Warrior"
       ],
       "name": "Valiant's Waistguard"
     },
-    "278202": {
-      "RequiredLevel": 60,
-      "name": "Dreampiercer"
-    },
-    "278203": {
-      "RequiredLevel": 60,
-      "name": "Moonwoven Leggings"
-    },
-    "278204": {
-      "RequiredLevel": 60,
-      "name": "Wildkeeper's Cord"
-    },
-    "278205": {
-      "RequiredLevel": 60,
-      "name": "Longwatch Handguards"
-    },
-    "278206": {
-      "RequiredLevel": 60,
-      "name": "Dreamcaller's Visage"
-    },
-    "278207": {
-      "RequiredLevel": 60,
-      "name": "Ironoak Breastplate"
-    },
-    "278208": {
-      "RequiredLevel": 60,
-      "name": "Seed of Eternity"
-    },
-    "278209": {
-      "RequiredLevel": 60,
-      "name": "Bandalar's Grasp"
-    },
-    "278210": {
-      "RequiredLevel": 60,
-      "name": "Moonwake Bands"
-    },
-    "278211": {
-      "RequiredLevel": 60,
-      "name": "Grovewalker Treads"
-    },
-    "278212": {
-      "RequiredLevel": 60,
-      "name": "Mantle of the Greatstag"
-    },
-    "278213": {
-      "RequiredLevel": 60,
-      "name": "Stormroot Bindings"
-    },
-    "278214": {
-      "RequiredLevel": 60,
-      "name": "Rootbreaker Boots"
-    },
-    "278215": {
-      "RequiredLevel": 60,
-      "name": "Drape of the Black Thorn"
-    },
-    "278216": {
-      "RequiredLevel": 60,
-      "name": "Bulwark of Lost Seasons"
-    },
-    "278217": {
-      "RequiredLevel": 60,
-      "name": "Wyr'raendor, the Rotcleaver"
-    },
-    "278218": {
-      "RequiredLevel": 60,
-      "name": "Rumination"
-    },
-    "278219": {
-      "RequiredLevel": 60,
-      "name": "Featherstorm Longbow"
-    },
-    "278220": {
-      "RequiredLevel": 60,
-      "name": "Stormwraith's Talon"
-    },
-    "278221": {
-      "RequiredLevel": 60,
-      "name": "Eventide Blade"
-    },
-    "278222": {
-      "RequiredLevel": 60,
-      "name": "Beastbreaker"
-    },
-    "278224": {
-      "RequiredLevel": 60,
-      "name": "Yjn'raathma, Sword of the Still Wind"
-    },
-    "278226": {
-      "RequiredLevel": 60,
-      "name": "Wand of Forgotten Wails"
-    },
-    "278227": {
-      "RequiredLevel": 60,
-      "name": "Dreadmire Hatchet"
-    },
-    "278228": {
-      "RequiredLevel": 60,
-      "name": "Halberd of Regret"
-    },
-    "278229": {
-      "RequiredLevel": 60,
-      "name": "Soulrip Staff"
-    },
-    "278236": {
-      "RequiredLevel": 60,
-      "name": "Robe of Withered Boughs"
-    },
-    "278237": {
-      "RequiredLevel": 60,
-      "name": "Mask of Festering Madness"
-    },
-    "278238": {
-      "RequiredLevel": 60,
-      "name": "Thornrot Treads"
-    },
-    "278239": {
-      "RequiredLevel": 60,
-      "name": "Grips of Fading Life"
-    },
-    "278240": {
-      "RequiredLevel": 60,
-      "name": "Rootbound Girdle"
-    },
-    "278247": {
-      "RequiredLevel": 60,
-      "name": "Hood of Twisted Renewal"
-    },
-    "278248": {
-      "RequiredLevel": 60,
-      "name": "Leggings of Forgotten Duty"
-    },
-    "278250": {
-      "RequiredLevel": 60,
-      "name": "Sporebloom Bracers"
-    },
-    "278251": {
-      "RequiredLevel": 60,
-      "name": "Blightbark Hauberk"
-    },
-    "278253": {
-      "RequiredLevel": 60,
-      "name": "Fallen Grove Sabatons"
-    },
-    "278254": {
-      "RequiredLevel": 60,
-      "name": "Footwraps of the Fallen Watch"
-    },
-    "278255": {
-      "RequiredLevel": 60,
-      "name": "Echoesworn Brigandine"
-    },
-    "278256": {
-      "RequiredLevel": 60,
-      "name": "Belt of Endless Marches"
-    },
-    "278257": {
-      "RequiredLevel": 60,
-      "name": "Spiritbound Wristguards"
-    },
-    "278258": {
-      "RequiredLevel": 60,
-      "name": "Greathelm of the Colossus"
-    },
-    "278259": {
-      "RequiredLevel": 60,
-      "name": "Phantom Commander Cloak"
-    },
-    "278260": {
-      "RequiredLevel": 60,
-      "name": "Wraithfang Knives"
-    },
-    "278263": {
-      "RequiredLevel": 60,
-      "name": "Spritewing Mantle"
-    },
-    "278264": {
-      "RequiredLevel": 60,
-      "name": "Vaelorian's Clutches"
-    },
-    "278266": {
-      "RequiredLevel": 60,
-      "name": "Legionstriders"
-    },
-    "278267": {
-      "RequiredLevel": 60,
-      "name": "Legguards of the Last Stand"
-    },
-    "278268": {
-      "RequiredLevel": 60,
-      "name": "Girdle of Living Granite"
-    },
-    "278269": {
-      "RequiredLevel": 60,
-      "name": "Basaltus' Seal"
-    },
-    "278270": {
-      "RequiredLevel": 60,
-      "name": "Decayer's Drape"
-    },
-    "278271": {
-      "RequiredLevel": 60,
-      "name": "Seed of Unreason"
-    },
-    "278272": {
-      "RequiredLevel": 60,
-      "name": "Belt of Restorative Gales"
-    },
-    "278273": {
-      "RequiredLevel": 60,
-      "name": "Roostkeeper's Visage"
-    },
-    "278274": {
-      "RequiredLevel": 60,
-      "name": "Summitrider Footpads"
-    },
-    "278275": {
-      "RequiredLevel": 60,
-      "name": "Cuirass of the Broken Oath"
-    },
-    "278277": {
-      "RequiredLevel": 60,
-      "name": "Huntmaster's Gauntlets"
-    },
     "278278": {
-      "RequiredLevel": 60,
       "classes": [
         "Warrior",
         "Paladin",
@@ -356,272 +66,7 @@
       ],
       "name": "Libram of the Wild Sky"
     },
-    "278280": {
-      "RequiredLevel": 60,
-      "name": "Tempestwing Circlet"
-    },
-    "278294": {
-      "RequiredLevel": 60,
-      "name": "Dusksong Dungarees"
-    },
-    "278295": {
-      "RequiredLevel": 60,
-      "name": "Girdle of Soothing Winds"
-    },
-    "278296": {
-      "RequiredLevel": 60,
-      "name": "Aerieguard Breastplate"
-    },
-    "278297": {
-      "RequiredLevel": 60,
-      "name": "Thundercrest Pauldrons"
-    },
-    "278298": {
-      "RequiredLevel": 60,
-      "name": "Skywarden Pendant"
-    },
-    "278299": {
-      "RequiredLevel": 60,
-      "name": "Robe of Veiled Stars"
-    },
-    "278300": {
-      "RequiredLevel": 60,
-      "name": "Astral Bindings"
-    },
-    "278301": {
-      "RequiredLevel": 60,
-      "name": "Phasewalkers"
-    },
-    "278302": {
-      "RequiredLevel": 60,
-      "name": "Crown of the Crescent Hunt"
-    },
-    "278303": {
-      "RequiredLevel": 60,
-      "name": "Shattering Star Girdle"
-    },
-    "278304": {
-      "RequiredLevel": 60,
-      "name": "Prism of Duality"
-    },
-    "278305": {
-      "RequiredLevel": 60,
-      "name": "Wand of Pale Light"
-    },
-    "278306": {
-      "RequiredLevel": 60,
-      "name": "Moonstep Slippers"
-    },
-    "278307": {
-      "RequiredLevel": 60,
-      "name": "Starshaper Vestments"
-    },
-    "278308": {
-      "RequiredLevel": 60,
-      "name": "Moonsplitter Cord"
-    },
-    "278309": {
-      "RequiredLevel": 60,
-      "name": "Starfall Leggings"
-    },
-    "278310": {
-      "RequiredLevel": 60,
-      "name": "Gauntlets of Lunar Resolve"
-    },
-    "278311": {
-      "RequiredLevel": 60,
-      "name": "Ring of Last Light"
-    },
-    "278312": {
-      "RequiredLevel": 60,
-      "name": "Frozen Shoulderpads"
-    },
-    "278313": {
-      "RequiredLevel": 60,
-      "name": "Cowl of Winter's Grace"
-    },
-    "278314": {
-      "RequiredLevel": 60,
-      "name": "Chain of the Dark Elder"
-    },
-    "278315": {
-      "RequiredLevel": 60,
-      "name": "Helm of the Unbreakable"
-    },
-    "278316": {
-      "RequiredLevel": 60,
-      "name": "Froststride Sabatons"
-    },
-    "278317": {
-      "RequiredLevel": 60,
-      "name": "Shroud of Vitality"
-    },
-    "278318": {
-      "RequiredLevel": 60,
-      "name": "Headdress of Enduring Faith"
-    },
-    "278319": {
-      "RequiredLevel": 60,
-      "name": "Leggings of the White Summit"
-    },
-    "278320": {
-      "RequiredLevel": 60,
-      "name": "Waistband of Ala'ro"
-    },
-    "278321": {
-      "RequiredLevel": 60,
-      "name": "Snowdrift Bindings"
-    },
-    "278322": {
-      "RequiredLevel": 60,
-      "name": "Bearclaw Bracers"
-    },
-    "278323": {
-      "RequiredLevel": 60,
-      "name": "Great Bear's Mark"
-    },
-    "278389": {
-      "RequiredLevel": 60,
-      "name": "Wildweave Pants"
-    },
-    "278390": {
-      "RequiredLevel": 60,
-      "name": "Godhunter Grips"
-    },
-    "278394": {
-      "RequiredLevel": 60,
-      "name": "Drake Root Pauldrons"
-    },
-    "278395": {
-      "RequiredLevel": 60,
-      "name": "Band of the Bound Wyrm"
-    },
-    "278405": {
-      "RequiredLevel": 60,
-      "name": "Despair's End"
-    },
-    "278407": {
-      "RequiredLevel": 60,
-      "name": "Gloves of Flourishing Grace"
-    },
-    "278408": {
-      "RequiredLevel": 60,
-      "name": "Chaps of Faded Reverie"
-    },
-    "278409": {
-      "RequiredLevel": 60,
-      "name": "Ashleaf Treads"
-    },
-    "278410": {
-      "RequiredLevel": 60,
-      "name": "Spaulders of the King's Hunt"
-    },
-    "278411": {
-      "RequiredLevel": 60,
-      "name": "Legplates of Predatory Instinct"
-    },
-    "278412": {
-      "RequiredLevel": 60,
-      "name": "Cloak of the Unerring"
-    },
-    "278413": {
-      "RequiredLevel": 60,
-      "name": "Mirewoven Mitts"
-    },
-    "278414": {
-      "RequiredLevel": 60,
-      "name": "Miststalker Leggings"
-    },
-    "278416": {
-      "RequiredLevel": 60,
-      "name": "Belt of Faded Steps"
-    },
-    "278417": {
-      "RequiredLevel": 60,
-      "name": "Helm of the Murkwatch"
-    },
-    "278418": {
-      "RequiredLevel": 60,
-      "name": "Suffocating Gauntlets"
-    },
-    "278419": {
-      "RequiredLevel": 60,
-      "name": "Old Gloomlurker Eye"
-    },
-    "278420": {
-      "RequiredLevel": 55,
-      "name": "Robe of Unseen Whispers"
-    },
-    "278421": {
-      "RequiredLevel": 60,
-      "name": "Spaulders of Lost Paths"
-    },
-    "278422": {
-      "RequiredLevel": 60,
-      "name": "Gloomhide Chestguard"
-    },
-    "278424": {
-      "RequiredLevel": 60,
-      "name": "Girdle of the Drowned"
-    },
-    "278425": {
-      "RequiredLevel": 60,
-      "name": "Patient Terror Pauldrons"
-    },
-    "278426": {
-      "RequiredLevel": 60,
-      "name": "Gloomrunner's Ring"
-    },
-    "278427": {
-      "RequiredLevel": 60,
-      "name": "Worldspine Maul"
-    },
-    "278428": {
-      "RequiredLevel": 60,
-      "name": "Cincture of Possession"
-    },
-    "278429": {
-      "RequiredLevel": 60,
-      "name": "Dreambound Husk"
-    },
-    "278430": {
-      "RequiredLevel": 60,
-      "name": "Rothide Handguards"
-    },
-    "278431": {
-      "RequiredLevel": 60,
-      "name": "Pauldrons of the Hollow God"
-    },
-    "278432": {
-      "RequiredLevel": 60,
-      "name": "Helm of the Empty Vessel"
-    },
-    "278433": {
-      "RequiredLevel": 60,
-      "name": "Loop of Lingering Echoes"
-    },
-    "278434": {
-      "RequiredLevel": 60,
-      "name": "Specterskin Bracers"
-    },
-    "278435": {
-      "RequiredLevel": 60,
-      "name": "Bands of the Abyss"
-    },
-    "278436": {
-      "RequiredLevel": 60,
-      "name": "Leggings of Borrowed Flesh"
-    },
-    "278438": {
-      "RequiredLevel": 60,
-      "name": "Soulwake Gauntlets"
-    },
-    "278439": {
-      "RequiredLevel": 60,
-      "name": "Monolith Sabatons"
-    },
     "278440": {
-      "RequiredLevel": 60,
       "classes": [
         "Warrior",
         "Paladin",
@@ -635,424 +80,7 @@
       ],
       "name": "Totem of The Undergrove"
     },
-    "278441": {
-      "RequiredLevel": 60,
-      "name": "Dreamless Sky Epaulets"
-    },
-    "278442": {
-      "RequiredLevel": 60,
-      "name": "Sunken Spaulders"
-    },
-    "278443": {
-      "RequiredLevel": 60,
-      "name": "Leggings of Ancient Council"
-    },
-    "278445": {
-      "RequiredLevel": 60,
-      "name": "Vambraces of Bound Spirit"
-    },
-    "278447": {
-      "RequiredLevel": 60,
-      "name": "Sacred Glade Talwar"
-    },
-    "278449": {
-      "RequiredLevel": 60,
-      "name": "Tunic of the Restless"
-    },
-    "278450": {
-      "RequiredLevel": 60,
-      "name": "Phantomspeaker Mask"
-    },
-    "278451": {
-      "RequiredLevel": 60,
-      "name": "Crown of Vigilance"
-    },
-    "278453": {
-      "RequiredLevel": 60,
-      "name": "Whisperchain Amulet"
-    },
-    "278454": {
-      "RequiredLevel": 60,
-      "name": "Astralthorn Dagger"
-    },
-    "278455": {
-      "RequiredLevel": 60,
-      "name": "Footwraps of Serenity"
-    },
-    "278456": {
-      "RequiredLevel": 60,
-      "name": "Rootbinder's Boots"
-    },
-    "278457": {
-      "RequiredLevel": 60,
-      "name": "Starsong Circlet"
-    },
-    "278461": {
-      "RequiredLevel": 60,
-      "name": "Secare'alas, Edge of Shattering Skies"
-    },
-    "278463": {
-      "RequiredLevel": 60,
-      "name": "Shriekstep Slippers"
-    },
-    "278464": {
-      "RequiredLevel": 60,
-      "name": "Gloves of Bitter Service"
-    },
-    "278473": {
-      "RequiredLevel": 60,
-      "name": "Sky-Shorn Bracers"
-    },
-    "278474": {
-      "RequiredLevel": 60,
-      "name": "Legplates of Mourning"
-    },
-    "278475": {
-      "RequiredLevel": 60,
-      "name": "Gorget of Remorse"
-    },
-    "278477": {
-      "RequiredLevel": 60,
-      "name": "Sorlandris, Branch of a Thousand Shapes"
-    },
-    "278480": {
-      "RequiredLevel": 60,
-      "name": "Foreststalker Treads"
-    },
-    "278481": {
-      "RequiredLevel": 60,
-      "name": "Final Bloom Spaulders"
-    },
-    "278487": {
-      "RequiredLevel": 60,
-      "name": "Wild God's Favor"
-    },
-    "278488": {
-      "RequiredLevel": 60,
-      "name": "Thaloruun, Crown of the Wild King"
-    },
-    "278496": {
-      "RequiredLevel": 60,
-      "name": "Starbreaker Gauntlets"
-    },
-    "278497": {
-      "RequiredLevel": 60,
-      "name": "Cord of Ancient Burden"
-    },
-    "278498": {
-      "RequiredLevel": 60,
-      "name": "Astraea's Promise"
-    },
-    "278499": {
-      "RequiredLevel": 60,
-      "name": "Kindred Bands"
-    },
-    "278500": {
-      "RequiredLevel": 60,
-      "name": "Convergence Plate"
-    },
-    "278501": {
-      "RequiredLevel": 60,
-      "name": "Blackthorne Boots"
-    },
-    "278502": {
-      "RequiredLevel": 60,
-      "name": "Stillwind's Bindings"
-    },
-    "278503": {
-      "RequiredLevel": 60,
-      "name": "Boots of Hidden Tracks"
-    },
-    "278504": {
-      "RequiredLevel": 60,
-      "name": "Gharalis' Nightmare"
-    },
-    "278505": {
-      "RequiredLevel": 60,
-      "name": "Shackles of Lost Sisters"
-    },
-    "278506": {
-      "RequiredLevel": 60,
-      "name": "Ring of Root and Star"
-    },
-    "278507": {
-      "RequiredLevel": 60,
-      "name": "Dream Prison Shackles"
-    },
-    "278508": {
-      "RequiredLevel": 60,
-      "name": "Last Seer's Handwraps"
-    },
-    "278509": {
-      "RequiredLevel": 60,
-      "name": "Vest of the Lightless Sky"
-    },
-    "278510": {
-      "RequiredLevel": 60,
-      "name": "Thunderwake Handguards"
-    },
-    "278511": {
-      "RequiredLevel": 60,
-      "name": "Kaldorei Resistance Leggings"
-    },
-    "278513": {
-      "RequiredLevel": 60,
-      "name": "Belt of Fallen Kingdoms"
-    },
-    "278514": {
-      "RequiredLevel": 60,
-      "name": "Shroud of Bygone Thrones"
-    },
-    "278519": {
-      "RequiredLevel": 60,
-      "name": "Votive Ring"
-    },
-    "278520": {
-      "RequiredLevel": 60,
-      "name": "Moonscribe Trousers"
-    },
-    "278524": {
-      "RequiredLevel": 60,
-      "name": "Moon Guard Warhelm"
-    },
-    "278526": {
-      "RequiredLevel": 60,
-      "name": "Pauldrons of Zin-Azshari"
-    },
-    "278537": {
-      "RequiredLevel": 60,
-      "name": "Great-Horn Gauntlets"
-    },
-    "278538": {
-      "RequiredLevel": 60,
-      "name": "Oath of Elune"
-    },
-    "278539": {
-      "RequiredLevel": 60,
-      "name": "Astral Veil"
-    },
-    "278541": {
-      "RequiredLevel": 60,
-      "name": "Vest of Unshackled Beasts"
-    },
-    "278542": {
-      "RequiredLevel": 60,
-      "name": "Dreamsap Wristguards"
-    },
-    "278544": {
-      "RequiredLevel": 60,
-      "name": "Wildfang Chainmail"
-    },
-    "278545": {
-      "RequiredLevel": 60,
-      "name": "Dawnbloom Bracers"
-    },
-    "278546": {
-      "RequiredLevel": 60,
-      "name": "Shockseed Amulet"
-    },
-    "278547": {
-      "RequiredLevel": 60,
-      "name": "Nighthunt Signet"
-    },
-    "278548": {
-      "RequiredLevel": 60,
-      "name": "Sash of the Broodmother"
-    },
-    "278549": {
-      "RequiredLevel": 60,
-      "name": "Bracers of Royal Authority"
-    },
-    "278550": {
-      "RequiredLevel": 60,
-      "name": "Regent's Veil"
-    },
-    "278551": {
-      "RequiredLevel": 60,
-      "name": "Matron's Call"
-    },
-    "278552": {
-      "RequiredLevel": 60,
-      "name": "Grips of Influence"
-    },
-    "278553": {
-      "RequiredLevel": 60,
-      "name": "Prestor's Stride"
-    },
-    "278555": {
-      "RequiredLevel": 60,
-      "name": "Deepscar Knucklebreaker"
-    },
-    "278607": {
-      "RequiredLevel": 60,
-      "name": "Auroral Epaulets"
-    },
-    "278611": {
-      "RequiredLevel": 60,
-      "name": "Legguards of Bitter Cold"
-    },
-    "278614": {
-      "RequiredLevel": 60,
-      "name": "Strataspike"
-    },
-    "278615": {
-      "RequiredLevel": 60,
-      "name": "Crown of the Hollow Queen"
-    },
-    "278616": {
-      "RequiredLevel": 60,
-      "name": "Winterhide Cinch"
-    },
-    "278656": {
-      "RequiredLevel": 60,
-      "name": "Snowrunners"
-    },
-    "278657": {
-      "RequiredLevel": 60,
-      "name": "Deepwell Armguards"
-    },
-    "278658": {
-      "RequiredLevel": 60,
-      "name": "Crystalline Rampart"
-    },
-    "278659": {
-      "RequiredLevel": 60,
-      "name": "Webwoven Sash"
-    },
-    "278660": {
-      "RequiredLevel": 60,
-      "name": "Twin Fang Mantle"
-    },
-    "278661": {
-      "RequiredLevel": 60,
-      "name": "Hexcalibur"
-    },
-    "278662": {
-      "RequiredLevel": 60,
-      "name": "Garb of Endless Gleam"
-    },
-    "278663": {
-      "RequiredLevel": 60,
-      "name": "Cabochon-Stitched Leggings"
-    },
-    "278664": {
-      "RequiredLevel": 60,
-      "name": "Gallowsbough"
-    },
-    "278666": {
-      "RequiredLevel": 60,
-      "name": "Crystalstring Hornbow"
-    },
-    "278667": {
-      "RequiredLevel": 60,
-      "name": "Sorrow's Reflection"
-    },
-    "278668": {
-      "RequiredLevel": 60,
-      "name": "The Tangleclaw"
-    },
-    "278669": {
-      "RequiredLevel": 60,
-      "name": "Blackmaw Chopper"
-    },
-    "278914": {
-      "RequiredLevel": 60,
-      "name": "Crystalheart Skullcap"
-    },
-    "278918": {
-      "RequiredLevel": 60,
-      "name": "Gemcutter's Grips"
-    },
-    "278919": {
-      "RequiredLevel": 60,
-      "name": "Pulsewalker Boots"
-    },
-    "278920": {
-      "RequiredLevel": 60,
-      "name": "Talusguard Legplates"
-    },
-    "278921": {
-      "RequiredLevel": 60,
-      "name": "Ring of Violet Diamonds"
-    },
-    "278927": {
-      "RequiredLevel": 60,
-      "name": "Purified Loop"
-    },
-    "278928": {
-      "RequiredLevel": 60,
-      "name": "Manaflow Bracers"
-    },
-    "278929": {
-      "RequiredLevel": 60,
-      "name": "Moonmist Mask"
-    },
-    "278930": {
-      "RequiredLevel": 60,
-      "name": "Stillwater Striders"
-    },
-    "278931": {
-      "RequiredLevel": 60,
-      "name": "Breastplate of the Drowned Moon"
-    },
-    "278932": {
-      "RequiredLevel": 60,
-      "name": "Undertow Legplates"
-    },
-    "278933": {
-      "RequiredLevel": 60,
-      "name": "Riptide Pendant"
-    },
-    "278934": {
-      "RequiredLevel": 60,
-      "name": "Dreadspun Legwraps"
-    },
-    "278935": {
-      "RequiredLevel": 60,
-      "name": "Scarletfang Vest"
-    },
-    "278936": {
-      "RequiredLevel": 60,
-      "name": "Mask of the Dreadmother"
-    },
-    "278938": {
-      "RequiredLevel": 60,
-      "name": "Venomclasp Gauntlets"
-    },
-    "278939": {
-      "RequiredLevel": 60,
-      "name": "The Hanging Thread"
-    },
-    "278942": {
-      "RequiredLevel": 60,
-      "name": "Gravesilk Mantle"
-    },
-    "278947": {
-      "RequiredLevel": 60,
-      "name": "Hands of the Ancestors"
-    },
-    "278958": {
-      "RequiredLevel": 60,
-      "name": "Greatbear Legguards"
-    },
-    "278959": {
-      "RequiredLevel": 60,
-      "name": "Skyhowl Spaulder"
-    },
-    "278960": {
-      "RequiredLevel": 60,
-      "name": "Crown of the Blackmaw"
-    },
-    "278961": {
-      "RequiredLevel": 60,
-      "name": "Earthshaker Sabatons"
-    },
-    "278962": {
-      "RequiredLevel": 60,
-      "name": "Omenfur Pelt"
-    },
     "278963": {
-      "RequiredLevel": 60,
       "classes": [
         "Warrior",
         "Paladin",
@@ -1066,12 +94,7 @@
       ],
       "name": "Totem of Elders"
     },
-    "278992": {
-      "RequiredLevel": 60,
-      "name": "Barrow Bastion"
-    },
     "279024": {
-      "RequiredLevel": 60,
       "classes": [
         "Hunter",
         "Mage",
@@ -1080,7 +103,6 @@
       "name": "Corrupted Chestguard of the Warden"
     },
     "279025": {
-      "RequiredLevel": 60,
       "classes": [
         "Paladin",
         "Rogue",
@@ -1089,7 +111,6 @@
       "name": "Corrupted Chestguard of the Sentinel"
     },
     "279026": {
-      "RequiredLevel": 60,
       "classes": [
         "Warrior",
         "Shaman",
@@ -1098,7 +119,6 @@
       "name": "Corrupted Chestguard of the Harbinger"
     },
     "279028": {
-      "RequiredLevel": 60,
       "classes": [
         "Hunter",
         "Mage",
@@ -1107,7 +127,6 @@
       "name": "Corrupted Pauldrons of the Warden"
     },
     "279029": {
-      "RequiredLevel": 60,
       "classes": [
         "Paladin",
         "Rogue",
@@ -1116,7 +135,6 @@
       "name": "Corrupted Pauldrons of the Sentinel"
     },
     "279030": {
-      "RequiredLevel": 60,
       "classes": [
         "Warrior",
         "Shaman",
@@ -1125,7 +143,6 @@
       "name": "Corrupted Pauldrons of the Harbinger"
     },
     "279031": {
-      "RequiredLevel": 60,
       "classes": [
         "Hunter",
         "Mage",
@@ -1134,7 +151,6 @@
       "name": "Corrupted Helm of the Warden"
     },
     "279032": {
-      "RequiredLevel": 60,
       "classes": [
         "Paladin",
         "Rogue",
@@ -1143,7 +159,6 @@
       "name": "Corrupted Helm of the Sentinel"
     },
     "279033": {
-      "RequiredLevel": 60,
       "classes": [
         "Warrior",
         "Shaman",
@@ -1152,7 +167,6 @@
       "name": "Corrupted Helm of the Harbinger"
     },
     "279034": {
-      "RequiredLevel": 60,
       "classes": [
         "Hunter",
         "Mage",
@@ -1161,7 +175,6 @@
       "name": "Corrupted Gloves of the Warden"
     },
     "279035": {
-      "RequiredLevel": 60,
       "classes": [
         "Paladin",
         "Rogue",
@@ -1170,7 +183,6 @@
       "name": "Corrupted Gloves of the Sentinel"
     },
     "279036": {
-      "RequiredLevel": 60,
       "classes": [
         "Warrior",
         "Shaman",
@@ -1179,7 +191,6 @@
       "name": "Corrupted Gloves of the Harbinger"
     },
     "279037": {
-      "RequiredLevel": 60,
       "classes": [
         "Hunter",
         "Mage",
@@ -1188,7 +199,6 @@
       "name": "Corrupted Leggings of the Warden"
     },
     "279038": {
-      "RequiredLevel": 60,
       "classes": [
         "Paladin",
         "Rogue",
@@ -1197,7 +207,6 @@
       "name": "Corrupted Leggings of the Sentinel"
     },
     "279039": {
-      "RequiredLevel": 60,
       "classes": [
         "Warrior",
         "Shaman",
@@ -1206,7 +215,6 @@
       "name": "Corrupted Leggings of the Harbinger"
     },
     "279040": {
-      "RequiredLevel": 60,
       "classes": [
         "Hunter",
         "Mage",
@@ -1215,7 +223,6 @@
       "name": "Corrupted Boots of the Warden"
     },
     "279041": {
-      "RequiredLevel": 60,
       "classes": [
         "Paladin",
         "Rogue",
@@ -1224,117 +231,12 @@
       "name": "Corrupted Boots of the Sentinel"
     },
     "279042": {
-      "RequiredLevel": 60,
       "classes": [
         "Warrior",
         "Shaman",
         "Warlock"
       ],
       "name": "Corrupted Boots of the Harbinger"
-    },
-    "279047": {
-      "RequiredLevel": 60,
-      "name": "Black Court Bindings"
-    },
-    "279484": {
-      "RequiredLevel": 60,
-      "name": "Shawl of the Seventh Vision"
-    },
-    "279485": {
-      "RequiredLevel": 60,
-      "name": "Gloves of Unbound Thought"
-    },
-    "279486": {
-      "RequiredLevel": 60,
-      "name": "Dynastic Breastplate"
-    },
-    "279487": {
-      "RequiredLevel": 60,
-      "name": "Shoulders of the First Priestess"
-    },
-    "279488": {
-      "RequiredLevel": 60,
-      "name": "Nightsaber Leggings"
-    },
-    "279489": {
-      "RequiredLevel": 60,
-      "name": "Starcaller Cord"
-    },
-    "279490": {
-      "RequiredLevel": 60,
-      "name": "Vanguard Greathelm"
-    },
-    "279491": {
-      "RequiredLevel": 60,
-      "name": "Stagspeaker Sash"
-    },
-    "279492": {
-      "RequiredLevel": 60,
-      "name": "Boots of Gentle Rain"
-    },
-    "279493": {
-      "RequiredLevel": 60,
-      "name": "Chillhowl's Dominion"
-    },
-    "279494": {
-      "RequiredLevel": 60,
-      "name": "Vambraces of Echoing Stone"
-    },
-    "279495": {
-      "RequiredLevel": 60,
-      "name": "Leggings of Overwhelming Power"
-    },
-    "279496": {
-      "RequiredLevel": 60,
-      "name": "Broodweaver's Sabatons"
-    },
-    "279497": {
-      "RequiredLevel": 60,
-      "name": "Warbelt of the Wildlord"
-    },
-    "279511": {
-      "RequiredLevel": 60,
-      "name": "Rootsilk Cuffs"
-    },
-    "279512": {
-      "RequiredLevel": 60,
-      "name": "Ring of Feral Hunger"
-    },
-    "279513": {
-      "RequiredLevel": 57,
-      "name": "Dream's Divide"
-    },
-    "279514": {
-      "RequiredLevel": 60,
-      "name": "Springtide Sash"
-    },
-    "279515": {
-      "RequiredLevel": 60,
-      "name": "Howling Peak Helm"
-    },
-    "279516": {
-      "RequiredLevel": 60,
-      "name": "Overgrowth Leggings"
-    },
-    "279517": {
-      "RequiredLevel": 60,
-      "name": "Frost Giant Belt"
-    },
-    "279518": {
-      "RequiredLevel": 60,
-      "name": "Nordrassil's Ward"
-    },
-    "280206": {
-      "RequiredLevel": 60,
-      "name": "Abysswalker Greathammer"
-    },
-    "280213": {
-      "RequiredLevel": 60,
-      "name": "Darkened Apotheosis Signet"
-    },
-    "291869": {
-      "RequiredLevel": 60,
-      "name": "Wild God's Blessing"
     }
   },
   "sets": [

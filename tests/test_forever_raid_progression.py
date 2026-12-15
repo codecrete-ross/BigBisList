@@ -10,6 +10,23 @@ from tools.project import ROOT
 
 
 class ProgressionTests(unittest.TestCase):
+    def test_prior_tier_and_quarantine(self):
+        directory = ROOT / "data/canonical/forever"
+        review = json.loads((directory / "raid_progression.json").read_text())
+        catalog = json.loads((directory / "discovery.json").read_text())
+        earlier = dict(phase="pre-raid", method="crafted", recipe="Plan", status="verified", sources=["a"])
+        item = dict(phase="pre-raid", status="verified", name="Older", routes=[earlier])
+        catalog["items"] = {"1": item, "228166": item, "228166:2": item}
+        self.assertEqual(compile_progression(catalog, review)["routes"], {})
+        earlier["verified_through"] = ["raid-1"]
+        routes = compile_progression(catalog, review)["routes"]
+        self.assertEqual(list(routes), ["1"])
+        self.assertFalse(routes["1"][0]["new"])
+        self.assertTrue(routes["1"][0]["verified"])
+        review["client"]["highest_push"] -= 1
+        with self.assertRaises(ValueError):
+            compile_progression(catalog, review)
+
     def test_independent_acquisition_and_set_evidence(self):
         directory = ROOT / "data/canonical/forever"
         catalog = json.loads((directory / "discovery.json").read_text())

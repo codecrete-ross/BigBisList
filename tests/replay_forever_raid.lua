@@ -9,6 +9,10 @@ return function(H, ui, addon, rating)
     assert(selection.tab == "By Slot" and selection.phase == "raid-1")
     assert(table.concat(ui:GetActiveTabNames(), "/") == "By Slot/Equipped/Wishlist")
     assert(not ui.tabButtons.Enhance:IsShown())
+    assert(ui.statPriority:IsShown(), "Missing endgame stat panel")
+    assert(BigBiSListData.runtime_indexes.raid.restrictions["18422"].starts_quest == 7490)
+    assert(BigBiSListData.runtime_indexes.raid.restrictions["18423"].starts_quest == 7495)
+    assert(not BigBiSListData.runtime_indexes.raid.routes["228166"])
     assert(ui:GetFilters() ~= pre)
     addon:SetSelection(nil, nil, nil, "Enhance")
     assert(selection.tab == "By Slot")
@@ -50,6 +54,13 @@ return function(H, ui, addon, rating)
         end
     end
     assert(count > 0, "No provisional rows")
+    ui.contentScroll:SetVerticalScroll(120)
+    ui:SavePreparedViewport()
+    local saved = addon:GetCharacterDB().raidViewport
+    assert(saved.scroll == 120)
+    ui:SetPhase("PR"); H.settle()
+    ui:SetPhase("raid-1"); H.settle()
+    assert(ui.contentScroll:GetVerticalScroll() == 120, "Lost phase scroll")
     ui:SelectGrouping("sets"); H.settle()
     local tokens = 0
     for _, entry in ipairs(ui.renderModel.sourceModel.entries) do
@@ -80,4 +91,19 @@ return function(H, ui, addon, rating)
     assert(not ui.phaseSelector:IsShown() and not ui.tabButtons.Enhance:IsShown())
     ui:SetContentMode("endgame"); H.settle()
     assert(selection.phase == "raid-1" and selection.tab == "By Slot")
+    ui:SelectGrouping("slot"); H.settle()
+    local old, calls, specs = rating.CompareTooltipItem, 0, 0
+    function rating:CompareTooltipItem(...) calls = calls + 1; return old(self, ...) end
+    for class, list in pairs(addon:GetClassSpecIndex().specsByClass) do
+        for _, spec in ipairs(list) do
+            specs = specs + 1
+            addon:SetSelection(class, spec.name, "raid-1", "By Slot")
+            ui:LayoutStatPriorityLine(36)
+            assert(ui.statPriority:IsShown(), class .. "/" .. spec.name)
+            ui:RenderRaidTier(ui:GetSelection(), ui:BuildFilterPayload())
+            assert(ui.renderModel.raid)
+        end
+    end
+    assert(specs == 28 and calls == 0, "Raid browsing invoked scoring or missed a spec")
+    rating.CompareTooltipItem = old
 end

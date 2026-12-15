@@ -4473,10 +4473,10 @@ local function tierRow(key, selection, route, pending, description)
     if rules then
         local notes = {description}
         if rules.classes then notes[#notes + 1] = table.concat(rules.classes, ", ") end
-        if rules.RequiredLevel then notes[#notes + 1] = "Requires level " .. rules.RequiredLevel end
-        if rules.StartQuestID then notes[#notes + 1] = "Starts quest #" .. rules.StartQuestID end
-        if rules.RequiredSkill then notes[#notes + 1] = "Skill #" .. rules.RequiredSkill .. " · " .. (rules.RequiredSkillRank or "") end
-        if rules.MinFactionID then notes[#notes + 1] = "Faction #" .. rules.MinFactionID .. " · " .. (rules.MinReputation or "") end
+        if rules.required_level then notes[#notes + 1] = "Requires level " .. rules.required_level end
+        if rules.starts_quest then notes[#notes + 1] = "Starts quest #" .. rules.starts_quest end
+        if rules.skill then notes[#notes + 1] = "Skill #" .. rules.skill .. " · " .. (rules.skill_rank or "") end
+        if rules.faction_id then notes[#notes + 1] = "Faction #" .. rules.faction_id .. " · " .. (rules.standing or "") end
         description = table.concat(notes, "\n")
     end
     return {class = selection.class, spec = selection.spec, phase = "raid-1", item_id = id,

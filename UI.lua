@@ -4449,16 +4449,22 @@ function UI:CaptureNavigationState()
     end
     self.navigationStates = self.navigationStates or {}
     self.navigationStates[contextKey] = state
+    if self.renderModel and self.renderModel.raid and self.renderModel.contextKey == contextKey then
+        BigBiSList:GetCharacterDB().raidViewport = {context = contextKey, scroll = state.scroll}
+    end
     return state
 end
 
 function UI:SavePreparedViewport()
     local model, scroll = self.renderModel, self.contentScroll
-    if not BigBiSList.isForever or not model or not model.packed or self.pendingNavigation
+    if not BigBiSList.isForever or not model or not (model.packed or model.raid) or self.pendingNavigation
         or not scroll or not scroll:IsShown() then return end
     local context = self:GetNavigationContextKey()
     if model.contextKey ~= context then return end
-    BigBiSList:GetCharacterDB().preparedViewport = {context = context, scroll = scroll:GetVerticalScroll()}
+    local char = BigBiSList:GetCharacterDB()
+    local saved = {context = context, scroll = scroll:GetVerticalScroll()}
+    if model.raid then char.raidViewport = saved; return end
+    char.preparedViewport = saved
     self.savedViewportApplied = true
 end
 
@@ -7836,6 +7842,12 @@ function UI:RenderListModel(model)
         else
             navigation = { scroll = 0 }
             self:ClearSelectedRow()
+        end
+        if model.raid and not self.raidViewportApplied and (not pending or pending.restore) then
+            local saved = BigBiSList:GetCharacterDB().raidViewport
+            if type(saved) == "table" and saved.context == contextKey and type(saved.scroll) == "number"
+                and saved.scroll >= 0 and saved.scroll < math.huge then navigation = saved end
+            self.raidViewportApplied = true
         end
         local restore = pending and pending.restore or not pending and deferred and deferred.contextKey == contextKey
         if restore then
@@ -12569,7 +12581,7 @@ function UI:CreatePhaseBar(frame)
                 local lines = { BigBiSList:GetPhaseDisplayName(phase) }
                 if phase == "PR" then lines[#lines + 1] = "Pre-Raid recommendations follow live content." end
                 if phase == self:GetSelection().phase then lines[#lines + 1] = "Selected for browsing." end
-                if phase == BigBiSList:GetCurrentPhaseKey() then lines[#lines + 1] = "Live content." end
+                if not BigBiSList.isForever and phase == BigBiSList:GetCurrentPhaseKey() then lines[#lines + 1] = "Live content." end
                 return table.concat(lines, "\n")
             end,
         }
@@ -12587,7 +12599,7 @@ function UI:CreatePhaseBar(frame)
     self.phaseSelector.Refresh = function(control)
         control = control or self.phaseSelector
         control:SetSelectedValue(self:GetSelection().phase)
-        local livePhase = BigBiSList:GetCurrentPhaseKey()
+        local livePhase = not BigBiSList.isForever and BigBiSList:GetCurrentPhaseKey()
         for _, button in ipairs(control.buttons) do
             control:SetCaption(button.value, button.value == livePhase and "Live" or nil)
         end
