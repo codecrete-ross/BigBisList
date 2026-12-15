@@ -251,3 +251,45 @@ class HandoffTests(unittest.TestCase):
             with self.subTest(missing=missing), patch.object(handoffs, "git", side_effect=[
                     "\0".join(changes).encode(), b"UI.lua"]):
                 self.assertEqual([], list(handoffs.source_events(TIP)))
+
+    def test_audit_waits_for_complete_integrated_work(self):
+        complete = {"34A": "1" * 40, "34B": "2" * 40, "34C": "3" * 40}
+        previous = handoffs.AUDIT_BASES[0]
+        for invalid in ({}, [], {"34A": complete["34A"], "34B": complete["34B"]},
+                        dict(complete, **{"34C": TIP}), dict(complete, **{"34B": previous})):
+            with patch.object(handoffs, "git", return_value=json.dumps(invalid).encode()), \
+                    patch.object(handoffs, "contains", return_value=True), self.assertRaises(ValueError):
+                handoffs.audit_ready(TIP)
+        for missing in (*handoffs.AUDIT_BASES, *complete.values()):
+            with patch.object(handoffs, "git", return_value=json.dumps(complete).encode()), \
+                    patch.object(handoffs, "contains", side_effect=lambda ref, tip: ref != missing), \
+                    self.assertRaises(ValueError):
+                handoffs.audit_ready(TIP)
+
+    def test_bad_audit_marker_does_not_block_independent_notices(self):
+        with patch.object(handoffs, "changed_paths", return_value={handoffs.AUDIT_READY}), \
+                patch.object(handoffs, "git", side_effect=[b"bad marker", b"ForeverEnhancements.lua"]):
+            events, warnings = handoffs.discover(self.db, TIP, self.root / "missing.json")
+        self.assertEqual(self.events, events)
+        self.assertTrue(any("Audit withheld" in warning for warning in warnings))
+
+    def test_audit_pins_one_source_without_windows_across_recovery(self):
+        task = handoffs.AUDIT_TASK
+        marker = json.dumps({"34A": "1" * 40, "34B": "2" * 40, "34C": "3" * 40}).encode()
+        def read(command, path):
+            return marker if path.endswith(handoffs.AUDIT_READY) else b"UI.lua"
+
+        with patch.object(handoffs, "changed_paths", return_value={handoffs.AUDIT_READY}), \
+                patch.object(handoffs, "git", side_effect=read), patch.object(handoffs, "contains", return_value=True):
+            events, warnings = handoffs.discover(self.db, TIP, self.root / "missing.json")
+            self.assertEqual({task: TIP}, events)
+            self.assertEqual(len(warnings), 1)
+            first, = handoffs.claim(self.db, events, 1)
+            self.assertEqual(handoffs.owner("36"), first["thread"])
+            self.assertEqual([], handoffs.claim(self.connect(), events, 2))
+            advanced = {task: "d" * 40}
+            retry, = handoffs.claim(self.connect(), advanced, 2000)
+            self.assertEqual(first["message"], retry["message"])
+            self.assertIn(TIP, retry["message"])
+            handoffs.acknowledge(self.db, retry["token"], retry["thread"], 2001)
+            self.assertEqual([], handoffs.claim(self.connect(), advanced, 5000))
