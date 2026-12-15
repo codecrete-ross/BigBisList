@@ -88,7 +88,23 @@ end
 BigBiSListData.runtime_indexes.discovery["272409"] = {"Ring of Awareness", "Ring", "rare", true}
 showNative(GameTooltip, "item:272409"); H.settle()
 includes(GameTooltip, "Provisional"); oneSection(GameTooltip)
-assert(calls == 0, "An exact link enabled personal comparison of a provisional discovery")
+assert(calls > 0, "A provisional route hid independently verified Ring of Awareness stats")
+includes(GameTooltip, "vs Best owned")
+excludes(GameTooltip, "Guide rank")
+excludes(GameTooltip, "A comparison requires")
+calls = 0
+ui.frame = owner
+showNative(GameTooltip, "item:10090"); H.settle()
+calls = 0
+showNative(GameTooltip, "item:272409"); H.settle()
+assert(calls == 0, "A passive discovery row scored a comparison")
+ui.frame = nil
+local facts = rating:GetCatalog(BigBiSListData.stat_rank).items["272409"]
+facts.unreadable_effects = true
+showNative(ItemRefTooltip, "item:272409"); H.settle()
+includes(ItemRefTooltip, "Provisional"); oneSection(ItemRefTooltip)
+includes(ItemRefTooltip, "A comparison requires")
+assert(calls == 0, "Missing effect evidence enabled a provisional verdict")
 """, full_catalog=True)
 
     def test_search(self):
