@@ -154,7 +154,7 @@ def main():
                 except BlockingIOError:
                     print("Deferred to qualification")
                     return 75
-                if explore(store/"walks",now.toordinal(),weekly,str(lua),tip):
+                if explore(store/"walks",now.toordinal(),weekly,str(lua),tip,private=True):
                     return 1
             if shared() != tip:
                 print("Integration advanced during the replay. Retaining the original evidence.")

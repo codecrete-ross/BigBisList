@@ -151,7 +151,7 @@ def paired(directory):
     return result
 
 
-def explore(out, seed, weekly, lua, candidate=None):
+def explore(out, seed, weekly, lua, candidate=None, private=False):
     commit = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     if not Path(lua).is_file():
         raise ValueError("A Lua 5.1 executable is required")
@@ -215,6 +215,9 @@ def explore(out, seed, weekly, lua, candidate=None):
                     print("reproduction",minimal,"shortest proved",proved)
             else:
                 print("verified",commit,seed,fps,count,span)
+    if private:
+        from tools.forever_ring_explore import run
+        run(folder,runtime,lua,base,seed,weekly)
     if weekly and not failed:
         from tools.forever_history_probe import history
         history(folder,runtime,lua,base)

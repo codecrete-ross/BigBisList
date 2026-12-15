@@ -13,6 +13,7 @@ from tools.forever_explore import inventory, paired, sequence, reduce_failure, v
 from tools.forever_observe import best_pair, watch
 from tools.forever_recovery import due
 from tools.forever_history_probe import readings
+from tools.forever_ring_explore import route, validate
 
 
 class Investigation(unittest.TestCase):
@@ -129,6 +130,19 @@ held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
             with patch("builtins.print") as message:
                 qualify.investigate(out)
                 self.assertIn("deferred",message.call_args.args[0])
+
+    def test_ring_route(self):
+        for seed in range(100):
+            self.assertEqual(len(list(route(seed,120))),120)
+        steps = list(route(35,1))
+        lines = ["walk-start\tBS\tBS\twishlist\t1",
+                 "publication\tBS\twishlist\tsettled\tWS\tWS\t1",
+                 "walk\tBS\tBS\twishlist\tWS\tWS", "ring-complete\t1\tWS"]
+        validate(lines,steps)
+        with self.assertRaises(ValueError):
+            validate([lines[0],lines[1].replace("WS","BS"),*lines[2:]],steps)
+        with self.assertRaises(ValueError):
+            validate(lines[:1]+lines[2:],steps)
 
     def test_missed_week(self):
         with TemporaryDirectory() as temp:
