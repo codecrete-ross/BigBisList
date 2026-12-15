@@ -26,6 +26,8 @@ The shared Forever development branch is `codex/forever-integration`. It gathers
 
 **Handoff check.** Eight targeted tests passed. The first real check reconciled the current ordinary-player installation and the integrated Enhancements source with two completed app deliveries. A repeated check returned zero notices. [Recovery procedure](../forever-verification.md#resume-dependent-work)
 
+**December 14 progression handoff.** Planning verified [e3403902](https://github.com/codecrete-ross/BigBisList/commit/e3403902fb05006d11c823fd83c924fdff1a66f5) on the shared branch. It includes the [stat panel](https://github.com/codecrete-ross/BigBisList/commit/5f47030e) and Buyback fix. The [71427 client evidence](https://github.com/codecrete-ross/BigBisList/blob/e3403902fb05006d11c823fd83c924fdff1a66f5/data/raw/client/forever/raid-71427-115062.json) matches all 298 names and IDs in the pending collector catalog, including 30 beyond the shared search catalog of 268. The two Head of Onyxia items start separate quests. Item 18422 starts 7490 and 18423 starts 7495. Item 228166 remains outside this projection. The collector reported 34 checks passed. This establishes no new drop or ranking. The handoff check routed the panel and evidence to Plan 33, acknowledged the returned owner ID and found no duplicate on retry. Search promotion, installation and in-game results remain separate.
+
 Previously reported Escape errors, the December 7 missing tooltip, Pix Xizzix and reload behavior need player confirmation. Strict public checks and the first accepted public release remain open. Automatic public publication stays dormant.
 
 ## Faster Forever reloads
