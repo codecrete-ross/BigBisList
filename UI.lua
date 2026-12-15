@@ -14323,6 +14323,7 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
         self.ownershipDirty.badgeGroups = groups
     elseif reason == "BAG_UPDATE_DELAYED" then self.ownershipDirty.bags = self.ownershipDirty.bags or true
     elseif reason == "equipment swap" then
+        self.ownershipDirty.setSwitch = true
         self.ownershipDirty.equipment = self.ownershipDirty.equipment or true
         self.ownershipDirty.bags = self.ownershipDirty.bags or true
     else self.ownershipDirty.equipment, self.ownershipDirty.bags = true, true end
@@ -14403,6 +14404,7 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
             return
         end
         local owned = result.owned
+        if dirty and dirty.setSwitch and result.gearChanged then owned.fromSetSwitch = true end
         if result.gearChanged then
             for id, state in pairs(self.statLoadStates or {}) do
                 if state.exhausted and (owned[id] or self.currentOwned and self.currentOwned[id]) then self:RetryItemStats(id) end
