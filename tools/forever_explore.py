@@ -17,7 +17,8 @@ DRIVER = ROOT/"tests/forever_explore.lua"
 
 def sequence(seed, count):
     rng = random.Random(seed)
-    directed = ["deposit normal", "apply reverse", "duplicate burst", "restrict normal", "remove burst"]
+    directed = ["deposit normal", "apply reverse", "deposit burst", "apply normal",
+                "deposit reverse", "apply burst", "duplicate burst", "restrict normal", "remove burst"]
     return (directed + [rng.choice(ACTIONS)+" "+rng.choice(("normal", "normal", "reverse", "burst"))
                         for _ in range(count)])[:count]
 
