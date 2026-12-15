@@ -2799,6 +2799,13 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 if next(visibleSources) then highlights:ScheduleRefresh(nil, true) end
             else warm.waiting = nil end
         end
+        -- The visible badge bindings and the active hover already own
+        -- their requests after a set switch. Keep the verified advice scope
+        -- for saved first draws without a second tooltip producer.
+        if owned.fromSetSwitch then
+            warm.progress.expected, warm.settled = 0, true
+            return
+        end
         local context = selectStorageContext(owned, player)
         local batch = newBatch(player, owned)
         local roster = {}
@@ -2818,17 +2825,6 @@ function highlights:WarmOwnedAdvice(owned, retained)
                     sourceId = copy.sourceId, bag = tonumber(bag), slot = tonumber(slot), itemId = copy.item_id,
                     link = copy.item_link, guid = copy.guid}
             end
-        end
-        -- After a set switch each visible binding requests its badge through
-        -- the normal decision service. Only the hovered copy needs a rich
-        -- tooltip now. Other hovers can still restore their saved scope.
-        if owned.fromSetSwitch then
-            local source = addon:GetLiveStorageHover()
-            local selected = {}
-            for _, entry in ipairs(roster) do
-                if source == entry.sourceId then selected[1] = entry; break end
-            end
-            roster = selected
         end
         warm.progress.expected = #roster
         ui:CountPerformance("adviceExpected", #roster)
@@ -2905,7 +2901,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
             end
         end
         warm.job.priority = 2
-        if not owned.fromSetSwitch then prepareQuestHints(warm, checkpoint, batch) end
+        prepareQuestHints(warm, checkpoint, batch)
         -- A hover may settle before this producer has an inventory roster.
         local sourceId, itemId, link, guid = addon:GetLiveStorageHover()
         local position = sourceId and warm.positions[sourceId]
