@@ -53,6 +53,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-13 | [Plan 31 — Automated Forever item discovery, integration and publication](31-automated-forever-item-discovery-integration-and-publication.md) | [Implementation chat](thread://01a271d5-5fc4-7691-a3bd-7dbad7c44f56?hostId=local) |
 | 2026-12-13 | [Plan 32 — Fast reloads through efficient comparison storage](32-fast-reloads-through-efficient-comparison-storage.md) | [Implementation chat](thread://01a272c4-ed42-7390-912f-b452de9b154c?hostId=local) |
 | 2026-12-14 | [Plan 33 — Forever raid progression, stat priorities and outstanding delivery](33-forever-raid-progression-stat-priorities-and-outstanding-delivery.md) | [Implementation chat](thread://01a2776d-7089-7de2-84c4-8b74c3208af0?hostId=local) |
+| 2026-12-14 | [Plan 34 — Endgame Guide and Personal Equipment Redesign](34-endgame-guide-and-personal-equipment-redesign.md) | [Implementation chat](thread://01a278a7-6004-7f02-9d68-1d552537797a?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 
