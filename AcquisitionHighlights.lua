@@ -2550,6 +2550,58 @@ local function waitForWarmTooltip(warm, id)
     warm.tooltipWaiters[id] = true
 end
 
+-- Format 5 has the same input and mark contract. Only an unranked,
+-- non-equipped item outside set transitions can reuse its old text.
+local function compatibleAdviceText(warm, entry)
+    if entry.kind == "equipment" then return false end
+    local inventory = rating.snapshot == warm.owned and rating.inventory
+    local copy = inventory and inventory.bySource[entry.sourceId]
+    local group = copy and not copy.status and rating:GetComparisonGroup(copy.facts)
+    if not group then return false end
+    if not warm.setGroups then
+        local groups = {}
+        for _, instance in ipairs(inventory.copies) do
+            local facts = instance.facts
+            if facts and (facts.set_id or facts.set_key or facts.effect_set) then
+                local slot = rating:GetComparisonGroup(facts)
+                if slot then groups[slot] = true end
+            end
+        end
+        warm.setGroups = groups
+    end
+    if warm.setGroups[group] then return false end
+    local player = warm.player
+    local filters = addon:GetAccountDB().profile.tooltips.specFilters
+    local enabled = type(filters) == "table" and filters[player.class]
+    for _, spec in ipairs(player.specs) do
+        if type(filters) ~= "table" or type(enabled) == "table" and enabled[spec.name] then
+            local evidence = rating:GetPublishedSituations(player.class, spec.name, player.guidePhase or player.phase,
+                entry.itemId, entry.link)
+            if evidence and evidence.recommendation then return false end
+        end
+    end
+    return true
+end
+
+local function readOwnedAdvice(warm, entry, scope, key, current, checkpoint)
+    local root = addon:GetCharacterDB().guideComparisons
+    if scope and rating.adviceFormatVersion == 6 and rating:HasSavedAdvice()
+        and not (rating:SavedScopeRecords(root, scope) or {})[key] then
+        local prior = rating:AdviceScope(warm.owned, warm.player, entry, 5)
+        if prior and (rating:SavedScopeRecords(root, prior) or {})[key] then
+            local saved, inputs = rating:ReadAdvice(warm.owned, prior, key, current, checkpoint)
+            if saved and type(saved.tooltip) == "table" and not compatibleAdviceText(warm, entry) then
+                -- Reuse the validated decision without painting stale text.
+                -- Normal hover builds the new explanation on demand.
+                return {decisionOnly=true, mark=saved.mark, assessmentKey=saved.assessmentKey,
+                    unavailable=saved.unavailable}, inputs
+            end
+            return saved, inputs
+        end
+    end
+    return rating:ReadAdvice(warm.owned, scope, key, current, checkpoint)
+end
+
 function highlights:GetWarmTooltip(id, link, owner, info, offer)
     if not link or ui.ownershipUpdating then return end
     local warm = self.warm
@@ -2624,7 +2676,7 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
             local verified = warm.earlyAdvice[key]
             if not verified then
                 local function current() return adviceCurrent(warm) and stillBound(bound) end
-                local saved, dependencies = rating:ReadAdvice(warm.owned, scope, key, current)
+                local saved, dependencies = readOwnedAdvice(warm, bound, scope, key, current)
                 if saved and type(saved.tooltip) == "table" then
                     verified = {saved = saved, dependencies = dependencies}
                     warm.earlyAdvice[key] = verified
@@ -2895,11 +2947,12 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 saved, dependencies = early.saved, early.dependencies
                 warm.earlyAdvice[key] = nil
             else
-                saved, dependencies = rating:ReadAdvice(owned, entryScope, key, current, checkpoint)
+                saved, dependencies = readOwnedAdvice(warm, entry, entryScope, key, current, checkpoint)
             end
             local mark, ready, inputs
             batch.pending = {}
-            if saved and type(saved.tooltip) == "table" then
+            if saved and (saved.decisionOnly or type(saved.tooltip) == "table") then
+                entry.decisionOnly = saved.decisionOnly
                 entry.tooltip, entry.assessmentKey, mark, ready = saved.tooltip, saved.assessmentKey, saved.mark, true
                 if direct and direct.mark ~= nil then mark = decisionEntry(entry, direct) end
                 entry.unavailable = saved.unavailable
@@ -2994,7 +3047,9 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 entry.mark = mark
                 storageCache[entry.sourceId] = entry
             end
-            if entry.tooltip and (ready or entry.unavailable) and not next(batch.pending) then
+            if entry.decisionOnly then
+                warm.progress.deferred = (warm.progress.deferred or 0) + 1
+            elseif entry.tooltip and (ready or entry.unavailable) and not next(batch.pending) then
                 if entry.unavailable then warm.progress.unavailable = warm.progress.unavailable + 1
                 else warm.progress.completed = warm.progress.completed + 1 end
                 if not entry.unavailable then firstReady() end

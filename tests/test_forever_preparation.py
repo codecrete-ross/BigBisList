@@ -1721,7 +1721,10 @@ rating.adviceFormatVersion = 2
 local priorAdvice = assert(rating:AdviceScope(owned, player))
 rating.adviceFormatVersion = currentVersion
 local currentAdvice = assert(rating:AdviceScope(owned, player))
-assert(currentAdvice ~= priorAdvice and pageKey("wishlist") ~= priorWishlist)
+assert(currentAdvice ~= priorAdvice and pageKey("wishlist") == priorWishlist)
+rating.wishlistFormatVersion = rating.wishlistFormatVersion + 1
+assert(pageKey("wishlist") ~= priorWishlist)
+assert(rating:AdviceScope(owned, player) == currentAdvice)
 assert(pageKey("phase") == priorRanks, "A formatting revision invalidated the shortlist")
 ''')
 

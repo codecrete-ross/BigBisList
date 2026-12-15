@@ -70,6 +70,39 @@ for _ in pairs(specs) do count=count+1 end
 assert(tested>=143 and count>=15, tested.." conditions in "..count.." specs")
 """)
 
+    def test_prior_format_retains_decisions_and_rebuilds_bracer_text_on_hover(self):
+        self.replay(r"""
+gear[10]=nil
+local highlights=addon.AcquisitionHighlights
+local version=rating.adviceFormatVersion
+rating.adviceFormatVersion=5
+ui:PrepareRememberedWorkspace()
+H.settle()
+local prior=assert(highlights.warm)
+assert(prior.entries["0:1"] and prior.entries["0:1"].tooltip,"Missing original bag model")
+assert(prior.entries["equipment:9"] and prior.entries["equipment:9"].tooltip,"Missing original equipped model")
+rating.adviceFormatVersion=version
+highlights.warm=nil
+local score,calls=rating.ScoreLoadout,0
+function rating:ScoreLoadout(...) calls=calls+1; return score(self,...) end
+highlights:WarmOwnedAdvice(ui.currentOwned)
+H.settle()
+assert(calls==0,"Repeated scoring during a formatting upgrade")
+local warm=assert(highlights.warm)
+for _,id in ipairs({"0:1","equipment:9"}) do
+    local entry=assert(warm.entries[id],id)
+    assert(entry.decisionOnly and not entry.tooltip,"Restored stale bracer text for "..id)
+end
+showNative(GameTooltip,"item:226970","GetInventoryItem",{"player",9})
+showNative(ItemRefTooltip,"item:280061","GetBagItem",{0,1})
+H.settle()
+includes(GameTooltip,"Spike Crested Bracers may rate higher")
+includes(ItemRefTooltip,"When you need hit")
+for _,tip in ipairs({GameTooltip,ItemRefTooltip}) do
+    includes(tip,"7 to 6 pieces · 6-piece Soulforge Armor bonus retained")
+end
+""")
+
     def test_two_stationary_tooltips_and_set_reversal(self):
         self.replay(r"""
 gear[10]=nil

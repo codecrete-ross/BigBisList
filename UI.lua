@@ -3785,7 +3785,7 @@ function UI:PreparedViewKey(kind, selection, phase, level, filters, owned, scope
         access.playerRace, access.playerSide, access.professions, BigBiSList:GetGuideMarket(access.playerSide),
         char.ignoredItems, char.wishlist,
         char.leveling and char.leveling.manualLevel, rating:SavedGearKey(owned), items,
-        kind == "wishlist" and rating.adviceFormatVersion or nil, encounter ~= "///" and encounter or nil,
+        kind == "wishlist" and rating.wishlistFormatVersion or nil, encounter ~= "///" and encounter or nil,
         variants or kind == "bis-list-search" and BigBiSListData.runtime_indexes.discovery_revision or nil)
 end
 

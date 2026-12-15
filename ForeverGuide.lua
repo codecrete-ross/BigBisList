@@ -3317,6 +3317,8 @@ end
 
 -- Settled display records use the same graph format as personal comparisons.
 rating.adviceFormatVersion = 6
+-- Wishlist saves the item view, independently of the external tooltip lines.
+rating.wishlistFormatVersion = 5
 
 local function missingWornFacts(instance)
     local facts = instance.facts
@@ -3419,7 +3421,7 @@ function rating:UnresolvedEquippedAdvice(owned)
     return pending, unavailable
 end
 
-function rating:AdviceScope(owned, player, entry)
+function rating:AdviceScope(owned, player, entry, priorFormat)
     if not (owned and player and source and source.guide_signature) or owned.equippedOnly or owned.inventoryIncomplete
         or owned.bagsIncomplete or next(owned.unreadableEquipmentSlots or {}) then return end
     local inventory = self:ResolveOwnedInventory(owned)
@@ -3437,16 +3439,17 @@ function rating:AdviceScope(owned, player, entry)
     local phase = addon:GetAvailabilityPhaseIndex(player.phase)
     local talents, defense = addon.ForeverScoring.talentSignature, addon.UI:GetDefenseSignature()
     local tooltips, locale = addon:GetAccountDB().profile.tooltips, GetLocale and GetLocale()
-    local encounter, version = addon:GetEncounterSignature(), self.adviceFormatVersion
+    local encounter, version = addon:GetEncounterSignature(), priorFormat or self.adviceFormatVersion
     local inputs = self:SavedInputKey(version, player.class, player.level, player.specs, player.guidePhase or player.phase,
         race, faction, phase, talents, defense, tooltips, locale, encounter)
-    local previous = inventory.adviceScope
+    local field = priorFormat and "previousAdviceScope" or "adviceScope"
+    local previous = inventory[field]
     if previous and previous.inputs == inputs then return previous.scope end
     if not inventory.adviceSignature then inventory.adviceSignature = self:SavedInputKey(inventory.nativeInputs or {}) end
     local scope = "advice/" .. self:SavedInputKey(version, inventory.adviceSignature, self:SavedGearKey(owned), player.class,
         player.level, player.specs, player.guidePhase or player.phase, race, faction, phase, talents, defense, tooltips, locale, encounter,
         ownedEffectKey(owned, self:GetWorkCheckpoint()))
-    inventory.adviceScope = {inputs = inputs, scope = scope}
+    inventory[field] = {inputs = inputs, scope = scope}
     return scope
 end
 
