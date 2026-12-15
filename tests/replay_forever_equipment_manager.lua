@@ -25,6 +25,7 @@ return function(evidence, hover, redraw, writeLedger)
     hover()
     evidence.drain(fps)
     assert(GameTooltip:IsShown() and H.tooltipText(GameTooltip):find("When you need hit",1,true))
+    evidence.reportScores("before")
     local function switch(index)
         counters = {}
         local prior, work, start = evidence.read(), evidence.work(), H.now
@@ -66,6 +67,7 @@ return function(evidence, hover, redraw, writeLedger)
             peak,(os.clock()-cpu)*1000,(H.now-start)*1000,collectgarbage("count")-heap,count("GetHeldComparison"),
             count("SaveAdvice"),count("QueueWork"),count("DispatchWork")))
         evidence.printWork("swap-"..index,work)
+        evidence.reportScores("swap-"..index)
         if not evidence.baseline then
             assert(intermediate.scans==prior.scans, "Rebuilt an intermediate loadout")
             assert(after.scans-prior.scans==1 and count("Invalidate")==1 and count("WarmOwnedAdvice")==1,

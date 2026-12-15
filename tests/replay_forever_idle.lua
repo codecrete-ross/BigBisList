@@ -212,7 +212,25 @@ local function count(object, method, key, get)
 end
 count(ui, "OwnedLocationsMatch", "checks")
 count(ui, "BuildOwnedItems", "scans")
-count(addon.ForeverScoring, "ScoreLoadout", "scores")
+local scorePaths = os.getenv("BBL_SCORE_PATHS") and {}
+count(addon.ForeverScoring, "ScoreLoadout", "scores", scorePaths and function()
+    local stack = {}
+    for depth=3,12 do
+        local frame = debug.getinfo(depth,"Sl")
+        if not frame then break end
+        if frame.currentline > 0 then
+            stack[#stack+1] = (frame.source:match("([^/]+)%.lua$") or "?") .. "/" .. frame.currentline
+        end
+    end
+    local key = table.concat(stack, " ")
+    scorePaths[key] = (scorePaths[key] or 0) + 1
+    return 1
+end)
+local function reportScores(label)
+    if not scorePaths then return end
+    for path, count in pairs(scorePaths) do print("score-path",label,count,path) end
+    scorePaths = {}
+end
 count(observer, "RecordFrameCost", "recorder")
 totals.pages, names[#names + 1] = 0, "pages"
 count(rating, "QueuePreparedPage", "pages")
@@ -439,7 +457,7 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
             return dofile(suite .. "/replay_forever_hover.lua")({harness = H, scene = scene, host = hoverHost,
                 cache = hoverCache, fps = fps or 60, baseline = baseline, tick = tick, drain = drain, count = count,
                 read = tally, cpu = function() return callbackMs end, work = workSnapshot, printWork = printWork,
-                native = native, idle = idle, duration = duration, invalidate = invalidateEquipment,
+                native = native, idle = idle, reportScores = reportScores, duration = duration, invalidate = invalidateEquipment,
                 saveSession = saveSession, reload = reload, enterWorld = enterWorld,
                 relevantRing = relevantRing, completeItem = completeItem,
                 pendingItemCallbacks = function(id) return #(callbacks[id] or {}) end})

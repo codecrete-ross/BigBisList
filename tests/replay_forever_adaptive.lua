@@ -474,6 +474,7 @@ return function(evidence, item, owner, enter, window, leave)
         end
     end
     if publication then publication:report("captured-band",start) end
+    evidence.reportScores("captured-band")
     if firstAdvicePath and firstAdviceSnapshot then evidence.drain(fps) end
     local output = assert(io.open(assert(os.getenv("BBL_HOVER_FRAME_LEDGER")), "w"))
     output:write("seconds,elapsed,signal,combat,viewport_pending,mouse_held,input_age,ordinary_cap,work_pending,dispatch,prior_ms,eligible_cap,allowance_ms,addon_ms,score_ms,save_ms,dispatch_frame_ms,ordinary_callback_ms\n")

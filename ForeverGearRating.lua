@@ -4613,7 +4613,7 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
     end
     options[2] = options[2] or EMPTY_CHOICES
     local scenario, scorer = context.referenceScenario, addon.ForeverScoring
-    local value, mirrored
+    local value
     if #partners > 0 then
         local partial = copy(context)
         partial.equipmentFacts = outside
@@ -4678,42 +4678,19 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
         and (context.activeBuild or scenario.sets or scenario.caps or scenario.conversions or scenario.effect_expectations
             or scenario.effect_benchmark) then
         local gear = copy(outside)
-        -- Physical placements and their preferences stay distinct. Plain
-        -- rings contribute identical stats in either order, so share only
-        -- the total and the combined uncertainty inside this loadout.
-        mirrored = group.definitions[1].key == "Finger0" and group.definitions[2]
-            and group.definitions[2].key == "Finger1" and {}
-        local function plain(instance)
-            local ref = instance and instance.referenceItem
-            local item = ref and ref.item
-            return item and not (item.effect_rules or item.effects or item.set_id or item.effect_set
-                or item.set_bonuses or item.unreadable_effects or item.missing_effects)
-        end
         value = function(first, second)
-            local left, right = first.instance, second.instance
-            gear[group.definitions[1].key] = left
-            if group.definitions[2] then gear[group.definitions[2].key] = right end
-            local known = mirrored and mirrored[left] and mirrored[left][right]
-            local total, conditional
-            if known then
-                total, conditional = known[1], known[2]
-            else
-                local uncertain
-                total, uncertain = rating:ReferenceLoadout(context, gear)
-                for _, definition in ipairs(group.definitions) do
-                    conditional = conditional or uncertain[definition.inventorySlotId]
-                end
-                if mirrored and plain(left) and plain(right) then
-                    mirrored[right] = mirrored[right] or {}
-                    mirrored[right][left] = {total, conditional}
-                end
+            gear[group.definitions[1].key] = first.instance
+            if group.definitions[2] then gear[group.definitions[2].key] = second.instance end
+            local total, uncertain = rating:ReferenceLoadout(context, gear)
+            local conditional
+            for _, definition in ipairs(group.definitions) do
+                conditional = conditional or uncertain[definition.inventorySlotId]
             end
             local protected, _, _, defensePoints = rating:DefenseReference(context, gear)
             return total, conditional, protected, nil, defensePoints
         end
     end
     local baseline, alternatives = bestLoadout(options[1], options[2], value, value and not peer and not offered)
-    mirrored = nil
     local state = { outside = outside, options = options, unresolved = unresolved, value = value, revision = revision,
         blocker = blocker, pending = pending, alternatives = alternatives or {}, baseline = baseline }
     return state
