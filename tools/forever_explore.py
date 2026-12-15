@@ -25,7 +25,20 @@ def sequence(seed, count):
 def reduce_failure(actions, reproduces, limit=64):
     """Exhaust short subsequences first. Report incomplete minimization explicitly."""
     best = list(actions)
-    for length in range(len(actions)):
+    if len(best)>6:
+        # Drop large chunks before spending the remaining attempts on a proof.
+        size = len(best)//2
+        while size and limit>4:
+            for offset in range(0,len(best),size):
+                trial = best[:offset]+best[offset+size:]
+                limit -= 1
+                if reproduces(trial):
+                    best = trial
+                    break
+                if limit<=4:
+                    break
+            size //= 2
+    for length in range(len(best)):
         for trial in itertools.combinations(actions, length):
             if not limit:
                 return best, False
@@ -165,6 +178,7 @@ def explore(out, seed, weekly, lua, candidate=None):
     for fps in (20,60,144):
         for count, span in ([(60,60),(480,60)] if weekly else [(24,0)]):
             actions = sequence(seed+fps,count)
+            stopped = []
             def replay(steps):
                 body = "".join(a+"\n" for a in steps)
                 token = hashlib.sha256(body.encode()).hexdigest()
@@ -180,6 +194,10 @@ def explore(out, seed, weekly, lua, candidate=None):
                     except ValueError as failure:
                         return str(failure)
                     return None
+                indices = [int(s.split("\t")[1]) for s in lines if s.startswith("step\t")]
+                if not stopped:
+                    stopped.append(max(indices,default=len(steps)))
+                    print("Last observations",lines[-14:])
                 return next((s for s in lines if "forever_supply_routes.lua:" in s),
                             f"incomplete exit {result['exit']}")
             error = replay(actions)
@@ -187,7 +205,12 @@ def explore(out, seed, weekly, lua, candidate=None):
                 failed = True
                 print(fps,error)
                 if not error.startswith("incomplete"):
-                    minimal, proved = reduce_failure(actions,lambda trial: replay(trial)==error,12)
+                    prefix = actions[:stopped[0]] if stopped else actions
+                    if replay(prefix)!=error:
+                        prefix = actions
+                    minimal, proved = reduce_failure(prefix,lambda trial: replay(trial)==error,22)
+                    for variant in ("normal","burst"):
+                        print("control",variant,replay([s.split()[0]+" "+variant for s in minimal]))
                     print("reproduction",minimal,"shortest proved",proved)
             else:
                 print("verified",commit,seed,fps,count,span)

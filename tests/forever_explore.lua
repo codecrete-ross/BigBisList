@@ -1,5 +1,6 @@
 -- Run the existing supply fixture with a longer walk after its direct controls.
 local file, fps, span = assert(arg[2]), assert(tonumber(arg[3])), assert(tonumber(arg[4]))
+io.stdout:setvbuf("line")
 local original = dofile
 local harness
 function dofile(path)
@@ -24,6 +25,14 @@ function dofile(path)
                 frames = frames + 1
                 return tick()
             end
+            local function visible(phase)
+                for _, frame in ipairs(H.frames) do
+                    if frame.boundMode == "enhance" and frame.boundData and frame:IsVisible() then
+                        print("display",phase,frame.boundData.item_id,frame.cells.readiness:GetText(),
+                            (frame.cells.application:GetText():gsub("\n"," / ")))
+                    end
+                end
+            end
             local queued
             H.fireEvent = function(event, ...)
                 if variant == "reverse" and event == "PLAYERBANKSLOTS_CHANGED" then
@@ -31,7 +40,8 @@ function dofile(path)
                     return
                 end
                 fire(event, ...)
-                if queued then fire(queued); queued = nil end
+                visible(event)
+                if queued then fire(queued); visible(queued); queued = nil end
                 if variant == "burst" then fire(event, ...) end
             end
             print("step",index,state,action,variant)
