@@ -909,7 +909,7 @@ function rating:ReadTemporaryWeaponEnchants(equipment)
                                 local untilChange = full and seconds - 120 or seconds - (upper - 5)
                                 nextChange = math.min(nextChange or math.huge, untilChange + 0.02)
                                 local rule = addon.ForeverScoring:TemporaryWeaponEnchantRule(row.enchantID)
-                                observed = {id = row.enchantID, seconds = window,
+                                observed = {id = row.enchantID, seconds = window, remaining = seconds,
                                     unreadable = not (rule and matchesTemporaryWeapon(worn, rule))}
                             end
                         end

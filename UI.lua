@@ -6,6 +6,11 @@ BigBiSList.addonName = addonName or BigBiSList.addonName or "BigBiSList"
 local UI = {}
 BigBiSList.UI = UI
 
+UI.enhancementLabels = {all="All statuses", missingEnchant="Missing enchants", upgrade="Improvements",
+    missingSupply="Missing supplies", inactive="Inactive", alternative="Available alternatives",
+    bag="In bags", bank="In bank", active="Active", unknown="Unconfirmed"}
+UI.enhancementStatuses = {"all","missingEnchant","upgrade","missingSupply","inactive","alternative","bag","bank","active","unknown"}
+
 local function accountDB()
     if BigBiSList.isForever then return BigBiSList:GetAccountDB() end
     return BigBiSListDB
@@ -13,10 +18,10 @@ end
 
 local LEVELING_PHASE_KEY = BigBiSList.levelingPhaseKey or "LEVELING"
 local MAX_LEVELING_LEVEL = BigBiSList.maxLevelingLevel or 69
-local ENDGAME_TAB_NAMES = BigBiSList.isForever and { "By Slot", "Equipped", "Wishlist" }
+local ENDGAME_TAB_NAMES = BigBiSList.isForever and { "By Slot", "Equipped", "Enhance", "Wishlist" }
     or { "Upgrades", "By Slot", "Equipped", "Enhance", "Wishlist" }
 local LEVELING_TAB_NAMES = { "Gear Guide", "Equipped", "Wishlist" }
-local TAB_NAMES = BigBiSList.isForever and { "By Slot", "Gear Guide", "Equipped", "Wishlist" }
+local TAB_NAMES = BigBiSList.isForever and { "By Slot", "Gear Guide", "Equipped", "Enhance", "Wishlist" }
     or { "Upgrades", "By Slot", "Gear Guide", "Equipped", "Enhance", "Wishlist", "Settings" }
 local TAB_NAME_ALIASES = {
     Phase = "By Slot",
@@ -659,6 +664,17 @@ for _, mode in ipairs({ "planner", "phase", "leveling", "enhance", "wishlist" })
         },
     }
 end
+if BigBiSList.isForever then
+    local columns = {
+        columnDefinition("position", "Slot / Use", 85, 135, 200, 2),
+        columnDefinition("item", "Recommended", 155, 230, 340, 5),
+        columnDefinition("application", "Applied / Supply", 105, 160, 250, 3),
+        columnDefinition("readiness", "Status", 92, 130, 175, 2),
+        columnDefinition("route", "Source", 90, 160, 270, 3),
+    }
+    TABLE_COLUMN_CONFIG.enhance = {wide = columns, compact = columns}
+end
+
 function UI:GetViewColumnDefinitions(mode, compact)
     local config = TABLE_COLUMN_CONFIG[mode] or TABLE_COLUMN_CONFIG.phase
     return compact and config.compact or config.wide
@@ -831,6 +847,18 @@ local function getContainerItemLinkSafe(bag, slot)
     return nil, false
 end
 
+function UI.SupplyCount(bag, slot, id, info)
+    local catalog = BigBiSListData and BigBiSListData.foreverEnhancements
+    if not id or not catalog or not catalog.consumables[tostring(id)] then return end
+    if not info and C_Container and C_Container.GetContainerItemInfo then
+        local ok, result = pcall(C_Container.GetContainerItemInfo, bag, slot)
+        if ok and BigBiSList.IsReadableValue(result) then info = result end
+    end
+    if type(info) ~= "table" or not BigBiSList.IsReadableValue(info.itemID) or info.itemID ~= id then return end
+    local count = info.stackCount
+    if BigBiSList.IsReadableValue(count) and type(count) == "number" and count > 0 and count % 1 == 0 then return count end
+end
+
 local function containerSlotReader(bag, previous)
     local getter = BigBiSList.isForever and C_Container and C_Container.GetContainerItemInfo
     return function(slot)
@@ -840,7 +868,7 @@ local function containerSlotReader(bag, previous)
                 local id, link = info.itemID, info.hyperlink
                 if BigBiSList.IsReadableValue(id) and type(id) == "number"
                     and BigBiSList.IsReadableValue(link) and type(link) == "string"
-                    and tonumber(link:match("item:(%d+)")) == id then return id, true, link, true, id end
+                    and tonumber(link:match("item:(%d+)")) == id then return id, true, link, true, id, UI.SupplyCount(bag, slot, id, info) end
             end
             -- Use the split readers for the rest of an empty or partially readable batch.
             if (C_Container.GetContainerItemID or GetContainerItemID)
@@ -848,7 +876,7 @@ local function containerSlotReader(bag, previous)
         end
         local id, readable = getContainerItemIDSafe(bag, slot)
         local link, linkReadable = getContainerItemLinkSafe(bag, slot)
-        return id, readable, link, linkReadable
+        return id, readable, link, linkReadable, nil, UI.SupplyCount(bag, slot, id)
     end
 end
 
@@ -1693,6 +1721,11 @@ end
 
 local function bankRecordsKey(bank)
     local fields = {tostring(bank and bank.scanned)}
+    if bank and bank.quantities then
+        for i in ipairs(bank.links or {}) do
+            if bank.quantities[i] then fields[#fields+1] = i.."="..bank.quantities[i] end
+        end
+    end
     for _, values in ipairs({bank and bank.links or {}, bank and bank.locations or {}, bank and bank.guids or {}}) do
         for _, value in ipairs(values) do fields[#fields + 1] = tostring(value) end
         fields[#fields + 1] = "/"
@@ -1830,15 +1863,16 @@ function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty, checkpoint)
         for slot = 1, numSlots do
             if checkpoint then checkpoint() end
             local location = bag .. ":" .. slot
-            local itemId, slotReadable, itemLink, guid, linkReadable, linkId
+            local itemId, slotReadable, itemLink, guid, linkReadable, linkId, quantity
             local reuseSlot = reuse or priorBag and type(dirtyBag) == "table" and not dirtyBag[slot]
                 and previous.locationKeys["bag:" .. bag] == numSlots
             if reuseSlot then
                 local prior = priorBag[slot]
+                quantity = prior and prior.quantity
                 slotReadable = previous.locationReadability[location]
                 if prior then itemId, itemLink, guid = prior.item_id, prior.item_link, prior.guid end
             else
-                itemId, slotReadable, itemLink, linkReadable, linkId = readSlot(slot)
+                itemId, slotReadable, itemLink, linkReadable, linkId, quantity = readSlot(slot)
                 if owned.gearCopies and itemLink then guid = ownedItemGUID(bag, slot) end
             end
             linkId = linkId or itemLink and tonumber(itemLink:match("item:(%d+)"))
@@ -1855,7 +1889,7 @@ function UI:BuildOwnedItems(equippedOnly, progress, previous, dirty, checkpoint)
                 owned[itemId] = "bag"
             end
             if contents and not reuse and (itemId or itemLink) then
-                contents[slot] = {item_id = itemId, item_link = itemLink, guid = guid}
+                contents[slot] = {item_id = itemId, item_link = itemLink, guid = guid, quantity = quantity}
             end
             if itemId or itemLink then
                 self:AddOwnedInventoryItem(owned, itemId, itemLink, "bags", nil, guid, location)
@@ -2853,7 +2887,7 @@ function UI:ScanBankItems()
 
     local cache = { items = {}, links = {} }
     local checkpoint = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint()
-    if strict then cache.guids, cache.locations = {}, {} end
+    if strict then cache.guids, cache.locations, cache.quantities = {}, {}, {} end
     for _, bag in ipairs(tabs) do
         if strict and (not BigBiSList.IsReadableValue(bag) or type(bag) ~= "number") then return false end
         local numSlots, slotsReadable = getContainerNumSlotsSafe(bag)
@@ -2861,7 +2895,7 @@ function UI:ScanBankItems()
         local readSlot = containerSlotReader(bag)
         for slot = 1, numSlots do
             if checkpoint then checkpoint() end
-            local itemId, idReadable, itemLink, linkReadable = readSlot(slot)
+            local itemId, idReadable, itemLink, linkReadable, _, quantity = readSlot(slot)
             if strict then
                 local linkId = type(itemLink) == "string" and tonumber(itemLink:match("item:(%d+)"))
                 if not idReadable or not linkReadable or (itemLink and not linkId) or (itemId and itemId ~= linkId) then
@@ -2875,6 +2909,7 @@ function UI:ScanBankItems()
             if itemLink then
                 table.insert(cache.links, itemLink)
                 if strict then
+                    cache.quantities[#cache.links] = quantity
                     cache.guids[#cache.links] = ownedItemGUID(bag, slot)
                     cache.locations[#cache.links] = bag .. ":" .. slot
                 end
@@ -4282,6 +4317,10 @@ function UI:SelectGrouping(value)
 end
 
 function UI:GetEnhancementTypeDropdownItems()
+    if BigBiSList.isForever then
+        return filterDropdownItems({"all","enchant","consumable"},
+            {all="All", enchant="Enchants", consumable="Consumables"}, self:GetViewState("Enhance").type)
+    end
     local state = self:GetViewState("Enhance")
     return filterDropdownItems(
         { "all", "gem", "enchant", "consumable" },
@@ -4291,6 +4330,10 @@ function UI:GetEnhancementTypeDropdownItems()
 end
 
 function UI:GetEnhancementAppliedDropdownItems()
+    if BigBiSList.isForever then
+        return filterDropdownItems(self.enhancementStatuses,
+            self.enhancementLabels, self:GetViewState("Enhance").appliedState)
+    end
     local state = self:GetViewState("Enhance")
     return filterDropdownItems(
         { "all", "missing", "applied" },
@@ -5980,6 +6023,7 @@ function UI:SetViewSort(sortKey)
 end
 
 function UI:GetRowAcquisitionDisplay(data)
+    if data and data.enhancementPlan then return data.source_summary end
     if data and data.acquisition_display then
         local display = data.acquisition_display
         local source = display.source_label or display.source or data.source_filter_label or data.source_type_label or "Unknown"
@@ -6010,6 +6054,7 @@ function UI:GetRowAcquisitionDisplay(data)
 end
 
 function UI:GetRowSlotDisplay(data)
+    if data and data.enhancementPlan then return data.benefit end
     if data and data.slot_label and data.slot_label ~= "" then
         return data.slot_label
     end
@@ -6233,6 +6278,7 @@ function UI:RequestLevelingGuideSummary(class, spec, level, filters)
 end
 
 function UI:GetLevelingGearView(data, mode, nativeRequirement, referenceOnly, includeSummary, workspace, pendingItems)
+    if data and data.enhancementPlan then return end
     local service = BigBiSList.ForeverGearRating
     if not service or not data then return end
     local evaluated = data.gearAction or data.gearSwap or data.stat_swap or data.targetVerdict and data.targetVerdict.swap
@@ -6922,6 +6968,13 @@ function UI:FillDataRow(row, preparedOnly, measurements)
         hover.label = label; hover.cellKey = key
         hover:ClearAllPoints(); hover:SetPoint("TOPLEFT", row, "TOPLEFT", column.x, 0)
         hover:SetSize(column.width, rowHeight); hover:Show()
+    end
+    if data.enhancementPlan then
+        bindCell("position", data.positionText)
+        bindCell("application", data.applicationText)
+        bindCell("readiness", data.statusText, data.personal and {0.35, 1, 0.55} or nil)
+        bindCell("route", data.source_summary)
+        return
     end
     if layout.rank then bindCell("rank", self:GetRowRecommendationText(data, mode)) end
     if layout.value then bindCell("value", self:GetRowRecommendationText(data, mode)) end
@@ -10118,6 +10171,7 @@ function UI:RenderGearTab()
 end
 
 function UI:RenderEnhanceTab()
+    if BigBiSList.isForever then return self:RenderForeverEnhancements() end
     if self:IsLevelingMode() then
         self:RenderEmpty("Enhancements are endgame-focused. Switch to an endgame phase to view gems, enchants, and consumables.")
         return
@@ -11606,7 +11660,9 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     end
 
     local ownershipState, ownershipText
-    if detailData and (detailData.enhancement_kind == "gem" or detailData.enhancement_kind == "enchant") then
+    if detailData and detailData.enhancementPlan then
+        for _, line in ipairs(self:EnhancementDetails(detailData)) do appendText(recommendationLines, line) end
+    elseif detailData and (detailData.enhancement_kind == "gem" or detailData.enhancement_kind == "enchant") then
         local appliedSummary = self:GetEnhancementAppliedSummary(detailData)
         appendText(recommendationLines, "Applied: " .. appliedSummary.label)
         for _, line in ipairs(appliedSummary.lines or {}) do
@@ -12244,6 +12300,7 @@ function UI:Refresh(reason)
         self.dirtyDomains = {}
         self:ValidateSelection()
         local tabName = normalizeTabName(self:GetSelection().tab)
+        if tabName ~= "Enhance" and self.enhancementExpiry then self:ScheduleEnhancementExpiry() end
         if tabName ~= "Settings" and not self.currentFilterPayload then
             self:BuildFilterPayload()
         end
@@ -12757,6 +12814,7 @@ function UI:LayoutPrimaryControls()
     for _, control in ipairs(controls) do control:Hide() end
     if self.earlierCheckbox then self.earlierCheckbox:Hide() end
     for _, button in ipairs(self.enhancementSwitchButtons or {}) do button:Hide() end
+    for _, button in pairs(self.supplyButtons or {}) do button:Hide() end
     local browse = self:IsPreparedBisList(tab)
     local search = self:GetFilters().search
     local dungeons = self.IsDungeonView and self:IsDungeonView()
@@ -12765,12 +12823,12 @@ function UI:LayoutPrimaryControls()
         and self.hasNextUpgradeActions
     local showingActions = switchUpgradesView and (browse and self:GetViewState().availableNow == true
         or not browse and self.upgradesView ~= "list")
-    local sortVisible = not showingActions and not dungeons
+    local sortVisible = not showingActions and not dungeons and not (BigBiSList.isForever and tab == "Enhance")
     local groupVisible = not showingActions and (tab == "Upgrades" or tab == "By Slot" or tab == "Wishlist" or tab == "Gear Guide")
     local primary = tab == "Upgrades" and self.upgradeModeDropdown or (tab == "Wishlist" and self.wishlistRelevanceDropdown)
     if self.bisPurposeDropdown then
         self.bisPurposeDropdown:Hide()
-        if tab == "By Slot" and self:GetEffectivePhaseKey() == "PR" or browse and tab == "Gear Guide" then
+        if (tab == "By Slot" or tab == "Enhance") and self:GetEffectivePhaseKey() == "PR" or browse and tab == "Gear Guide" then
             primary = self.bisPurposeDropdown
         end
     end
@@ -12831,6 +12889,10 @@ function UI:LayoutPrimaryControls()
     if tab == "Enhance" then
         self.enhancementSwitchButtons = self.enhancementSwitchButtons or {}
         local options = { {"all", "All", 34}, {"gem", "Gems", 45}, {"enchant", "Enchants", 65}, {"consumable", "Consumables", 88} }
+        if BigBiSList.isForever then
+            table.remove(options, 2)
+            self:EnhancementControls(optional)
+        end
         for index, option in ipairs(options) do
         checkpoint()
             local button = self.enhancementSwitchButtons[index]
@@ -12964,6 +13026,7 @@ function UI:CreateFilterDrawer(parent)
     self.enhancementAppliedDropdown = dropdown("BigBiSListEnhancementAppliedDropdown",
         function()
             local value = self:GetViewState("Enhance").appliedState or "all"
+            if BigBiSList.isForever then return self.enhancementLabels[value] or "All statuses" end
             return ({ all = "All applied states", missing = "Not applied", applied = "Applied / owned" })[value]
         end,
         function() return self:GetEnhancementAppliedDropdownItems() end,
@@ -13020,6 +13083,7 @@ function UI:GetVisibleFilterControlKeys()
         end
         return { "group", "recommendationCategory", "owned", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
     elseif tabName == "Enhance" then
+        if BigBiSList.isForever then return {"enhancementType", "enhancementApplied"} end
         return { "enhancementType", "enhancementApplied", "source", "cost", "vendor", "zone", "reputation" }
     elseif tabName == "Wishlist" then
         return { "wishlistRelevance", "owned", "rank", "boe", "slot", "source", "cost", "vendor", "zone", "reputation" }
@@ -13256,14 +13320,15 @@ function UI:ApplyBodyLayout()
     self.details:SetWidth(geometry.detailsWidth)
     self.details:SetFrameLevel((self.body:GetFrameLevel() or 0) + 4)
     self.details:EnableMouse(true)
-    self.detailsBackButton:SetShown(geometry.exclusive)
+    local back = geometry.exclusive or BigBiSList.isForever and self:GetViewKey() == "enhancements"
+    self.detailsBackButton:SetShown(back)
     self.contentRegion:SetShown(not geometry.exclusive)
-    local signature = tostring(geometry.docked) .. ":" .. tostring(geometry.exclusive) .. ":" .. tostring(showInspector) .. ":" .. tostring(supportsFilters)
+    local signature = tostring(back) .. ":" .. tostring(geometry.docked) .. ":" .. tostring(geometry.exclusive) .. ":" .. tostring(showInspector) .. ":" .. tostring(supportsFilters)
     if self.bodyLayoutSignature ~= signature then
         self.bodyLayoutSignature = signature
         self.detailsHeader:ClearAllPoints()
-        self.detailsHeader:SetPoint("TOPLEFT", self.details, "TOPLEFT", 0, geometry.exclusive and -36 or 0)
-        self.detailsHeader:SetPoint("TOPRIGHT", self.details, "TOPRIGHT", 0, geometry.exclusive and -36 or 0)
+        self.detailsHeader:SetPoint("TOPLEFT", self.details, "TOPLEFT", 0, back and -36 or 0)
+        self.detailsHeader:SetPoint("TOPRIGHT", self.details, "TOPRIGHT", 0, back and -36 or 0)
         self.contentRegion:ClearAllPoints()
         self.contentRegion:SetPoint("TOPLEFT", self.body, "TOPLEFT", 0, 0)
         self.contentRegion:SetPoint("BOTTOMLEFT", self.body, "BOTTOMLEFT", 0, 0)
@@ -13534,6 +13599,7 @@ function UI:CreateMainFrame(hidden, deferred)
     else construct(function() end) end
 
     frame:HookScript("OnHide", function()
+        if self.ScheduleEnhancementExpiry then self:ScheduleEnhancementExpiry() end
         self:SavePreparedViewport()
         self.workspaceRequested = nil
         if self.workspacePlan then
@@ -13608,10 +13674,10 @@ function UI:PrepareRememberedWorkspace()
     local function append(currentMode, remembered)
         local tabs = currentMode == "leveling" and LEVELING_TAB_NAMES or ENDGAME_TAB_NAMES
         for _, tab in ipairs(tabs) do
-            if tab == remembered then plan[#plan + 1] = {tab, currentMode} end
+            if tab ~= "Enhance" and tab == remembered then plan[#plan + 1] = {tab, currentMode} end
         end
         for _, tab in ipairs(tabs) do
-            if tab ~= remembered then plan[#plan + 1] = {tab, currentMode} end
+            if tab ~= "Enhance" and tab ~= remembered then plan[#plan + 1] = {tab, currentMode} end
         end
     end
     append(mode, normalizeTabName(selection.tab))
@@ -13983,7 +14049,8 @@ function UI:OwnedLocationsMatch(owned, all)
                 local readSlot = containerSlotReader(bag, contents)
                 local function matches(slot)
                     local prior = contents and contents[slot]
-                    local id, slotReadable, link, linkReadable, linkId = readSlot(slot)
+                    local id, slotReadable, link, linkReadable, linkId, quantity = readSlot(slot)
+                    if prior and prior.quantity ~= quantity then return false end
                     if prior and (prior.guid or dirty.visibleRecovery and prior.item_link)
                         and ownedItemGUID(bag, slot) ~= prior.guid then return false end
                     linkId = linkId or link and tonumber(link:match("item:(%d+)"))
@@ -14309,7 +14376,7 @@ function BigBiSList:InitUIEvents()
         registerEventSafe("BANK_TABS_CHANGED")
         registerEventSafe("PLAYER_INTERACTION_MANAGER_FRAME_SHOW")
         registerEventSafe("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
-        if C_Item and C_Item.GetWeaponEnchantInfo and frame.RegisterUnitEvent then
+        if (C_UnitAuras or C_Item and C_Item.GetWeaponEnchantInfo) and frame.RegisterUnitEvent then
             pcall(frame.RegisterUnitEvent, frame, "UNIT_INVENTORY_CHANGED", "player")
             pcall(frame.RegisterUnitEvent, frame, "UNIT_AURA", "player")
         end
@@ -14321,7 +14388,10 @@ function BigBiSList:InitUIEvents()
             return
         end
         if event == "UNIT_INVENTORY_CHANGED" or event == "UNIT_AURA" then
-            if interaction == "player" then self.UI:CheckTemporaryWeaponEnchants() end
+            if interaction == "player" then
+                self.UI:CheckTemporaryWeaponEnchants()
+                if self.UI.EnhancementEffectChanged then self.UI:EnhancementEffectChanged() end
+            end
             return
         end
         if event == "BAG_UPDATE" then

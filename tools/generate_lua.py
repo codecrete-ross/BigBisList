@@ -943,6 +943,23 @@ def main(argv: list[str] | None = None) -> int:
     output_path = FOREVER_OUTPUT_PATH if args.flavor == "forever" else OUTPUT_PATH
     data = build_data(args.flavor)
     published = render_published_gear(data["published_gear"]) if "published_gear" in data else None
+    enhancements = None
+    if args.flavor == "forever":
+        from tools.forever_enhancement_catalog import (
+            CANONICAL, FACTS, MANIFEST, OUTPUT as ENHANCEMENT_OUTPUT, REVIEW,
+            render as compile_enhancements, render_lua as render_enhancements, verify_catalog,
+        )
+        from tools.project import load_json
+
+        if (ROOT / CANONICAL).is_file():
+            catalog = compile_enhancements(ROOT, ROOT / FACTS, ROOT / REVIEW)
+            errors = verify_catalog(catalog, load_json(ROOT / MANIFEST)["enhancement_guide_sources"])
+            if errors or catalog != load_json(ROOT / CANONICAL):
+                for error in errors:
+                    print(f"validation error: {error}", file=sys.stderr)
+                print(f"{ROOT / CANONICAL} needs regeneration", file=sys.stderr)
+                return 1
+            enhancements = render_enhancements(catalog)
     rendered = render_lua(args.flavor, data)
     if args.check:
         if not output_path.is_file():
@@ -955,6 +972,10 @@ def main(argv: list[str] | None = None) -> int:
         if published is not None and (not PUBLISHED_GEAR_OUTPUT_PATH.is_file()
                 or PUBLISHED_GEAR_OUTPUT_PATH.read_text(encoding="utf-8") != published):
             print(f"{PUBLISHED_GEAR_OUTPUT_PATH} is not up to date", file=sys.stderr)
+            return 1
+        if enhancements is not None and (not (ROOT / ENHANCEMENT_OUTPUT).is_file()
+                or (ROOT / ENHANCEMENT_OUTPUT).read_text(encoding="utf-8") != enhancements):
+            print(f"{ROOT / ENHANCEMENT_OUTPUT} is not up to date", file=sys.stderr)
             return 1
         if args.flavor == "forever":
             from tools.forever_guide_index import OUTPUT, check_index
@@ -970,6 +991,9 @@ def main(argv: list[str] | None = None) -> int:
     if published is not None:
         write_text(PUBLISHED_GEAR_OUTPUT_PATH, published)
         print(f"Wrote {PUBLISHED_GEAR_OUTPUT_PATH}")
+    if enhancements is not None:
+        write_text(ROOT / ENHANCEMENT_OUTPUT, enhancements)
+        print(f"Wrote {ROOT / ENHANCEMENT_OUTPUT}")
     if args.flavor == "forever":
         from tools.forever_guide_index import check_index, compile_index, find_lua51
 

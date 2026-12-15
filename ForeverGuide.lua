@@ -1195,6 +1195,13 @@ function rating:SavedEffectKey(facts, link, temporary)
     if id and id > 0 and scorer and GetBuildInfo then
         local _, build = GetBuildInfo()
         local adjusted = addon.IsReadableValue(build) and scorer:GetFlatEnchantTuning(id, tonumber(build))
+        local catalog = BigBiSListData.foreverEnhancements
+        local supplement = catalog and addon.IsReadableValue(build) and tostring(build) == catalog.client_build:match("(%d+)$")
+            and catalog.flat[tostring(id)]
+        if supplement and not adjusted and not (model.enchants[id] or model.enchants[tostring(id)]) then
+            reviewed = reviewed or {}
+            reviewed[#reviewed + 1] = self:SavedInputKey("enchant", id, supplement)
+        end
         if adjusted then
             reviewed = reviewed or {}
             reviewed[#reviewed + 1] = adjusted.review
@@ -1259,6 +1266,8 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    ["99bbf262c39705d4bdbf06c87f749fe916cc2662a95677a1c468008fdea784af"] =
+        "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474",
     ["b636171e96cc2d28aed69803a74a13281dd4ec0e4c290d31e1664c7adda33cd3"] =
         "e708de0faace6d7627cfc2ad109ed0cbaca4fb18c360b3997f9265e36b1b4760",
     ["5391d248e8a5737d897da70953eebc3bf0a6b875e886a04c1e54dcde44e85b3a"] =
@@ -1620,6 +1629,14 @@ local function savedCache(section)
     if complete and complete.root == saved and db.guideComparisons == saved and saved.generation == current then
         return complete
     end
+end
+
+function rating:EnhancementRecords()
+    local cache = savedCache()
+    if not cache then return end
+    local root = cache.root
+    if type(root.enhancements) ~= "table" then root.enhancements = {} end
+    return root.enhancements
 end
 
 local function storeRecord(cache, kind, key, record, scope, retained)

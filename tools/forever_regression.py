@@ -4391,6 +4391,7 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 runs.append((f"adaptive-sort-{entry}-{phase}", ADAPTIVE_SORT.name,
                              [exact_root, facet_source, build_number, phase, entry]))
     runs.append(("visible-artwork", "replay_forever_packaged_art.lua", [exact_root]))
+    runs.append(("enhancements", "replay_forever_enhancements.lua", [exact_root, "controls"]))
     runs.append(("workspace-navigation", "replay_forever_workspace_states.lua", [exact_root, "E11W", build_number]))
     paired = {}
     guide_phase_seed, guide_phase_key, guide_phase_env, guide_phase_receipt = saved_guide_phase_fixture(out, lua, runtime, inputs)
@@ -8419,7 +8420,7 @@ def workspace_destinations(state, actions):
         visible["back-to-workspace"] = stored + "W"
     else:
         visible.update(endgame="E" + state[1:], leveling="L" + state[1:])
-        tabs = ("by-slot", "my-gear", "wishlist") if mode == "E" else ("gear-guide", "my-gear", "wishlist")
+        tabs = ("by-slot", "my-gear", "enhancements", "wishlist") if mode == "E" else ("gear-guide", "my-gear", "wishlist")
         for index, tab in enumerate(tabs, 1):
             visible[tab] = f"E{index}{leveling}W" if mode == "E" else f"L{endgame}{index}W"
     return {action: visible.get(action) for action in actions}
@@ -8742,8 +8743,8 @@ def transitions(out, lua, runtime, inputs):
         ("available", "drawer", "worse", "clearWorse", "clearAll", "enterCombat", "leaveCombat"),
         lambda start: ["Retribution", "combat-transitions", start])
     workspace_states = [f"{mode}{endgame}{leveling}{settings}" for mode in "EL"
-                        for endgame in "123" for leveling in "123" for settings in "WS"]
-    workspace_actions = ("endgame", "leveling", "by-slot", "gear-guide", "my-gear", "wishlist", "open-settings", "back-to-workspace")
+                        for endgame in "1234" for leveling in "123" for settings in "WS"]
+    workspace_actions = ("endgame", "leveling", "by-slot", "gear-guide", "my-gear", "enhancements", "wishlist", "open-settings", "back-to-workspace")
     workspace = transition_ledger(
         out / "workspace", lua, runtime, inputs, tests / "replay_forever_workspace_states.lua",
         workspace_states, workspace_actions, lambda start: [start, build], fixtures=(TRANSITION_WALK,),
