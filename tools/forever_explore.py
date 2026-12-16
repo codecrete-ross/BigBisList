@@ -160,7 +160,7 @@ def read_probe(log):
     from tools.forever_observe import watch
     lines = log.read_text(errors="replace").splitlines()
     adaptive = [metrics(line) for line in lines if line.startswith("adaptive-band ")]
-    cadence = re.search(r"-adaptive-(20|60|144)$", log.stem)
+    cadence = re.match(r"^(?:inline-)?(20|60|144)-",log.stem) or re.search(r"-(20|60|144)$",log.stem)
     for number,line in enumerate(lines,1):
         if line.startswith("swap="):
             info = metrics(line)
@@ -205,6 +205,24 @@ def read_probe(log):
             info = metrics(line)
             issues = []
             visible, ready = info.get("final_primary_visible_ms"), info.get("primary_comparison_ms")
+            # Pair only an adjacent record for the same interaction. An inline
+            # draw has no enqueue clock. Never infer a zero queue duration.
+            previous = lines[number-2] if number>1 else ""
+            if previous.startswith(line.split()[0]+" primary_queued_ms="):
+                info.update(metrics(previous))
+                queued, paint = info.get("primary_queued_ms"), info.get("primary_paint_start_ms")
+                if paint is None and visible is not None:
+                    issues.append("missing-paint-clock")
+                if paint is not None and queued is not None:
+                    info["queue_to_paint_ms"] = round(paint-queued,3)
+                    if paint<queued:
+                        issues.append("paint-before-queue")
+                    elif cadence and paint-queued>1000/int(cadence[1])+.011:
+                        issues.append("queue-over-frame")
+                if visible is not None and paint is not None:
+                    info["paint_to_visible_ms"] = round(visible-paint,3)
+                    if visible<paint:
+                        issues.append("visible-before-paint")
             if (info.get("section_ms") or 0)>500:
                 issues.append("slow-section")
             if visible is not None and visible>1000:
@@ -213,7 +231,7 @@ def read_probe(log):
                 info["ready_to_visible_ms"] = visible-ready
                 if ready > visible:
                     issues.append("clock-order")
-                elif (fps := re.search(r"-(20|60|144)$",log.stem)) and visible-ready>1000/int(fps[1])+.011:
+                elif cadence and visible-ready>1000/int(cadence[1])+.011:
                     # Eligibility is unknown between the two clocks.
                     issues.append("publication-gap")
         else:

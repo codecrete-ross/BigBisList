@@ -12,8 +12,9 @@ from tools.forever_investigate import analyze, alerts, broad_draw, distribution,
 from tools.forever_explore import resources, inventory, paired, sequence, reduce_failure, validate_walk
 from tools.forever_observe import best_pair, watch
 from tools.forever_recovery import due
-from tools.forever_development import scan, draft
-from tools.forever_history_probe import readings
+from tools.forever_development import scan, draft, qualified
+from tools.forever_history_probe import audit, readings
+from tools.forever_investigate import digest
 from tools.forever_ring_explore import route, validate
 
 
@@ -57,6 +58,26 @@ class Investigation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 draft(path)
 
+    def test_follow_up(self):
+        with TemporaryDirectory() as temp, closing(sqlite3.connect(":memory:")) as db:
+            run = Path(temp)
+            identity = dict(commit="a"*40,package="b"*64)
+            probe = run/"evidence"/identity["commit"]/"34a"
+            probe.mkdir(parents=True)
+            (probe/"20-native-invalidated.log").write_text(
+                "equipment-invalidates-held-hover native_ms=0 primary_comparison_ms=1100 final_primary_visible_ms=1350\n")
+            (probe/"60-native-adaptive.log").write_text("badge-clock decision_ms=200 visible_ms=250 glyph=9\n")
+            (run/"after-mac.json").write_text(json.dumps(dict(identity,name="after-mac",exit=0)))
+            self.assertIsNone(qualified(run,run,identity,db))
+            (run/"sequence.json").write_text(json.dumps(dict(identity,source_completed=True)))
+            report = qualified(run,run,identity,db)
+            self.assertEqual(len(report["missing"]),29)
+            kinds = {row[2] for row in report["issues"]}
+            self.assertTrue({"late-badge-glyph","publication-gap","slow-primary","incomplete-follow-up"}<=kinds)
+            (run/"sequence.json").write_text("{}")
+            with self.assertRaises(ValueError):
+                qualified(run,run,identity,db)
+
     def test_inventory(self):
         rows = list(inventory())
         self.assertTrue(any(row.get("event")=="PLAYER_LOGIN" for row in rows))
@@ -77,6 +98,23 @@ class Investigation(unittest.TestCase):
             self.assertIn("late-badge-glyph",sample(450,42)["issues"])
             self.assertIn("badge-draw-mismatch",sample(500,43)["issues"])
             self.assertIn("missing-badge-clock",sample("-",42)["issues"])
+
+    def test_publication_queue(self):
+        from tools.forever_explore import read_probe
+        with TemporaryDirectory() as temp:
+            path = Path(temp)/"20-native.log"
+            def read(label, queued, paint):
+                path.write_text(f"{label} primary_queued_ms={queued} primary_paint_start_ms={paint}\n"
+                                "held native_ms=0 primary_comparison_ms=1100 final_primary_visible_ms=1350\n")
+                return read_probe(path)[0]
+            slow = read("held",1100,1250)
+            self.assertEqual(slow["observed"]["queue_to_paint_ms"],150)
+            self.assertEqual(slow["observed"]["paint_to_visible_ms"],100)
+            self.assertIn("queue-over-frame",slow["issues"])
+            self.assertNotIn("queue_to_paint_ms",read("held","-",1100)["observed"])
+            self.assertNotIn("primary_queued_ms",read("other",1100,1250)["observed"])
+            self.assertIn("paint-before-queue",read("held",1200,1100)["issues"])
+            self.assertIn("visible-before-paint",read("held",1200,1400)["issues"])
 
     def test_paired(self):
         with TemporaryDirectory() as temp:
@@ -179,6 +217,28 @@ held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
             for line in ("scores\t0","scores\t1\nidle_dispatches\t0","scores\t0\nidle_dispatches\t1"):
                 with self.assertRaises(ValueError):
                     readings(line,mode)
+
+    def test_history_binding(self):
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            data = folder/"populated-1.synthetic"
+            data.write_text("x")
+            for mode in ("seed","reload","relog"):
+                log = folder/f"history-1-{mode}.log"
+                seed = mode=="seed"
+                log.write_text("memory_kib\t100\nparse_ms\t5\npeak_request_ms\t12\npeak_dispatch_ms\t0\n"
+                               "idle_dispatches\t0\n"+("scores\t1\nbytes\t1\nwrite_ms\t2\nlogout_ms\t1\n"
+                                                       if seed else "scores\t0\nfirst_draw_ms\t1\n"))
+                key = dict(mode=mode,count=1,commit="a",package="p",serialized=None if seed else digest(data))
+                log.with_suffix(".json").write_text(json.dumps(dict(inputs=key,exit=0,output=digest(log),
+                                                                    files={data.name:digest(data)} if seed else {})))
+            result = audit(folder,"a","p",[1])
+            self.assertEqual(result["workloads"][1]["modes"]["seed"]["investigate"],["peak_request_ms"])
+            with self.assertRaises(ValueError):
+                audit(folder,"a","other",[1])
+            data.write_text("y")
+            with self.assertRaises(ValueError):
+                audit(folder,"a","p",[1])
 
     def test_post_qualification(self):
         with TemporaryDirectory() as temp, patch.object(qualify.subprocess,"Popen") as start:

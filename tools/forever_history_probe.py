@@ -27,6 +27,11 @@ def history(folder, runtime, lua, base, counts=COUNTS):
     if os.getenv("GITHUB_ACTIONS"):
         raise ValueError("The large history fixture runs privately")
     summary = {}
+    verified_path = folder/"storage-verified.json"
+    if verified_path.exists():
+        # The previous summary remains historical while this attempt is in progress.
+        prior = digest(verified_path)
+        verified_path.replace(folder/f"storage-verified-{prior}.json")
     for count in counts:
         path = folder/f"populated-{count}.synthetic"
         summary[count] = {}
@@ -44,4 +49,46 @@ def history(folder, runtime, lua, base, counts=COUNTS):
                 investigate=[k for k in ("peak_dispatch_ms","peak_request_ms") if values.get(k,0)>10],
                 log=digest(log))
             (folder/"storage.json").write_text(json.dumps(summary,indent=2))
+    verified = audit(folder,base["commit"],base["package"],counts)
+    temp = verified_path.with_suffix(".partial")
+    temp.write_text(json.dumps(verified,indent=2))
+    temp.replace(verified_path)
     return summary
+
+
+def audit(folder, commit, package, counts=COUNTS):
+    """Recheck both populated workloads without executing saved data."""
+    summary = {}
+    shared = None
+    for count in counts:
+        path = folder/f"populated-{count}.synthetic"
+        saved = digest(path)
+        modes = {}
+        for mode in ("seed","reload","relog"):
+            name = f"history-{count}-{mode}"
+            receipt = json.loads((folder/(name+".json")).read_text())
+            log = folder/(name+".log")
+            key = dict(receipt["inputs"])
+            if (receipt["exit"]!=0 or digest(log)!=receipt["output"]
+                    or key.pop("mode")!=mode or key.pop("count")!=count
+                    or key.pop("serialized")!=(None if mode=="seed" else saved)
+                    or key["commit"]!=commit or key["package"]!=package
+                    or (mode=="seed" and receipt["files"].get(path.name)!=saved)):
+                raise ValueError("Stale history receipt "+name)
+            if shared is None:
+                shared = key
+            if shared!=key:
+                raise ValueError("History inputs changed between runs")
+            values = readings(log.read_text(),mode)
+            required = {"memory_kib","parse_ms","peak_request_ms","peak_dispatch_ms","scores","idle_dispatches"}
+            required |= {"write_ms","logout_ms","bytes"} if mode=="seed" else {"first_draw_ms"}
+            if not required.issubset(values) or values["idle_dispatches"]!=0:
+                raise ValueError("Incomplete history or recurring work "+name)
+            if mode=="seed":
+                expected = count-count*47738//150310-count*14361//150310
+                if values["scores"]!=expected or values["bytes"]!=path.stat().st_size:
+                    raise ValueError("Unequal populated workload "+name)
+            modes[mode] = dict(measurements=values,log=receipt["output"],
+                               investigate=[k for k in ("peak_dispatch_ms","peak_request_ms") if values[k]>10])
+        summary[count] = dict(serialized=saved,modes=modes)
+    return dict(inputs=shared,workloads=summary)
