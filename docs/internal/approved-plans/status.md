@@ -12,6 +12,8 @@ The shared Forever development branch is `codex/forever-integration`. It gathers
 
 37A starts alongside 37H. The owner retains all 25 initial UI findings, additional specialist discovery, grouped list and cell actions, toolbar and filter behavior, recommendation clarity, Details, accessibility and permanent inspection through 37E. Both builds await implementation, qualification, rollback rehearsal, ordinary-player verification and player acceptance. No public release is authorized.
 
+**December 16, 2026 · Cumulative follow-up.** Plan 34 reported [two My Gear repairs](https://github.com/codecrete-ross/BigBisList/commit/0620622184e264f3afbdd32ee1059c7558c1e989) on its development branch. After a partial deposit into an existing stack, repeated ownership rebuilds fell from 600 to zero over 600 simulated frames. The Ample Mana change restored the expected 13% after reload and relog instead of retaining 15%. The focused suite passed 96 tests. Include these repairs in cumulative reconciliation and leave the standalone Equipment Manager delivery independent. Shared integration, qualification and installation are pending. Late uniqueness constraints, specialization synchronization and cold readiness remain open.
+
 ## Post-integration engineering audit
 
 **December 16, 2026.** The audit owner reported completion on `0b284c0f` with four specialist reviews and 82 focused checks. The report and supporting evidence remain private. Existing owners retain the outstanding referrals, including the four priority issues preserved in [Plan 37, section 8](37-forever-ui-polish-interaction-consistency-and-usability.md#8-preserve-all-other-approved-work). The audit made no runtime or live changes.
