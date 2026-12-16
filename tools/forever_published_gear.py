@@ -1047,7 +1047,11 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
     review = load_json(root / REVIEW)
     situations = review["situations"]
     identities = normalized_reviews(review)
-    names = {row[0]: row[1] for row in load_json(root / CANONICAL / "guide_equipment.json")["items"]}
+    equipment = load_json(root / CANONICAL / "guide_equipment.json")
+    names = {row[0]: row[1] for row in equipment["items"]}
+    slot_index = equipment["fields"].index("slot")
+    fixed_slots = {slot for position, slot in POSITIONS.items() if position < 16}
+    armor = {row[0]: row[slot_index] for row in equipment["items"] if row[slot_index] in fixed_slots}
     names.update((int(item), name) for item, name in review.get("item_names", {}).items())
     factions = bind_factions(items, review)
     known = {row["id"]: row.get("sources", []) for row in items}
@@ -1125,6 +1129,10 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
             if override and claim.get("item_url") == override.get("source_link"):
                 item, slot = override["item"], override.get("slot", slot)
             if not item or not slot:
+                continue
+            # A ranked cell can also link a companion piece. Its grade and
+            # acquisition belong only to equipment that fits this section.
+            if claim["kind"] == "ranked" and item in armor and armor[item] != slot:
                 continue
             bonuses = claim["bonuses"]
             suffix_name = claim.get("suffix_name")

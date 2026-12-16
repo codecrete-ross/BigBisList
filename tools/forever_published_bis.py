@@ -78,6 +78,9 @@ def expected_rows(document: dict, review: dict, factions: dict, equipment: dict,
                   variants: dict | None = None) -> dict:
     rows = {}
     recognized = normalized_reviews(review)
+    slot_index = equipment["fields"].index("slot")
+    physical = {row[0]: row[slot_index] for row in equipment["items"]}
+    armor_positions = {slot for pos, slot in POSITIONS.items() if pos < 16}
     group_index = equipment["fields"].index("group")
     groups = {item[0]: item[group_index] for item in equipment["items"] if len(item) > group_index}
     for source in document["sources"]:
@@ -91,6 +94,11 @@ def expected_rows(document: dict, review: dict, factions: dict, equipment: dict,
             item, slot = (evidence["item"], evidence.get("slot", claim["slot"])) if reviewed else (claim["item"], claim["slot"])
             if not item or not slot:
                 raise ValueError(f"Unresolved pick in {profile}, {publisher}, {claim['order']}: {claim['name']}")
+            # Check the captured equipment positions independently of the
+            # compiler's section label, preserving the original claim IDs.
+            if claim["kind"] == "ranked" and physical.get(item) in armor_positions and claim["positions"]:
+                if all(POSITIONS.get(pos) != physical[item] for pos in claim["positions"]):
+                    continue
             identifier = f"{provider}:{claim['order']}"
             bonuses = claim["bonuses"]
             family = claim.get("suffix_name")
