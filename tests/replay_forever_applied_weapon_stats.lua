@@ -246,7 +246,17 @@ elseif name == "holy" then
     local scarceScore, _, _, _, scarceStats = ratedOwned(context, context.equipmentFacts)
     assert(scarce.delta < baseline.delta and scarceScore > baseScore)
     assert((scarceStats.mp5 or 0) > 0 and lines(scarce):find("Brilliant Mana Oil: +15 Mana per 5 sec, +30 healing", 1, true))
+    ui.tabButtons.Equipped:Click()
+    settle()
+    local previous = ui.gearFrame.ratingRequest.score.percent
     addon:SetEncounterAssumption("mana", "ample")
+    settle()
+    local request = ui.gearFrame.ratingRequest
+    local live = rating:GetContext(test.class, test.spec, "PR", 60, ui:GetOwnedSnapshot())
+    local fresh = rating:GetGearScore(live, addon:GetEquipmentSlotDefinitions())
+    assert(request.context.effectEncounterKey == addon:GetEncounterSignature(), "My Gear retained the old encounter")
+    assert(request.score.percent == fresh.percent and previous ~= fresh.percent, "My Gear retained the old Mana score")
+    ui:SetTab("By Slot")
     settle()
     local ample = compare()
     assert(ample.delta > scarce.delta, "MP5 should count for less with ample Mana")
