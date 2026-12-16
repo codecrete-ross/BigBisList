@@ -12910,11 +12910,17 @@ end
 function UI:RunPerformanceSmoke()
     self.performanceSmokeSerial = (self.performanceSmokeSerial or 0) + 1
     local serial = self.performanceSmokeSerial
-    local previous = self:GetPerformanceStats()
-    self:ResetPerformanceStats()
-    local sample = self:GetPerformanceStats()
-    sample.firstRowsMs, sample.firstViewportMs, sample.warmOpenMs = previous.firstRowsMs, previous.firstViewportMs, previous.warmOpenMs
-    sample.worstFrame, sample.worstFrameWork = previous.worstFrame, previous.worstFrameWork
+    -- The worker reads its live frame budget from these stats. Sample without resetting them.
+    local session = self:GetPerformanceStats()
+    local start = {
+        executedRefreshes = session.executedRefreshes,
+        modelRows = session.modelRows,
+        realizedEntries = session.realizedEntries,
+        widgetsCreated = session.widgetsCreated,
+        itemLoadRequests = session.itemLoadRequests,
+        reasons = {},
+    }
+    for reason, count in pairs(session.reasons) do start.reasons[reason] = count end
     local startMemory = collectgarbage and collectgarbage("count") or 0
     local startTime = debugprofilestop and debugprofilestop() or 0
 
@@ -12933,7 +12939,7 @@ function UI:RunPerformanceSmoke()
 
     if not (C_Timer and C_Timer.After) then
         local stats = self:GetPerformanceStats()
-        write("timers unavailable; refreshes=" .. tostring(stats.executedRefreshes) .. ", realized=" .. tostring(stats.realizedEntries))
+        write("timers unavailable; refreshes=" .. tostring(stats.executedRefreshes - start.executedRefreshes) .. ", realized=" .. tostring(stats.realizedEntries - start.realizedEntries))
         return
     end
 
@@ -12973,15 +12979,18 @@ function UI:RunPerformanceSmoke()
                 "idle refreshes=" .. tostring(stats.executedRefreshes - baseline.refreshes),
                 "layouts=" .. tostring(stats.layoutPasses - baseline.layouts),
                 "data builds=" .. tostring((stats.ownershipBuilds - baseline.ownership) + (stats.accessBuilds - baseline.access) + (stats.availabilityBuilds - baseline.availability) + (stats.queryBuilds - baseline.queries)),
-                "model rows=" .. tostring(stats.modelRows),
-                "realized=" .. tostring(stats.realizedEntries),
-                "widgets=" .. tostring(stats.widgetsCreated),
-                "item loads=" .. tostring(stats.itemLoadRequests),
+                "model rows=" .. tostring(stats.modelRows - start.modelRows),
+                "realized=" .. tostring(stats.realizedEntries - start.realizedEntries),
+                "widgets=" .. tostring(stats.widgetsCreated - start.widgetsCreated),
+                "item loads=" .. tostring(stats.itemLoadRequests - start.itemLoadRequests),
                 "memory delta=" .. string.format("%.1f KB", endMemory - startMemory),
                 "elapsed=" .. string.format("%.0f ms", elapsed),
             }, ", "))
             local why = {}
-            for reason, count in pairs(stats.reasons) do why[#why + 1] = reason .. " (" .. count .. ")" end
+            for reason, count in pairs(stats.reasons) do
+                local delta = count - (start.reasons[reason] or 0)
+                if delta > 0 then why[#why + 1] = reason .. " (" .. delta .. ")" end
+            end
             table.sort(why)
             if #why > 0 then write("Refresh reasons · " .. table.concat(why, ", ")) end
         end)

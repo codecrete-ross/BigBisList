@@ -290,6 +290,64 @@ class ForeverRecoveryTests(unittest.TestCase):
                 self.assertEqual(len(result.failures), 1 if local_prerelease else 2)
                 self.assertIn("A verified tooltip lost its saved advice", stream.getvalue())
 
+    def test_perf_preserves_frame_budget_and_event_history(self):
+        result = subprocess.run([self.lua, "-"], cwd=ADDON_DIR, capture_output=True, text=True, input=r"""
+local H = dofile("tests/lua_ui_harness.lua")
+local clock = 100
+debugprofilestop = function() return clock end
+GetBuildInfo = function() return "1.60.1", "71427", nil, 16001 end
+local ui = H.loadForeverPackage(".")
+BigBiSList:EnsureDatabase()
+local rating = BigBiSList.ForeverGearRating
+ui:Open()
+H.settle()
+assert(ui.frame:IsVisible() and not rating.workScheduled)
+local lines = {}
+DEFAULT_CHAT_FRAME.AddMessage = function(_, message) lines[#lines + 1] = message end
+ui:CountPerformance("modelRows", 11, "prior-only")
+ui:CountPerformance("modelRows", 5, "shared")
+for index, command in ipairs({"control", "perf"}) do
+    H.now = H.now + 1/60
+    local runs = 0
+    rating:QueueWork(1, function()
+        runs = runs + 1
+        clock = clock + 0.25
+    end, function() return true end)
+    ui:RunTimedEvent("control", function() clock = clock + 2 end, nil, "EXHAUST")
+    assert(rating:GetFrameBudget() == 2 and rating:GetFrameSpent() == 2)
+    if command == "perf" then SlashCmdList.BIGBISLISTTEST("perf") end
+    assert(rating:GetFrameSpent() == 2, command .. " cleared spent time")
+    H.tick()
+    assert(runs == 0 and rating:GetFrameSpent() == 2, command .. " admitted work early")
+    local event = assert(ui:GetPerformanceStats().events["control/EXHAUST"])
+    assert(event.count == index and event.totalMs == 2 * index and event.maxMs == 2)
+    H.now = H.now + 1/60
+    H.tick()
+    assert(runs == 1 and rating:GetFrameSpent() == 0.25, command .. " lost deferred work")
+    H.now = H.now + 1/60
+    H.tick()
+    assert(runs == 1)
+end
+ui:CountPerformance("modelRows", 3, "shared")
+for _ = 1, 660 do H.now = H.now + 1/60; H.tick() end
+local report = table.concat(lines, "|")
+assert(report:find("model rows=3,", 1, true) and report:find("shared (1)", 1, true)
+    and not report:find("prior-only", 1, true), report)
+-- Without timers the summary is immediate, and spare capacity is still usable.
+H.now = H.now + 1/60
+local ran = false
+rating:QueueWork(1, function() ran = true; clock = clock + 0.25 end, function() return true end)
+ui:RunTimedEvent("control", function() clock = clock + 1 end, nil, "PARTIAL")
+local timers = C_Timer
+C_Timer = nil
+SlashCmdList.BIGBISLISTTEST("perf")
+C_Timer = timers
+assert(lines[#lines]:find("timers unavailable; refreshes=0, realized=0", 1, true))
+H.tick()
+assert(ran and rating:GetFrameSpent() == 1.25)
+""")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_exhausted_budget_does_not_spin_zero_delay_timers(self):
         self.run_lua(r'''
 H.settle()
