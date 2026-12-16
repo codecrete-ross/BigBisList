@@ -14,6 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from tools.forever_development import qualified
+from tools.forever_ui_evidence import archive as archive_ui
 from tools.forever_investigate import analyze, digest, record
 from tools.forever_qualify import ROOT, local_path
 
@@ -23,9 +24,13 @@ SUITES = ("captures","controls","host-controls","adaptive","viewport","hosts")
 
 
 def finished():
-    for base, pattern in ((HOME,"*/qualification/*/local.json"),(Path("/private/tmp"),"bbl*/runs/*/local.json")):
+    for base, pattern in ((HOME,"*/qualification/*/local.json"),
+                          (Path("/private/tmp"),"bbl*/runs/*/local.json"),
+                          (Path("/private/tmp"),"plan37-*/qualification/*/local.json")):
         for receipt in sorted(base.glob(pattern)):
             if receipt.is_symlink() or receipt.stat().st_uid != os.getuid():
+                continue
+            if pattern.startswith("plan37-") and not (receipt.parent/"sequence.json").is_file():
                 continue
             yield receipt
 
@@ -86,6 +91,8 @@ def recover(store, receipts, retry=None):
                 (directory/"analysis.json").write_text(json.dumps(result,indent=2))
                 db.commit()  # An invalid supplemental log must not discard the primary observations.
                 qualified(receipt.parent,directory,result,db)
+                db.commit()
+                archive_ui(receipt.parent,directory,result,db)
                 db.commit()
                 print(result["commit"],"local exit",json.loads(receipt.read_text())["exit"],
                       "alerts",len(result["issues"]),"missing",result["gaps"])

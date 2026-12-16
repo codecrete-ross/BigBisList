@@ -19,6 +19,51 @@ from tools.forever_ring_explore import route, validate
 
 
 class Investigation(unittest.TestCase):
+    def test_ui_receipt(self):
+        from tools.forever_ui_evidence import archive, FAULTS
+        with TemporaryDirectory() as tmp, closing(sqlite3.connect(":memory:")) as db:
+            root = Path(tmp)
+            commit = "a"*40
+            identity = dict(commit=commit,package="b"*64)
+            src = root/"evidence"/commit/"37ui"
+            src.mkdir(parents=True)
+            outcomes = {k:dict(exit=1,expected=True) for k in FAULTS}
+            outcomes["controls"] = dict(exit=0,expected=True)
+            info = dict(commit=commit,dirty=False,simulated=True,schema="forever-ui-inspection-v1",
+                        outcomes=outcomes)
+            for key in FAULTS:
+                (src/(key+".log")).write_text("lua: inspection/"+key+" ")
+            (src/"inspection.json").write_text(json.dumps(info))
+            row = "control\topen\t1\tmenu\tbar\t0\t0\t40\t28\ttrue\tfalse\tOnClick\n"
+            rect = "rect\topen\tmenu\t0\t0\t40\t28\tA & B\n"
+            (src/"inventory.tsv").write_text(row)
+            (src/"controls.log").write_text(row+rect+"inspection-passed\n")
+            (src/"toolbar.html").write_text('<h2>open</h2><section><div style="left:0.0px;top:0.0px;'
+                                            'width:40.0px;height:28.0px">A &amp; B</div></section>')
+            (root/"after-mac.json").write_text(json.dumps(dict(commit=commit,name="after-mac",exit=0)))
+            def check():
+                return archive(root,root/"snapshot",identity,db)
+            self.assertIsNone(check())
+            (root/"sequence.json").write_text(json.dumps(dict(commit=commit,source_completed=True)))
+            for _ in range(2):
+                self.assertEqual(check()["observations"],1)
+            self.assertEqual(db.execute("SELECT count(*) FROM ui_inspections").fetchone()[0],1)
+            for name, value in [
+                ("inspection.json",json.dumps(dict(info,dirty=True))),
+                ("inspection.json",json.dumps(dict(info,commit="c"*40))),
+                ("child.log","lua: inspection/inactive "),
+                ("controls.log",row+rect+rect+"inspection-passed"),
+                ("inventory.tsv",""),("toolbar.html","stale")]:
+                path = src/name
+                previous = path.read_text()
+                path.write_text(value)
+                with self.assertRaises(ValueError):
+                    check()
+                path.write_text(previous)
+            (src/"missing.log").rename(src/"missing.old")
+            with self.assertRaises(ValueError):
+                check()
+
     def test_native_selection(self):
         from tools.forever_selection import selection
         warm = ("selection=warm host=native fps=60 updates=38 requests=0 ids=38 links=38 "
