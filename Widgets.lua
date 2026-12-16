@@ -1252,6 +1252,58 @@ end
 
 -- My Gear asks what to do with a physical slot. The Guide rank describes
 -- the published pool and can coexist with any personal equip decision.
+function Widgets:AssessGearSlot(row, view, owned, context)
+    local result = row.gearAction or row.gearSwap
+    local category, label = "pending", "More information needed"
+    local purpose = result and result.purpose
+    if not row.item_id and not row.gearAction then
+        view.assessment = "pending"
+        return
+    end
+    local uncertain = not result or result.blocker or result.buildUnavailable or result.conditional
+        or result.defenseWarning or next(result.pending or {}) or view.tone == "uncertain"
+        or owned.bagsIncomplete or owned.inventoryIncomplete or next(owned.unreadableEquipmentSlots or {})
+    if row.disabledReason then return end
+    if not context or context.level ~= 60 then
+        label, context = "Personal advice unavailable", nil
+    elseif row.gearAction and not uncertain then
+        local bank = false
+        for _, piece in ipairs(result.incoming or {}) do bank = bank or piece.state == "bank" end
+        if not bank or owned.bankScanned then
+            category, label = bank and "bank" or "bags", bank and "Upgrade in bank" or "Upgrade in bags"
+        end
+    elseif uncertain then
+        if row.gearAction then label = "Possible improvement" end
+    elseif not owned.bankScanned then
+        label = "Bank not checked"
+    elseif result.status == "best_owned" and view.tileAction == "Best owned" then
+        category, label = "best", "Best owned"
+    end
+    if context and not row.gearAction and result and result.delta and result.delta < -0.000001
+        and not result.blocker and not result.buildUnavailable and not next(result.pending or {}) then
+        local names = {}
+        for _, item in ipairs(result.replacements or {}) do
+            local location = item.state == "bank" and " · Bank" or item.state == "bag" and " · Bags" or ""
+            names[#names+1] = item.name .. location
+        end
+        if #names > 0 then
+            label = "Possible improvement"
+            view.ownedChoice = table.concat(names, " + ")
+        end
+    end
+    view.assessment, view.tileAction, view.today, view.action = category, label, label, label
+    if category == "pending" then view.tone = "uncertain" end
+    if context then
+        local id, purposeLabel = BigBiSList.ForeverGearRating:GetEndgamePurpose(context.class, context.spec,
+            purpose and purpose.id)
+        if purpose and purpose.label and purpose.label ~= purposeLabel then
+            purposeLabel = purposeLabel .. " · " .. purpose.label
+        end
+        view.basis = purposeLabel .. (row.gearAction and " · vs equipped" or " · vs owned")
+            .. (category == "pending" and " · Unconfirmed" or " · Estimate")
+    end
+end
+
 function Widgets:EquippedAdvice(data, view, spec, player)
     local rating, placement = BigBiSList.ForeverGearRating, data.stat_rank
     local swap, action = data.gearSwap, data.gearAction

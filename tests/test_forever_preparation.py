@@ -111,19 +111,18 @@ assert(not ui.ownershipCheck)
         self.lua_run(r'''
 addon:InitUIEvents()
 ui:PrepareRememberedWorkspace(); H.settle()
-assert(not ui.frame:IsShown())
+assert(not ui.frame or not ui.frame:IsShown())
 local previous = ui.currentOwned
-local target = ui.workspaceTargets['leveling/Gear Guide']
-local priorQuery = target.request
+assert(not next(ui.workspaceTargets or {}), 'Hidden guide was prepared')
 worn = 9479
 H.fireEvent('PLAYER_EQUIPMENT_CHANGED', 1)
 H.settle()
 assert(ui.currentOwned ~= previous and ui.currentOwned.equippedSlots.Head.item_id == worn)
-assert(ui.workspaceTargets['leveling/Gear Guide'].request == priorQuery and not rating.workScheduled)
-assert(not ui.frame:IsShown())
+assert(not next(ui.workspaceTargets or {}) and not rating.workScheduled)
+assert(not ui.frame or not ui.frame:IsShown())
 ui:Open(); H.settle()
 local replacement = ui.renderModel.targetQuery
-assert(replacement ~= priorQuery and replacement.done and replacement.owned == ui.currentOwned)
+assert(replacement.done and replacement.owned == ui.currentOwned)
 ''')
 
     def test_direct_refresh_only_queues_expensive_preparation(self):
@@ -1065,6 +1064,7 @@ local highlights = addon.AcquisitionHighlights
 addon:InitUIEvents()
 ui:PrepareRememberedWorkspace()
 H.settle()
+assert(highlights.warm and not next(ui.workspaceTargets or {}), "Owned advice should not open a workspace")
 local container = {getterName="GetBagItem", getterArgs={0, 1}}
 local prepared = assert(highlights:GetWarmTooltip(21316, leggings, UIParent, container), "first bag advice never warmed")
 assert(prepared.normal, "prepared bag tooltip has no compact rows")
@@ -1773,6 +1773,9 @@ local function advanceUntil(predicate, message)
 end
 addon:InitUIEvents()
 ui:PrepareRememberedWorkspace()
+assert(not ui.workspaceTargets or not ui.workspaceTargets['leveling/Wishlist'])
+-- Explicitly start an interleaved save to exercise the same writer race.
+ui.workspacePlan = {{'Wishlist','leveling'}}
 advanceUntil(function() return paused end, 'The hidden Wishlist save did not pause during encoding')
 assert(not model.contextKey, 'The hidden Wishlist published before opening')
 ui:Open()
@@ -2112,10 +2115,11 @@ function rating:GetSavedPreparedPage(...)
     return page, inputs
 end
 ui:PrepareRememberedWorkspace(); H.settle()
-assert(not ui.workspaceTargets["endgame/Upgrades"] and ui.workspaceTargets["endgame/By Slot"].request.state == "ready")
-assert(ui.workspaceTargets["leveling/Gear Guide"].request.done)
-assert(cacheHits["endgame/By Slot"], "Startup rebuilt the saved By Slot page")
+assert(not next(ui.workspaceTargets or {}) and not next(cacheHits), "Unopened pages were restored")
 ui:Open(); H.settle()
+assert(not ui.workspaceTargets["endgame/Upgrades"] and ui.workspaceTargets["endgame/By Slot"].request.state == "ready")
+assert(not ui.workspaceTargets["leveling/Gear Guide"])
+assert(cacheHits["endgame/By Slot"], "Opening rebuilt the saved By Slot page")
 assert(ui:GetSelection().tab == "By Slot" and ui.renderModel.complete)
 ui:SetTab("By Slot"); H.settle()
 assert(checkSlots(ui.renderModel, reviewed, "Legs").Legs)

@@ -1010,7 +1010,14 @@ if expectsHit then
    print("matched_reload observed_exact_scores=" .. tostring(next(exactScores) ~= nil), "scores=" .. scores,
     "scans=" .. scans, "projections=" .. projections, "restored_views=" .. pageHits)
   end
-  assert(pageHits>0 and scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
+  if view=='Wishlist' and variant=='empty' then
+   -- RenderWishlistTab returns before requesting a page for an empty list.
+   assert(rowCount==0 and pageHits==0 and not next(char.wishlist or {}) and ui.emptyLabel:IsVisible(),
+    'Empty Wishlist used an unrelated page or lost its empty state')
+  else
+   assert(pageHits>0,'The requested page did not restore')
+  end
+  assert(scans==0 and scores==0 and projections==0,'A validated result repeated preparation work')
  end
  if saved.result~=result and variant=='search' and not privateCharacter and not recordedRet then
   local i=1
@@ -1037,7 +1044,8 @@ if expectsHit then
  end
 elseif expectsMiss then
  if mode=='native' and view=='Gear Guide' then
-  assert(inheritedPersonalHits==0 and scans>0 and not scoreWork['BiS List leveling rows'],
+  assert(inheritedPersonalHits==0 and not scoreWork['BiS List leveling rows']
+   and (scans>0 or inheritedHits>0 and (counters.comparisonMiss_native or 0)>0),
    'Changed native data restored personal Guide advice or scored the packaged Guide')
  else
   assert(inheritedHits==0 and scans>0,'Changed inputs reused an inherited page: '..inheritedHits)

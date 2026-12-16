@@ -217,15 +217,15 @@ assert(not ui.guideStage and ui.guideDisplay and #ui.activeRenderFrames > 0)
 assert((stats.guidePaintRestarts or 0) == before, 'Subpixel rounding restarted the page')
 ''')
 
-    def test_login_queues_both_workspaces_without_synchronous_scoring(self):
+    def test_login_resolves_inventory_without_unopened_personal_views(self):
         self.lua_run(r'''
 local calls, prepare = 0, ui.PrepareGearAdvice
 function ui:PrepareGearAdvice(...) calls = calls + 1; return prepare(self, ...) end
 assert(ui:PrepareRememberedWorkspace())
 assert(calls == 0 and not ui.currentOwned, 'Login did synchronous preparation')
 H.settle()
-assert(calls == 2 and ui.workspaceTargets["leveling/Equipped"].request.ready
-    and ui.workspaceTargets["endgame/Equipped"].request.ready)
+assert(calls == 0 and not next(ui.workspaceTargets or {}) and not ui.frame)
+assert(ui.currentOwned and not ui.currentOwned.equippedOnly)
 ui:Open(); H.settle()
 assert(ui.renderModel.targetQuery.done and #ui.activeRenderFrames > 0)
 ''')
@@ -365,7 +365,9 @@ function ui:RenderPackedGuide(...)
 end
 local function tick() H.now = H.now + 1/60; H.tick() end
 if failure == "error" then
-    assert(ui:PrepareRememberedWorkspace()); H.settle()
+    assert(ui:PrepareRememberedWorkspace())
+    ui.workspacePlan = {{"Gear Guide", "leveling"}}
+    H.settle()
     assert(not ui.workspacePreparation)
     assert(#H.errors == 1 and H.errors[1]:find("first render failure", 1, true))
     table.remove(H.errors)
@@ -505,7 +507,7 @@ end
 addon:InitUIEvents()
 H.usePaladinReferenceTalents("Retribution")
 ui:PrepareRememberedWorkspace(); H.settle()
-assert(scans == 1 and not ui.frame:IsVisible())
+assert(scans == 1 and not ui.frame)
 ui:Open()
 for i = 1, 3 do tick() end
 local count, first = visible()
@@ -554,8 +556,9 @@ function addon:GetRowAcquisitionDisplay(...)
     return prepare(self, ...)
 end
 ui:PrepareRememberedWorkspace(); H.settle()
-assert(not ui.frame:IsVisible() and ui.renderModel.targetQuery.done)
-ui:Open()
+assert(not ui.frame)
+ui:Open(); H.settle()
+assert(ui.renderModel.targetQuery.done)
 assert(ui.frame:IsVisible() and ui.guideDisplay and #ui.activeRenderFrames > 0)
 assert(not ui.currentOwned.equippedOnly and ui:GetPerformanceStats().firstViewportMs <= 4)
 ''', setup)
@@ -592,12 +595,12 @@ level = 51; addon:RefreshTooltipPlayerContext(); addon:SetSelectedLevelingLevel(
 ui:GetFilters("Gear Guide").slots = {Head=true}
 addon:InitUIEvents()
 ui:PrepareRememberedWorkspace(); H.settle()
-assert(not ui.frame:IsVisible())
+assert(not ui.frame)
 ui:Open()
 local first, picked, visible, bindings
 for i=1,900 do
     H.now = H.now + 1/60; H.tick()
-    if ui.frame:IsVisible() then
+    if ui.frame:IsVisible() and not ui.framePreparing and ui.guideDisplay then
         local wanted = 0
         local viewport = ui.contentScroll:GetHeight()
         ui:VisitListEntries(ui.renderModel, 0, viewport, function(entry)
@@ -2034,6 +2037,8 @@ setup(addon)
 local bank = addon:GetCharacterDB().bankCache
 bank.scanned, bank.links, bank.locations = true, {"item:18313"}, {"20:1"}
 ui:PrepareRememberedWorkspace(); H.settle()
+assert(not ui.gearFrame)
+ui:Open(); H.settle()
 local old = assert(ui.gearFrame.slots.Neck.gearData.gearAdvice.today)
 assert(old == "Best owned")
 local head = ui.gearFrame.slots.Head.gearData
@@ -2064,14 +2069,19 @@ function rating:GetLiveLevelingSwap(...)
     return compute(self, ...)
 end
 ui:PrepareRememberedWorkspace(); H.settle(); ui:Open(); H.settle()
+assert(ui.gearFrame.slots.Neck.gearData.item_id == 10711 and calls == 2,
+    "A different loadout must refresh only the visible mode")
+ui:SetContentMode("endgame"); ui:SetTab("Equipped"); H.settle()
 assert(ui.gearFrame.slots.Neck.gearData.item_id == 10711 and calls == 4,
-    "A different loadout must refresh My Gear in both modes")
+    "Opening the other mode must refresh its own My Gear results")
 ''')
 
     def test_open_and_reopen_keep_the_prepared_level_preview(self):
         self.lua_run(r'''
 addon:SetSelectedLevelingLevel(55, true)
 ui:PrepareRememberedWorkspace(); H.settle()
+assert(not ui.renderModel)
+ui:Open(); H.settle(); ui:Close()
 local model = assert(ui.renderModel)
 assert(model.guideContext.level == 55)
 for _ = 1, 2 do

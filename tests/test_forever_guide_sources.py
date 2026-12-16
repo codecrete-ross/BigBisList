@@ -34,6 +34,9 @@ class GuideSourceTests(unittest.TestCase):
     def test_dungeons(self):
         self.replay("dungeons")
 
+    def test_advisor(self):
+        self.replay("advisor")
+
 
 REPLAY = r"""
 level=60
@@ -58,7 +61,11 @@ end
 ui:Open()
 local request=check("open")
 assert(ui.recommendationDropdown:IsVisible())
-if case=="guide" then
+if case=="advisor" then
+    ui:SetTab("Equipped");check("My Gear")
+    assert(ui.gearFrame.countButtons[4]:IsVisible())
+    ui.gearFrame.countButtons[4]:Click();check("select")
+elseif case=="guide" then
     assert(ui:GetRecommendationSource("PR")=="guide")
     for _,row in ipairs(request.data.rows) do assert(row.published_pick) end
     ui.topThreeButton:Click();check("top")
@@ -138,6 +145,48 @@ elseif case=="upgrades" then
     local key=assert(next(done.results))
     assert(expanded.upgradeScope.results[key] and scores==before,"valid assessment lost")
     assert(ui.renderModel.resultText:find("unresolved",1,true))
+elseif case=="advisor" then
+    assert(ui.gearFrame.counts and #ui.gearFrame.counts.pending>0)
+    assert(#ui.gearFrame.counts.best==0)
+    local gear=ui.gearFrame
+    local slots=gear.counts.pending
+    local button=gear.countButtons[4]
+    assert(button:IsVisible() and button:GetWidth()>0 and button.label:GetText()=="Check "..#slots)
+    local previous=ui.gearSlotKey
+    button:Click()
+    assert(#slots==1 or previous~=ui.gearSlotKey)
+    assert(gear.summary.gearData==gear.slots[ui.gearSlotKey].gearData)
+    assert(gear.countButtons[2].label:GetText()=="Bank ?")
+    for _,slot in ipairs(slots) do
+        local data=gear.slots[slot].gearData
+        assert(data.gearAdvice.assessment=="pending" and data.gearAdvice.today~="Best owned")
+    end
+    local owned,verified=ui.currentOwned,{}
+    for key,value in pairs(owned) do verified[key]=value end
+    verified.bankScanned=true
+    local function assess(snapshot)
+        return ui:PrepareGearAdvice(ui:GetSelection(),"PR",60,snapshot)
+    end
+    local initial=assess(owned)
+    assert(not owned.bankScanned and rating:GetGearSnapshotKey(owned)==rating:GetGearSnapshotKey(verified))
+    assert(initial~=assess(verified),"First empty bank scan reused unverified advice")
+    assert(assess(owned)==initial,"Lost the original equipment assessment")
+    local context={class="Paladin",spec="Protection",level=60}
+    local row={item_id=1,gearSwap={status="best_owned",delta=0}}
+    local function category(snapshot)
+        local view={tileAction="Best owned"}
+        addon.Widgets:AssessGearSlot(row,view,snapshot,context)
+        return view.assessment
+    end
+    assert(category({})=="pending" and category({bankScanned=true})=="best")
+    assert(category({bankScanned=true,bagsIncomplete=true})=="pending")
+    row.gearAction={incoming={{state="bank"}}}
+    assert(category({})=="pending" and category({bankScanned=true})=="bank")
+    row.gearAction.incoming[1].state="bag"
+    assert(category({})=="bags")
+    row.gearAction.conditional=true
+    assert(category({bankScanned=true})=="pending")
+    ui:SetTab("By Slot");check("back")
 elseif case=="cancel" then
     local clock,elapsed=debugprofilestop,0
     debugprofilestop=function() elapsed=elapsed+.002;return elapsed end

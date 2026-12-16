@@ -10018,13 +10018,66 @@ function UI:RefreshGearPreview()
     self:RefreshGearScore()
 end
 
+function UI:UpdateGearCounts(rows, owned)
+    local gear = self.gearFrame
+    if not BigBiSList.isForever then return end
+    local active = not self:IsLevelingMode()
+    local buckets = {bags={}, bank={}, best={}, pending={}}
+    if active then
+        for _, row in ipairs(rows) do
+            local category = row.gearAdvice and row.gearAdvice.assessment or "pending"
+            if not row.disabledReason then
+                local bucket = buckets[category]
+                bucket[#bucket+1] = row.slotKey
+            end
+        end
+    end
+    gear.counts = buckets
+    gear.countButtons = gear.countButtons or {}
+    for i, entry in ipairs({{"bags","Bags"},{"bank","Bank"},{"best","Best owned"},{"pending","Check"}}) do
+        local key, label = entry[1], entry[2]
+        local button = gear.countButtons[i]
+        if not button and active then
+            button = BigBiSList.Widgets:CreateTextButton(gear, label, 100, 24, function()
+                local slots = gear.counts[key]
+                if #slots == 0 or self.ownershipUpdating then return end
+                local nextIndex = 1
+                for index, slot in ipairs(slots) do
+                    if slot == self.gearSlotKey then nextIndex = index % #slots + 1 end
+                end
+                self.gearSlotKey = slots[nextIndex]
+                self:RefreshGearSelection()
+            end)
+            gear.countButtons[i] = button
+        end
+        if button then
+            button:SetShown(active)
+            if active then
+                button.label:SetText(label .. " " .. (key=="bank" and not owned.bankScanned and "?" or #buckets[key]))
+                button:SetEnabled(#buckets[key]>0)
+            end
+        end
+    end
+    gear.countHeight = active and 28 or 0
+end
+
 function UI:LayoutGearWorkspace()
     local gear = self.gearFrame
     if not gear or not gear:IsShown() then return end
     local width, height = gear:GetWidth(), gear:GetHeight()
     if width <= 0 or height <= 0 then return end
     local density = self:GetDensityMetrics()
-    local signature = table.concat({ width, height, density }, ":")
+    local inset = gear.countHeight or 0
+    if inset > 0 then
+        local span = math.max(1, math.floor((width - 12) / 4))
+        for index, button in ipairs(gear.countButtons) do
+            button:SetWidth(span)
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", gear, "TOPLEFT", (index-1)*(span+4), 0)
+        end
+    end
+    height = height - inset
+    local signature = table.concat({ width, height, density, inset }, ":")
     if gear.layoutSignature == signature then return end
     gear.layoutSignature = signature
     local gap = height >= 350 and 5 or 3
@@ -10034,7 +10087,7 @@ function UI:LayoutGearWorkspace()
     local centerWidth = math.min(clamp(math.floor(width * 0.30), 204, 326), math.floor(width / 2))
     local sideWidth = math.max(1, math.floor((width - centerWidth - 24) / 2))
     local weaponWidth = math.max(1, math.floor((width - 2 * gap) / 3))
-    layoutPaperDoll(gear, gear.slots, sideWidth, weaponWidth, size, gap, top)
+    layoutPaperDoll(gear, gear.slots, sideWidth, weaponWidth, size, gap, top + inset)
     for _, button in pairs(gear.slots) do layoutGearSlotText(button) end
     local summary, preview = gear.summary, gear.preview
     summary:SetWidth(centerWidth)
@@ -10046,7 +10099,7 @@ function UI:LayoutGearWorkspace()
     summary.findButton:SetWidth(findWidth)
     summary.detailsButton:SetWidth(math.min(68, actionsWidth - findWidth))
     preview:SetWidth(math.min(292, centerWidth))
-    preview:SetPoint("TOP", gear, "TOP", 0, -top)
+    preview:SetPoint("TOP", gear, "TOP", 0, -top-inset)
     preview:SetPoint("BOTTOM", summary, "TOP", 0, 8)
     self:RefreshGearPreview()
     return true
@@ -10075,10 +10128,19 @@ function UI:RefreshGearSelection()
             local view = self:GetLevelingGearView(data, "gear")
             local lines = {}
             for _, purpose in ipairs(view.purposeRows or {}) do lines[#lines + 1] = purpose.purpose .. " " .. purpose.verdict:lower() end
+            local assessment = data.gearAdvice
+            if assessment and assessment.assessment then
+                if assessment.assessment == "pending" then lines = {} end
+                table.insert(lines, 1, assessment.today)
+                if assessment.ownedChoice then lines[#lines+1] = assessment.ownedChoice end
+                if assessment.basis then lines[#lines+1] = assessment.basis end
+            end
             if #lines == 0 then lines[1] = view.today end
             if data.gearAction then
-                lines[#lines + 1] = view.tileAction
-                for _, piece in ipairs(data.gearAction.incoming or {}) do lines[#lines + 1] = piece.name end
+                if not (assessment and assessment.assessment) then lines[#lines + 1] = view.tileAction end
+                for _, piece in ipairs(data.gearAction.incoming or {}) do
+                    lines[#lines + 1] = piece.name .. (piece.state == "bank" and " · Bank" or piece.state == "bag" and " · Bags" or "")
+                end
             end
             appendText(lines, view.comparisonDetail)
             appendText(lines, view.personalScope)
@@ -10093,7 +10155,8 @@ function UI:RefreshGearSelection()
             local rating = data.item_id and summary.rating:GetText()
             summary.rating:SetText((rating and rating ~= "" and (rating .. "\n") or "") .. "Next · " .. nextStep)
         end
-        summary.rating:SetShown(data.item_id ~= nil or data.gearAction ~= nil or nextStep ~= nil)
+        summary.rating:SetShown(data.item_id ~= nil or data.gearAction ~= nil or nextStep ~= nil
+            or data.gearAdvice and data.gearAdvice.assessment ~= nil)
         if data.item_id then
             self:SetItemButton(summary.itemButton, data.item_id, summary.itemName, data.name, data.item and data.item.quality, data, "gear")
         else
@@ -10180,7 +10243,7 @@ function UI:RequestGearAdvice(selection, phase, level, owned, priority, target)
         return self:IsWindowRequested() and self.gearPreparation == owner and self.currentOwned == owned
     end
     service:StartPreparation(request, owner.signature, function(checkpoint, progress)
-        local key = self:PreparedViewKey("gear", selected, phase, level, nil, owned, nil, target)
+        local key = self:PreparedViewKey("gear", selected, phase, level, nil, owned, phase ~= LEVELING_PHASE_KEY and (owned.bankScanned and "advisor/bank" or "advisor/unknown") or nil, target)
         local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint, nil, "gear")
         if saved and type(saved.rows) == "table" and saved.scoreResolved and self:CanPublishOwned(owned) then
             for _, row in ipairs(saved.rows) do row.usesGearRating = true end
@@ -10227,6 +10290,12 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress, target)
     table.sort(ignored)
     local key = table.concat({selection.class, selection.spec, phase, level, self:GetProgressionCacheKey(),
         versions.access or 0, table.concat(ignored, ","), self.questRevision or 0}, "/")
+    -- A first verified empty bank changes confidence without changing any
+    -- physical gear. Only the assessment needs a different cache entry.
+    if phase ~= LEVELING_PHASE_KEY then
+        key = key .. (owned.bankScanned and "/bank" or "/unknown")
+            .. (owned.inventoryIncomplete and "/incomplete" or "/readable")
+    end
     local cache = self.gearRatingCache
     if not cache or cache.fingerprint ~= fingerprint or cache.revision ~= revision or cache.observed ~= observed then
         cache = {fingerprint = fingerprint, revision = revision, observed = observed, requests = {}, order = {}}
@@ -10264,6 +10333,9 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress, target)
             row.gearAction = action
         end
         row.gearAdvice = BigBiSList.Widgets:EquippedAdvice(row, {}, selection.spec, player)
+        if phase ~= LEVELING_PHASE_KEY then
+            BigBiSList.Widgets:AssessGearSlot(row, row.gearAdvice, owned, liveContext)
+        end
         if progress then
             if update then self:AdvanceUpdateProgress(update) end
             progress.contentVersion = (progress.contentVersion or 0) + 1
@@ -10311,6 +10383,7 @@ function UI:RenderGearTab()
         self.emptyLabel:Hide()
         for _, button in ipairs(self.emptyActions or {}) do button:Hide() end
         gear:SetShown(not self.inspectorExclusive)
+        self:UpdateGearCounts(rows, self.currentOwned)
         self.contentScroll:Hide()
         if gear.renderedRows ~= rows or gear.renderedVersion ~= (request and request.contentVersion) then
             gear.renderedVersion = request and request.contentVersion
@@ -13909,23 +13982,16 @@ function UI:PrepareRememberedWorkspace()
     self.workspaceRequested = true
     self.workspaceStartedAt = self.workspaceStartedAt or GetTime()
     self:ValidateSelection()
-    local selection = self:GetSelection()
-    local mode = self:IsLevelingMode() and "leveling" or "endgame"
-    local plan = {}
-    local function append(currentMode, remembered)
-        local tabs = currentMode == "leveling" and LEVELING_TAB_NAMES
-            or selection.phase == "raid-1" and {"Equipped", "Wishlist"} or ENDGAME_TAB_NAMES
-        for _, tab in ipairs(tabs) do
-            if tab ~= "Enhance" and tab == remembered then plan[#plan + 1] = {tab, currentMode} end
-        end
-        for _, tab in ipairs(tabs) do
-            if tab ~= "Enhance" and tab ~= remembered then plan[#plan + 1] = {tab, currentMode} end
-        end
+    -- A remembered tab is a navigation preference. Its request is created
+    -- by the visible tab after the player opens the window.
+    self.workspacePlan = {}
+    local bundle, selection = BigBiSListData.guide_index, self:GetSelection()
+    if self:IsLevelingMode() and normalizeTabName(selection.tab) == "Gear Guide"
+        and not (bundle and bundle.classes and bundle.classes[selection.class]) then
+        -- Without a usable packaged page, resolve only the active class's
+        -- Leveling fallback routes so the first click has a destination.
+        self.workspacePlan[1] = {"Gear Guide", "leveling"}
     end
-    append(mode, normalizeTabName(selection.tab))
-    local other = mode == "leveling" and "endgame" or "leveling"
-    append(other, other == "endgame" and "By Slot" or selection.lastTabs and selection.lastTabs[other])
-    self.workspacePlan = plan
     self:ScheduleWorkspacePreparation()
     return true
 end
@@ -13962,9 +14028,10 @@ function UI:ScheduleWorkspacePreparation()
             self.workspaceSettled = true
             if not self:IsWindowRequested() then self.workspaceRequested = nil end
         end
+        -- The shared owned-item producer also restores first-draw advice
+        -- for external hosts. It yields to foreground work and combat.
         local highlights = BigBiSList.AcquisitionHighlights
         if highlights and highlights.WarmOwnedAdvice then highlights:WarmOwnedAdvice(owned) end
-        if not self.frame then self:CreateMainFrame(true, true) end
     end, function() return self.workspacePlan ~= nil end, nil, false, function(job)
         self.workspacePreparation = nil
         if job.state == "failed" then

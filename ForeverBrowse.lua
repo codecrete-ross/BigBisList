@@ -3528,6 +3528,7 @@ function UI:RequestPackedGuideRows(context, filters, activity, prepare, target)
                 local bucket = scoreAndAccept(slot, progress, checkpoint)
                 query.state = "partial"
                 if bucket and viewVisible() and (not activity or target and target.unified) and not query.search and not query.reference
+                    and not (target and target.unified and self.openingGuide and any(self:GetFilters("Gear Guide").slots))
                     and (#bucket.rows > 0 or bucket.market and #bucket.market.rows > 0 or query.completedCount >= 3)
                     and current() then
                     query.first = true
@@ -4477,6 +4478,10 @@ function UI:RenderPackedGuide(context, filters, title, prepare, target)
         if search and search.exactLookup and search.job and not exact then return end
         savedSearch = search and search.exactLookup and search.validatedRestore and exact and #exact > 0
     end
+    -- A slot-filtered first page can already have all its visible rows
+    -- while the reference query finishes the other groups. Bind it once.
+    if unified and not query.done and not query.previewSlots and self.openingGuide
+        and any(filters.slots) and not query.search and not self.guideDisplay then return end
     if unified and self:TopThreeActive(filters) then
         if query.done or not rating:HasSavedViews() then self:RenderLevelingTopThree(query, target, context, filters, title) end
         return
