@@ -29,6 +29,11 @@ return function(H, ui, addon, rating, selection, fault)
         for key, frame in pairs(ui) do
             if type(frame)=="table" and frame.scripts then names[frame]=key end
         end
+        local function describe(frame)
+            if names[frame] then return names[frame] end
+            if type(frame.name)=="string" then return frame.name end
+            return frame.kind or "Frame"
+        end
         for index, frame in ipairs(H.frames) do
             local actions={}
             for _,event in ipairs({"OnClick","OnMouseDown","OnMouseUp","OnEnter","OnTabPressed","OnValueChanged","OnMouseWheel"}) do
@@ -38,8 +43,7 @@ return function(H, ui, addon, rating, selection, fault)
                 local parent=frame
                 while parent and parent~=ui.frame do parent=parent.parent end
                 if parent then
-                    print("control",label,index,names[frame] or frame.name or frame.kind,
-                        names[frame.parent] or frame.parent.name or frame.parent.kind,
+                    print("control",label,index,describe(frame), describe(frame.parent),
                         frame:GetLeft(),frame:GetBottom(),frame:GetWidth(),frame:GetHeight(),
                         tostring(frame:IsEnabled()),tostring(frame.selected==true),table.concat(actions,","))
                 end

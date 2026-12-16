@@ -488,7 +488,8 @@ function UI:RefreshComparisonPool(force)
             pinned.stat_guide_badge, pinned.guide_note = context.stat_guide_badge, context.guide_note
             pinned.recommendation_summary = pinned.guide_note
         elseif context.item_id and state.phase ~= "raid-1" then
-            pinned.history = addon:GetRecommendationHistory(context.item_id, state.class, state.spec, state.phase, state.slot)
+            pinned.history = context.history or addon:GetRecommendationHistory(context.item_id, state.class, state.spec,
+                state.phase, state.slot, context.stat_identity, nil, context.inventorySlotId)
         end
         if not state.compact then state.pinned[#state.pinned + 1] = pinned end
     end

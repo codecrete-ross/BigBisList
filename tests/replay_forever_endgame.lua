@@ -94,13 +94,29 @@ local function visibleFrame(entry)
     end
 end
 local heading = assert(visibleFrame(header), "Head heading not bound")
+-- The candidate comes from the local shortlist even when another addon has
+-- populated a global of the same name.
+local priorRanked = _G.ranked
+_G.ranked = {published_pick={source="unrelated", id=-1}}
 heading.compareButton:Click()
 settle()
+_G.ranked = priorRanked
 local comparison = assert(ui.slotComparison)
 assert(comparison.compact and comparison.ownership == "recommended" and comparison.sort == "comparison")
 assert(comparison.reference.item_id == 22223, "wrong worn Head baseline")
 assert(comparison.purposeLabel == "Damage" and #comparison.pinned == 0)
 assert(ui.comparisonScope.fullText:find(level == 58 and "estimate" or "Level 60", 1, true))
+local checked = 0
+for _, row in ipairs(comparison.rows) do
+    local pick = row.published_pick
+    if pick and row.stat_identity == pick.identity then
+        local claim = row.bestUse and row.bestUse.published_pick
+        assert(claim and claim.source == pick.source and claim.id == pick.id and claim.identity == pick.identity,
+            "Compare lost its selected Guide source for " .. row.item_id)
+        checked = checked + 1
+    end
+end
+assert(checked > 0, "No published comparison claim was exercised")
 local counts = {recommended = #comparison.rows}
 local function deltaOrder()
     local prev, tail = math.huge, false

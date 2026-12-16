@@ -6740,7 +6740,15 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
         local item, ownership = self:GetItemData(facts.id), entry.ownership
         local link = ownership and ownership.item_link or facts.variant_link
         local use, badge, activeUse, guideNote
-        if item then
+        local ranked = shortlist and shortlist[facts.key]
+        local pick = ranked and ranked.published_pick
+        if options and not pick and not leveling then
+            local evidence = service:GetPublishedSituations(className, specName, phase, facts.id, link, nil, nil,
+                pool.slot, definition.inventorySlotId)
+            pick = evidence and evidence.recommendation
+        end
+        -- A published claim can exist without a legacy item record.
+        if item or pick then
             if leveling then
                 use = self:GetItemBestLevelingUseForSpec(facts.id, className, specName, scoring.level, {pool.slot}, scoring.race, link)
                 if use then
@@ -6749,7 +6757,7 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
                 end
             else
                 local history = self:GetRecommendationHistory(facts.id, className, specName, phase, pool.slot, facts.key,
-                    ranked and ranked.published_pick, definition.inventorySlotId)
+                    pick, definition.inventorySlotId)
                 local selected = history.selected
                 local cell = selected and selected.matched and selected or history.latest_earlier
                 if selected and selected.matched then use = selected.use end
@@ -6760,7 +6768,6 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
             end
         end
         if use and use.scoring_basis == "active_build" then activeUse = use end
-        local ranked = shortlist and shortlist[facts.key]
         local data = {
             item_id = facts.id, item_link = link, name = link and link:match("|h%[(.-)%]|h") or facts.name, item = item,
             variant_id = facts.variant_id, stat_identity = facts.key, stat_rank = referencePool.byVariant[facts.key] or entry,
@@ -6776,12 +6783,7 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
             data.slotKey = physical
             data.slotRank = ranked and ranked.slotRank
             data.guide_bis = ranked and ranked.guide_bis
-            data.published_pick = ranked and ranked.published_pick
-            if not data.published_pick and not leveling then
-                local evidence = service:GetPublishedSituations(className, specName, phase, facts.id, link, nil, nil,
-                    pool.slot, definition.inventorySlotId)
-                data.published_pick = evidence and evidence.recommendation
-            end
+            data.published_pick, data.inventorySlotId = pick, definition.inventorySlotId
             data.stat_rank = service:GetPackedGuideEntry(guide, pool.slot, facts.key) or data.stat_rank
             data.purposeLabel = options.purposeLabel
             data.baselineEligible = not ownership or ownership.state ~= "equipped" or equippedTarget == ownership
@@ -6815,7 +6817,10 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
             if row.published_pick and not compared[key] then
                 local unscored = {}
                 for field, value in pairs(row) do unscored[field] = value end
-                unscored.slotKey = physical
+                unscored.slotKey, unscored.inventorySlotId = physical, definition.inventorySlotId
+                local history = self:GetRecommendationHistory(row.item_id, className, specName, phase,
+                    row.slot, key, row.published_pick, definition.inventorySlotId)
+                unscored.bestUse = history.selected and history.selected.use
                 rows[#rows + 1] = unscored
             end
         end

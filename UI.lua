@@ -11861,7 +11861,8 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
     for rowIndex, ranking in ipairs(rankings) do
         cell(ranking.spec or ranking.spec_name or "Spec", 0, 32 + rowIndex * 22, specWidth, ranking.spec == selection.spec, ranking.spec or ranking.spec_name)
         local history = BigBiSList.GetRecommendationHistory and BigBiSList:GetRecommendationHistory(itemId, selection.class, ranking.spec, selection.phase, data and data.slot,
-            data and (data.variant_id or data.stat_identity), data and ranking.spec == selection.spec and data.published_pick or nil)
+            data and (data.variant_id or data.stat_identity), data and ranking.spec == selection.spec and data.published_pick or nil,
+            data and data.inventorySlotId)
         for phaseIndex, phase in ipairs(phases) do
             local phaseCell = (ranking.phases or ranking.phase_rankings or {})[phase]
             local label = type(phaseCell) == "table" and (phaseCell.short_label or phaseCell.label) or phaseCell
