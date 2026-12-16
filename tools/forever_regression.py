@@ -5893,11 +5893,11 @@ def wishlist_sort_controls(out, lua, runtime, inputs):
         "                return aValue > bValue",
     )])
     stale = mutation_copy(runtime, out, "leave-wishlist-order-pending", "UI.lua", [(
-        "    if sortKey == \"__direction\" then\n"
-        "        state.sortDirection = state.sortDirection == \"asc\" and \"desc\" or \"asc\"\n"
+        "    if sortKey == \"__asc\" or sortKey == \"__desc\" then\n"
+        "        state.sortDirection = sortKey:sub(3)\n"
         "        self:RefreshListChoice(\"sort\", \"presentation\"); return\n    end",
-        "    if sortKey == \"__direction\" then\n"
-        "        state.sortDirection = state.sortDirection == \"asc\" and \"desc\" or \"asc\"\n"
+        "    if sortKey == \"__asc\" or sortKey == \"__desc\" then\n"
+        "        state.sortDirection = sortKey:sub(3)\n"
         "        C_Timer.After(0.05, function() self:RefreshListChoice(\"sort\", \"presentation\") end); return\n    end",
     )])
     results = []

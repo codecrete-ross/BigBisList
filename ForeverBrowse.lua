@@ -4809,13 +4809,19 @@ function UI:RenderRaidTier(selection, filters)
             or not selected(filters.zones, filters.zone, route and route.activity)
             or not selected(filters.reputations, filters.reputation, route and route.reputation)
             or state.newOnly and (not route or not route.new) then return false end
-        local owned = filters.ownedItems and filters.ownedItems.variants
-        local location = owned and owned[row.stat_identity]
-        row.owned, row.ownership_state = location ~= nil, location
+        local owned = filters.ownedItems or {}
+        local location = owned.variants and owned.variants[row.stat_identity]
+        if not location and not row.variant_id and not rating:IsUnresolvedVariant(row.item_id) then
+            location = owned[row.item_id]
+        end
+        if not location then
+            location = (owned.inventoryIncomplete or owned.variantUnknownItems and owned.variantUnknownItems[row.item_id])
+                and "unknown" or "missing"
+        end
+        row.owned, row.ownership_state = location ~= "missing" and location ~= "unknown", location
         local wanted = filters.ownedState
-        if wanted and wanted ~= "all" and not (wanted == "owned" and location or wanted == "missing" and not location
-            or location == wanted) then return false end
-        if filters.hideIgnored and filters.ignoredItems and filters.ignoredItems[row.item_id] then return false end
+        if wanted and wanted ~= "all" and not (wanted == "owned" and row.owned or location == wanted) then return false end
+        if filters.hideIgnored and filters.ignoredItems and filters.ignoredItems[tostring(row.item_id)] then return false end
         local search = (filters.search or ""):lower()
         if search ~= "" then
             local link = search:match("(item:%d+[^|%s]*)")
@@ -4977,7 +4983,7 @@ function UI:RenderRaidTier(selection, filters)
         if not next(groups) then note(top and "No supported rankings for this selection." or "No supported routes for this selection.") end
         for _, name in ipairs(keys(groups)) do
             local bucket = groups[name]
-            if next(bucket) or grouping == "raids" then
+            if next(bucket) or grouping == "raids" and (filters.search or "") == "" then
                 local parent = section(name, name, nil, grouping == "raids" and (filters.search or "") == "")
                 if grouping == "raids" then
                     for _, gap in ipairs(tier.gaps) do
@@ -5035,6 +5041,22 @@ function UI:RenderRaidTier(selection, filters)
                 end
             end
         end
+    end
+    if (filters.search or "") ~= "" then
+        local filtered = self:NewListRenderModel()
+        filtered.raid, filtered.columnMode, filtered.rowCount = true, model.columnMode, model.rowCount
+        local keep = {}
+        for _,entry in ipairs(model.entries) do
+            if entry.kind == "section" and entry.count > 0 then keep[entry.sectionKey] = true end
+        end
+        for _,entry in ipairs(model.entries) do
+            if entry.sectionKey and keep[entry.sectionKey] then
+                if entry.kind == "section" then filtered.hasSections, entry.defaultCollapsed = true, false end
+                self:AddListRenderEntry(filtered, entry)
+            end
+        end
+        model = filtered
+        if model.rowCount == 0 then note("No matching items. Clear search or change the filters.") end
     end
     model.resultText = "Raid Tier 1 · " .. model.rowCount .. " records"
     self:RenderListModel(model)

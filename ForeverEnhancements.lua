@@ -486,6 +486,16 @@ function UI:PrepareEnchantScores(sections, owned, selection, purpose, build)
 end
 
 local summaryKeys = {"missingEnchant","upgrade","missingSupply"}
+local buildOptions = {["Paladin/Retribution"]={"all","deep-ret","spell-shock"}, ["Druid/Feral dps"]={"all","hybrid"}}
+local function currentBuild(selection, state)
+    local options = buildOptions[selection.class.."/"..selection.spec]
+    for _, key in ipairs(options or {}) do
+        if state.build == key then return key, options end
+    end
+    state.build = "all"
+    return "all", options
+end
+
 function UI:EnhancementControls(optional)
     self.supplyButtons = self.supplyButtons or {}
     local state = self:GetViewState("Enhance")
@@ -505,7 +515,7 @@ function UI:EnhancementControls(optional)
         optional[#optional+1] = button
     end
     local s = self:GetSelection()
-    local options = ({["Paladin/Retribution"]={"all","deep-ret","spell-shock"},["Druid/Feral dps"]={"all","hybrid"}})[s.class.."/"..s.spec]
+    local _, options = currentBuild(s, state)
     if options then
         local button = self.supplyButtons.build
         if not button then
@@ -531,7 +541,7 @@ function UI:RenderForeverEnhancements()
     if not profile then return self:RenderEmpty("No published recommendations for this selection.") end
     local checkpoint = rating:GetWorkCheckpoint() or function() end
     local purpose, sections = self:GetBisPurpose(s), {}
-    local build = state.build or "all"
+    local build = currentBuild(s, state)
     if state.type == "consumable" then self.enhancementKey = nil end
     enchantRows(profile,owned,purpose,build,sections,checkpoint)
     local seconds = supplyRows(profile,owned,sections,checkpoint)

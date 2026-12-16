@@ -64,6 +64,18 @@ return function(H, ui, addon, rating)
         if entry.data and entry.data.item_id == 17064 then ring = entry.data end
     end
     assert(ring and ring.discoveryPending, "Search did not expose exact provisional item")
+    local probe = ui:BuildFilterPayload()
+    probe.ownedItems = {[17064]="equipped", variants={}, variantUnknownItems={[17064]=true}}
+    probe.ownedState = "missing"
+    ui:RenderRaidTier(selection,probe)
+    assert(ui.renderModel.rowCount==0,"Equipped trinket shown as missing before its link arrived")
+    probe.ownedItems.variants["17064"]="equipped"
+    ui:RenderRaidTier(selection,probe)
+    assert(ui.renderModel.rowCount==0,"Equipped trinket shown as missing after its link arrived")
+    probe.ownedState,probe.hideIgnored,probe.ignoredItems="all",true,{["17064"]=true}
+    ui:RenderRaidTier(selection,probe)
+    assert(ui.renderModel.rowCount==0,"Saved hide key ignored")
+    ui:RenderRaidTier(selection,ui:BuildFilterPayload())
     ui:ShowInspectorFor(17064, ring, "phase"); H.settle()
     assert(ui.detailsWidgetPools.text[1].title:GetText() == "Acquisition")
     assert(ui:OpenSlotComparison(ring, "phase")); H.settle()

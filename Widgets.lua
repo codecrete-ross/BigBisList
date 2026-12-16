@@ -155,7 +155,8 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         elseif conditional then
             qualify(decision.comparisonTrace and decision.comparisonTrace.hasEffects and "Effect unmodeled" or "Estimated", 6)
         end
-        rows[#rows + 1] = {id = evaluation.id, purpose = labels[evaluation.id] or evaluation.label or "Damage",
+        rows[#rows + 1] = {id = evaluation.id, purpose = labels[evaluation.id] or evaluation.label
+            or (evaluation.id == "damage" and "Damage" or "Assessment"),
             verdict = verdict, tone = tone, uncertain = conditional or pending or missing,
             result = decision, projection = projection, baseline = evaluation.baseline, effectDetail = effectDetail,
             comparisonBasis = basis or view and not projection and view.comparisonBasis or comparisonBasis(decision)}

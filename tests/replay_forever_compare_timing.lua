@@ -90,7 +90,7 @@ return function(H, addon, fps, seconds, level, mode)
         end
     end
     trace("bis_first_viewport", shortlist)
-    click("heading_compare", function() heading:Click() end)
+    click("heading_compare", function() heading.compareButton:Click() end)
     trace("heading_compare_viewport", compared)
     click("back_to_bis", function() ui.comparisonBackButton:Click() end)
     trace("back_to_bis_viewport", shortlist)

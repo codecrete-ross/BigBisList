@@ -5489,6 +5489,39 @@ function RECOMMENDATION.useFitsContext(addon, use, targetPhase)
             use.content_phase and phaseIndex(use.content_phase) or addon:GetAvailabilityPhaseIndex(targetPhase)))
 end
 
+-- Published Guide history and Wishlist use the same exact claims. The
+-- compact use table still supplies phases without a published profile.
+function RECOMMENDATION.publishedUses(addon, index, className, specName, phase, itemId)
+    local slots = addon.isForever and addon:GetPublishedGear(className, specName, phase)
+    if not slots then return end
+    index.publishedHistory = index.publishedHistory or {}
+    local byItem = index.publishedHistory[slots]
+    if not byItem then
+        byItem = {}
+        for _, slot in ipairs(SLOT_ORDER) do
+            for _, claim in ipairs(slots[slot] or {}) do
+                local items = byItem[claim.item] or {}
+                items[#items+1] = claim
+                byItem[claim.item] = items
+            end
+        end
+        index.publishedHistory[slots] = byItem
+    end
+    return byItem[itemId] or {}, slots
+end
+
+function RECOMMENDATION.claimUse(className, specName, phase, claim)
+    local source = BigBiSListData.published_gear.sources[claim.source]
+    local rank = claim.guide_rank or claim.grade
+    local condition = claim.condition
+    return {class=className, spec=specName, phase=phase, phaseIndex=phaseIndex(phase),
+        item_id=claim.item, slot=claim.slot, variant_id=claim.identity, rank=claim.order,
+        rank_group=claim.rank_group, rank_label=rank, source_url=source and source.url,
+        published_pick=claim, context=condition, guide_evidence={{guide_phase=phase, rating_phase=phase,
+            original_rating=rank, grade=claim.rank_group=="bis" and 1 or (claim.kind=="ranked" and 2 or nil),
+            conditions=condition and {condition} or {}, source_url=source and source.url}}}
+end
+
 function BigBiSList:GetRecommendationHistory(itemId, className, specName, targetPhase, slot, variantId)
     itemId = tonumber(itemId)
     targetPhase = targetPhase or self:GetCurrentPhaseKey()
@@ -5509,23 +5542,46 @@ function BigBiSList:GetRecommendationHistory(itemId, className, specName, target
         history.phases[phase] = cell
         history.phase_cells[#history.phase_cells + 1] = cell
     end
+    local published = {}
+    local function record(use, fact)
+        local cell = history.phases[fact.phase]
+        if not cell then return end
+        cell.matched = true
+        cell.uses[#cell.uses + 1] = use
+        cell.evidence[#cell.evidence + 1] = fact.evidence
+        cell.use = cell.use or use
+        if fact.evidence.guide_phase == fact.phase then
+            cell.direct_evidence[#cell.direct_evidence + 1] = fact.evidence
+            cell.direct_use = cell.direct_use or use
+        end
+        cell.rank_group = fact.rank_group
+    end
+    local allowed = RECOMMENDATION.slots(slot)
+    for _, phase in ipairs(PHASE_ORDER) do
+        local claims, slots = RECOMMENDATION.publishedUses(self, index, className, specName, phase, itemId)
+        if claims then
+            published[phase] = true
+            local cell = history.phases[phase]
+            cell.published = true
+            if not slot then cell.status = "not_listed" end
+            for _, name in ipairs(allowed or {}) do
+                if slots[name] then cell.status = "not_listed" end
+            end
+            for _, claim in ipairs(claims) do
+                if claim.identity == (variantId or tostring(itemId))
+                    and (not slot or slotListContains(allowed, claim.slot))
+                    and (not claim.faction or claim.faction == "Both" or claim.faction == self:GetPlayerFactionName()) then
+                    local use = RECOMMENDATION.claimUse(className, specName, phase, claim)
+                    record(use, RECOMMENDATION.facts(use)[1])
+                end
+            end
+        end
+    end
     for _, use in ipairs(self:GetItemUses(itemId, targetPhase)) do
         if use.class == className and use.spec == specName and (not variantId or (use.variant_id or tostring(itemId)) == variantId)
-            and (not slot or slotListContains(RECOMMENDATION.slots(slot), use.slot))
-            and RECOMMENDATION.useFitsContext(self, use, targetPhase) then
+            and (not slot or slotListContains(allowed, use.slot)) and RECOMMENDATION.useFitsContext(self, use, targetPhase) then
             for _, fact in ipairs(RECOMMENDATION.facts(use)) do
-                local cell = history.phases[fact.phase]
-                if cell then
-                    cell.matched = true
-                    cell.uses[#cell.uses + 1] = use
-                    cell.evidence[#cell.evidence + 1] = fact.evidence
-                    cell.use = cell.use or use
-                    if fact.evidence.guide_phase == fact.phase then
-                        cell.direct_evidence[#cell.direct_evidence + 1] = fact.evidence
-                        cell.direct_use = cell.direct_use or use
-                    end
-                    cell.rank_group = fact.rank_group
-                end
+                if not published[fact.phase] then record(use, fact) end
             end
         end
     end
@@ -5704,16 +5760,14 @@ function BigBiSList:GetWishlistExpansionSummary(itemId, className, selectedSpec,
     local slotSeen = {}
     local slots = {}
     local bestClassUse
-    for _, use in ipairs(self:GetItemUses(itemId, selectedPhaseKey)) do
-        if use.class == className and (not variantId or (use.variant_id or tostring(itemId)) == variantId)
-            and FILTER_FACETS.useMatchesProgressionContext(use, selectedPhaseKey) then
-            local specPhases = ensurePath(usesBySpecPhase, use.spec)
-            if FILTER_FACETS.wishlistUseIsBetter(use, specPhases[use.phase]) then
-                specPhases[use.phase] = use
-            end
-            addUnique(slots, slotSeen, use.slot)
-            if FILTER_FACETS.wishlistUseIsBetter(use, bestClassUse) then
-                bestClassUse = use
+    for _, spec in ipairs(FILTER_FACETS.orderedClassSpecNames(index, className, selectedSpec)) do
+        local history = self:GetRecommendationHistory(itemId, className, spec, selectedPhaseKey, nil, variantId)
+        for _, cell in ipairs(history.phase_cells) do
+            for _, use in ipairs(cell.uses) do
+                local specPhases = ensurePath(usesBySpecPhase, spec)
+                if FILTER_FACETS.wishlistUseIsBetter(use, specPhases[cell.phase]) then specPhases[cell.phase] = use end
+                addUnique(slots, slotSeen, use.slot)
+                if FILTER_FACETS.wishlistUseIsBetter(use, bestClassUse) then bestClassUse = use end
             end
         end
     end

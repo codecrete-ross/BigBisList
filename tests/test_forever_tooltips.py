@@ -1149,7 +1149,7 @@ assert(contents:find("Worn sword\n+92 points", 1, true), contents)
 local calculation
 for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
     if block:IsVisible() and block.title:GetText():find("Rank and calculation", 1, true) then
-        block:Click()
+        block.header:Click()
         calculation = block.body:GetText()
     end
 end

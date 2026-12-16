@@ -820,6 +820,12 @@ function UI:BindComparisonRow(row, entry, pinned)
             or swap and swap.delta == 0 and "Sidegrade"
             or swap and swap.delta and (addon.ForeverGearRating:EstimateSwapPoints(swap.delta)
                 .. "\n" .. (swap.delta > 0 and "Upgrade" or "Downgrade")) or "Unavailable"
+        if swap and swap.delta and swap.delta ~= 0 and not data.is_reference and swap.status ~= "loading"
+            and not swap.defenseUnconfirmed and columns.evidence.width <= 106 then
+            local direction = swap.delta > 0 and "Upgrade" or "Downgrade"
+            local qualifier = effect and "Proc dependent" or swap.conditional and "Conditional"
+            change = direction .. "\n" .. (qualifier or addon.ForeverGearRating:EstimateSwapPoints(swap.delta))
+        end
         local grade, r, g, b = widgets:PublishedGuideRank(data.published_pick)
         setCell(row.rankText, grade, columns.rank.x, columns.rank.width, entry.height, 2)
         row.rankText:SetTextColor(r, g, b)

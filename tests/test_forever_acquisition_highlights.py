@@ -647,7 +647,7 @@ assert(detail:find("Damage downgrade", 1, true) and not detail:find("Fixture gea
 local calculation
 for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
     if block:IsVisible() and block.title:GetText():find("Rank and calculation", 1, true) then
-        block:Click()
+        block.header:Click()
         calculation = block.body:GetText()
     end
 end

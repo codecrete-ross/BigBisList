@@ -141,14 +141,14 @@ local function publication(value, firstOrder)
         ("Wishlist sorted rows disagree with the chosen order: %s expected %s or %s, observed %s"):format(
             value, wanted, tostring(firstOrder), displayed))
     if pane == "M" then
-        assert(menu.dropdown == ui.sortDropdown and menu.numButtons == #choices + 1,
+        assert(menu.dropdown == ui.sortDropdown and menu.numButtons == #choices + 2,
             "The displayed native menu is missing a Wishlist sort choice")
         for _, choice in ipairs(choices) do
             local button = assert(options[choice])
             assert(ready(button) and button:GetText() == labels[choice] and button.check:IsShown() == (sort == choice),
                 "The native menu lost the checked sort choice")
         end
-        assert(options.__direction:GetText() == (direction == "asc" and "Ascending" or "Descending"),
+        assert(options.__asc.check:IsShown() == (direction == "asc") and options.__desc.check:IsShown() == (direction ~= "asc"),
             "The native menu lost the direction choice")
     end
     return value .. ":" .. displayed
@@ -171,7 +171,7 @@ local function controlFor(action)
         return
     end
     if not menu:IsVisible() then return end
-    return menuChoice(ui.sortDropdown, function(value) return value == (action == "direction" and "__direction" or action) end)
+    return menuChoice(ui.sortDropdown, function(value) return value == (action == "direction" and (ui:GetViewState().sortDirection == "asc" and "__desc" or "__asc") or action) end)
 end
 
 local function perform(before, action, step, recording)

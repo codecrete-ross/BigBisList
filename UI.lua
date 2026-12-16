@@ -3945,8 +3945,10 @@ function UI:GetResizeBounds()
         parentHeight = GetScreenHeight()
     end
 
-    local maxWidth = math.floor((parentWidth or DEFAULT_WIDTH) - RESIZE_SCREEN_MARGIN)
-    local maxHeight = math.floor((parentHeight or DEFAULT_HEIGHT) - RESIZE_SCREEN_MARGIN)
+    local scale = self.frame and self.frame:GetScale() or 1
+    if scale <= 0 then scale = 1 end
+    local maxWidth = math.floor((parentWidth or DEFAULT_WIDTH) / scale - RESIZE_SCREEN_MARGIN)
+    local maxHeight = math.floor((parentHeight or DEFAULT_HEIGHT) / scale - RESIZE_SCREEN_MARGIN)
     maxWidth = math.max(1, maxWidth)
     maxHeight = math.max(1, maxHeight)
 
@@ -3975,12 +3977,13 @@ end
 
 function UI:RestoreWindow()
     local window = accountDB().profile.window
+    self.frame:SetScale(window.scale or 1)
+    self:ApplyResizeBounds()
     local minWidth, minHeight, maxWidth, maxHeight = self:GetResizeBounds()
     local width = clamp(window.width or DEFAULT_WIDTH, minWidth, maxWidth)
     local height = clamp(window.height or DEFAULT_HEIGHT, minHeight, maxHeight)
 
     self.frame:SetSize(width, height)
-    self.frame:SetScale(window.scale or 1)
     self.frame:ClearAllPoints()
     self.frame:SetPoint(window.point or "CENTER", UIParent, window.relativePoint or "CENTER", window.x or 0, window.y or 0)
 end
@@ -4304,7 +4307,9 @@ function UI:GetSortDropdownItems()
     end
     local state = self:GetViewState()
     if overview then return items end
-    table.insert(items, { text = state.sortDirection == "asc" and "Ascending" or "Descending", value = "__direction", notCheckable = true })
+    local direction = state.sortDirection or self:GetDefaultSortDirection(selected)
+    items[#items+1] = {text="Ascending", value="__asc", checked=direction=="asc"}
+    items[#items+1] = {text="Descending", value="__desc", checked=direction=="desc"}
     return items
 end
 
@@ -4334,8 +4339,8 @@ function UI:SelectSort(sortKey)
         state.activitySort = sortKey
         self:RefreshListChoice("activity-sort", "presentation"); return
     end
-    if sortKey == "__direction" then
-        state.sortDirection = state.sortDirection == "asc" and "desc" or "asc"
+    if sortKey == "__asc" or sortKey == "__desc" then
+        state.sortDirection = sortKey:sub(3)
         self:RefreshListChoice("sort", "presentation"); return
     end
     if state.sort ~= sortKey then
@@ -4377,29 +4382,61 @@ function UI:GetGroupingDropdownItems()
         dungeons = "Dungeons", raids = "Raids", sets = "Tier Sets", none = "Ungrouped" },
         self:GetListGrouping(tab, state, referenceOnly))
     if self:IsLevelingActivityView() and not self.levelingActivity then return items end
-    items[#items+1] = { text = "Expand all sections", value = "expand", notCheckable = true }
-    items[#items+1] = { text = "Collapse all sections", value = "collapse", notCheckable = true }
-    for _, entry in ipairs(self.renderModel and self.renderModel.entries or {}) do
-        if entry.kind == "section" then items[#items+1] = { text = "Jump to " .. entry.title, value = "jump:" .. entry.sectionKey, notCheckable = true } end
+    local model = self.renderModel
+    local source = model and (model.sourceModel or model)
+    local labels = {}
+    for _, entry in ipairs(source and source.entries or {}) do
+        if entry.kind == "section" and entry.disclosable then
+            local parent = labels[entry.parentSection]
+            local title = parent and (parent .. " / " .. entry.title) or entry.title
+            labels[entry.sectionKey] = title
+            items[#items+1] = { text = "Jump to " .. title, value = "jump:" .. entry.sectionKey, notCheckable = true }
+        end
     end
     return items
 end
 
+function UI:UpdateDisclosureControls()
+    if not self.expandSections or not self.groupDropdown then return end
+    local model = self.renderModel
+    local active = model and model.viewKey == self:GetViewKey() and model.disclosures
+    local visible = active and active.total > 0 and self.groupDropdown:IsShown() and not self.slotComparison
+    self.expandSections:SetShown(not not visible)
+    self.collapseSections:SetShown(not not visible)
+    if visible then
+        self.expandSections:SetEnabled(active.closed > 0)
+        self.collapseSections:SetEnabled(active.closed < active.total)
+        local count = model.rowCount or 0
+        if count > 0 and active.visible < count then
+            self.resultCountText:SetText(active.visible .. " of " .. count)
+        elseif count > 0 then
+            self.resultCountText:SetText(count .. (count == 1 and " result" or " results"))
+        end
+    end
+end
+
 function UI:SelectGrouping(value)
-    if value == "expand" or value == "collapse" then
-        if not self.renderModel or self.renderModel.viewKey ~= self:GetViewKey() then return end
-        local groups = {}
-        local model = self.renderModel and (self.renderModel.sourceModel or self.renderModel)
-        for _, entry in ipairs(model and model.entries or {}) do
-            if entry.kind == "section" then groups[entry.sectionKey] = value == "collapse" end
+    if value == "expand" or value == "collapse" or value:sub(1,5) == "jump:" then
+        local active = self.renderModel
+        if not active or active.viewKey ~= self:GetViewKey() then return end
+        local state = self:GetViewState()
+        local groups = copyStateValues(state.collapsedGroups)
+        local jump = value:match("^jump:(.+)$")
+        local entries = active.disclosures and active.disclosures.entries or {}
+        if jump then
+            if not entries[jump] then return end
+            local key = jump
+            while key and entries[key] do
+                groups[key] = false
+                key = entries[key].parentSection
+            end
+        else
+            for key in pairs(entries) do groups[key] = value == "collapse" end
         end
-        self:GetViewState().collapsedGroups = groups
+        state.collapsedGroups = groups
         self:RefreshListSections()
-    elseif string.sub(value, 1, 5) == "jump:" then
-        local key = string.sub(value, 6)
-        for _, entry in ipairs(self.renderModel and self.renderModel.entries or {}) do
-            if entry.sectionKey == key then self.contentScroll:SetVerticalScroll(entry.top); break end
-        end
+        local target = jump and self.renderModel.visibleSections[jump]
+        if target then self.contentScroll:SetVerticalScroll(target.top) end
     else
         if value == "dungeons" or self.IsDungeonView and self:IsDungeonView() then
             self:BeginNavigationChange("activity-overview")
@@ -4482,7 +4519,7 @@ function UI:GetNavigationContextKey()
 end
 
 function UI:ClearSelectedRow()
-    self.pendingDetailsRequest = nil
+    self.pendingDetailsRequest, self.detailsDestination = nil, nil
     self.selectedItemId = nil
     self.selectedItemData = nil
     self.selectedItemMode = nil
@@ -4960,9 +4997,15 @@ end
 
 function UI:ClearFilters()
     if self:IsRaidTier() then self:GetViewState().newOnly = nil end
+    local context = self:GetNavigationContextKey()
     self:BeginNavigationChange("filter")
     self.searchSerial = (self.searchSerial or 0) + 1
     local filters = self:GetFilters()
+    if (filters.search or "") ~= "" and self.beforeCatalogSearch and self.beforeCatalogSearch[context] then
+        self.navigationStates[context] = self.beforeCatalogSearch[context].navigation
+        self.beforeCatalogSearch[context] = nil
+        self.pendingNavigation = {restore=true}
+    end
     filters.search, filters.searchText = "", nil
     filters.sourceType = "all"
     filters.sourceTypes = {}
@@ -4988,7 +5031,9 @@ function UI:ClearFilters()
     filters.situation = "all"
 
     local tabName = normalizeTabName((self:GetSelection() or {}).tab)
-    if self:HasAvailableNowFilter(tabName) then
+    if tabName == "By Slot" and self:IsRaidTier() then
+        self:GetViewState(tabName).newOnly = false
+    elseif self:HasAvailableNowFilter(tabName) then
         self:GetViewState(tabName).availableNow = false
     elseif tabName == "Gear Guide" then
         self.levelingSlotReference = nil
@@ -6292,7 +6337,10 @@ function UI:CreateListColumnHeader(parent, yOffset, mode, header)
         local sortKey = ({item="item", rank="rank", source="source", acquisition="source", location="location", owned="owned",
             expansion="priority"})[column.key]
         if column.key == "value" then sortKey = mode == "planner" and "priority" or (mode == "enhance" and "recommendation" or nil) end
-        if guideRanks then sortKey = nil end
+        if guideRanks then
+            if column.key == "stat_rank" then sortKey = "stat_rank" end
+            if self:IsRaidTier() or not listContains(self:GetSortOptions(), sortKey) then sortKey = nil end
+        end
         if guideRanks and column.key == "stat_rank" or button.__bigBisTooltipBound then
             BigBiSList.Widgets:BindTooltip(button, guideRanks and column.key == "stat_rank"
                 and "Wowhead's published Endgame grade." or nil)
@@ -6314,7 +6362,7 @@ function UI:GetDensityMetrics()
     return compact and 40 or 56, compact and 24 or 32, compact and 1 or 2
 end
 
-function UI:HandleEntityGesture(data, mode, buttonName, owner)
+function UI:HandleEntityGesture(data, mode, buttonName, owner, destination)
     if not data then return end
     local id = data.entity_id or data.spell_id or data.item_id
     local link = data.item_link
@@ -6324,7 +6372,10 @@ function UI:HandleEntityGesture(data, mode, buttonName, owner)
     if buttonName ~= "LeftButton" then return end
     if IsShiftKeyDown and IsShiftKeyDown() and link and ChatEdit_InsertLink then ChatEdit_InsertLink(link)
     elseif IsControlKeyDown and IsControlKeyDown() and data.item_id and link and DressUpItemLink then DressUpItemLink(link)
-    elseif id then self:ShowInspectorFor(id, data, mode) end
+    elseif id then
+        self.detailsDestination = destination
+        self:ShowInspectorFor(id, data, mode)
+    end
 end
 
 function UI:ShowItemActionMenu(data, mode, owner, returnTo)
@@ -6887,6 +6938,20 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
         row.cells = {}; row.cellHovers = {}
         row.iconButton = widgets:CreateIconButton(row, iconSize)
         row.nameText = widgets:CreateWrappedLabel(row, "", "GameFontNormal")
+        row.identity = CreateFrame("Frame", nil, row)
+        row.identity:EnableMouse(true)
+        row.identity:SetScript("OnMouseUp", function(_, button)
+            if UI:IsCurrentRenderFrame(row) then UI:HandleEntityGesture(row.boundData, row.boundMode, button, row) end
+        end)
+        row.identity:SetScript("OnEnter", function()
+            if not UI:IsCurrentRenderFrame(row) then return end
+            row:SetHovered(true)
+            if row.boundEntityId then widgets:ShowBoundTooltip(row.iconButton) end
+        end)
+        row.identity:SetScript("OnLeave", function()
+            row:SetHovered(false)
+            widgets:HideTooltipFor(row.iconButton)
+        end)
         row.subText = widgets:CreateLabel(row, "", "GameFontNormalSmall")
         if BigBiSList.isForever then row.subText:SetTextColor(unpack(widgets.Theme.muted))
         else row.subText:SetTextColor(0.62, 0.62, 0.67) end
@@ -6915,7 +6980,7 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
     row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, yOffset)
     row:SetPoint("RIGHT", parent, "RIGHT", -4, 0)
     row:SetHeight(rowHeight)
-    if not retainIdentity then row.bindToken = (row.bindToken or 0) + 1 end
+    if not retainIdentity then widgets:HideTooltipFor(row.iconButton); row.bindToken = (row.bindToken or 0) + 1 end
     row.boundData = data; row.boundMode = mode; row.boundEntityId = entityId
     row.itemId = data.item_id; row.entityType = entityType; row.entityId = entityId
     row.detailData = data; row.detailMode = mode; row.columnLayout = layout
@@ -6937,6 +7002,9 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
     icon:SetPoint("LEFT", row, "LEFT", layout.item.x, 0)
     local name = row.nameText
     local nameWidth = math.max(60, layout.item.width - iconSize - 8)
+    row.identity:ClearAllPoints()
+    row.identity:SetPoint("LEFT", row, "LEFT", layout.item.x + iconSize + 8, 0)
+    row.identity:SetSize(nameWidth, rowHeight)
     name.cellWidth = nameWidth
     name:SetWidth(nameWidth)
     name.guideBounds, row.subText.guideBounds = identityOnly or data.guidePreview, data.guidePreview
@@ -7056,7 +7124,13 @@ function UI:FillDataRow(row, preparedOnly, measurements)
         if not hover then
             hover = CreateFrame("Frame", nil, row); hover:EnableMouse(true)
             hover.tooltipRow = row
-            hover:SetScript("OnMouseUp", function(_, button) UI:HandleEntityGesture(row.boundData, row.boundMode, button, row) end)
+            hover:SetScript("OnMouseUp", function(frame, button)
+                if not UI:IsCurrentRenderFrame(row) then return end
+                local target = ({rank="guide", stat_rank="guide", value="guide", expansion="guide",
+                    owned="ownership", source="route", acquisition="route", location="route", route="route",
+                    readiness="ownership", application="guide"})[frame.cellKey]
+                UI:HandleEntityGesture(row.boundData, row.boundMode, button, row, target)
+            end)
             hover:SetScript("OnEnter", function() row:SetHovered(true) end)
             hover:SetScript("OnLeave", function() row:SetHovered(false) end)
             widgets:BindTooltip(hover, function(frame, tooltip)
@@ -7188,21 +7262,23 @@ function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
         header.label:SetPoint("LEFT", header, "LEFT", 28, 0)
         header.label:SetPoint("RIGHT", header, "RIGHT", -8, 0)
         local function toggleGroup(button)
-            if not UI:IsCurrentRenderFrame(button) or UI.renderModel.viewKey ~= UI:GetViewKey() then return end
+            if not button.disclosable or not UI:IsCurrentRenderFrame(button) or UI.renderModel.viewKey ~= UI:GetViewKey() then return end
             local state = UI:GetViewState()
             state.collapsedGroups = copyStateValues(state.collapsedGroups)
             state.collapsedGroups[button.sectionKey] = not button.__bigBisBoundRenderEntry.collapsed
+            local top = UI.contentScroll:GetVerticalScroll()
             UI:RefreshListSections()
+            UI.contentScroll:SetVerticalScroll(top)
         end
-        header:SetScript("OnClick", function(button)
-            if button.openComparison and UI:IsCurrentRenderFrame(button) then
-                UI:OpenSlotComparison({slot = button.compareSlot}, button.__bigBisBoundRenderEntry.compareMode or "phase")
-            else toggleGroup(button) end
+        header:SetScript("OnClick", toggleGroup)
+        header.highlight = header:CreateTexture(nil, "BACKGROUND")
+        header.highlight:SetAllPoints()
+        header.highlight:SetColorTexture(1,.82,.28,.09)
+        header.highlight:Hide()
+        header:SetScript("OnEnter", function(button)
+            if button.disclosable then button.highlight:Show() end
         end)
-        header.toggle = CreateFrame("Button", nil, header)
-        header.toggle:SetSize(26, 28)
-        header.toggle:SetPoint("LEFT", header, "LEFT")
-        header.toggle:SetScript("OnClick", function(button) toggleGroup(button:GetParent()) end)
+        header:SetScript("OnLeave", function(button) button.highlight:Hide() end)
         header.compareButton = widgets:CreateTextButton(header, "Compare slot", 98, 28, function(button)
             local owner = button:GetParent()
             if UI:IsCurrentRenderFrame(owner) and owner.compareSlot and UI.OpenSlotComparison then
@@ -7218,8 +7294,11 @@ function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
     header:SetPoint("RIGHT", parent, "RIGHT", -4, 0)
     header.sectionKey = entry and entry.sectionKey or text
     header.compareSlot = entry and entry.compareSlot
-    header.openComparison = entry and entry.openComparison
-    header.toggle:SetShown(header.openComparison == true)
+    header.disclosable = entry and entry.disclosable
+    header.highlight:Hide()
+    header.chevron:SetShown(not not header.disclosable)
+    header:SetEnabled(not not header.disclosable)
+    widgets:BindTooltip(header, header.disclosable and (entry.collapsed and "Expand section" or "Collapse section") or nil)
     header.compareButton:SetShown(header.compareSlot ~= nil and self.OpenSlotComparison ~= nil)
     header.label:ClearAllPoints()
     header.label:SetPoint("LEFT", header, "LEFT", 28, 0)
@@ -7424,7 +7503,10 @@ function UI:GetActiveFilterChips()
     if supportsOwned and filters.ownedState and filters.ownedState ~= "all" then
         table.insert(chips, { label = "Owned: " .. ownedFilterLabel(filters.ownedState), clear = function() self:SetFilter("ownedState", "all") end })
     end
-    if self:HasAvailableNowFilter(tabName) and self:GetViewState(tabName).availableNow then
+    if tabName == "By Slot" and self:IsRaidTier() and self:GetViewState(tabName).newOnly then
+        chips[#chips+1] = {label="New this tier", clear=function() self:SetViewStateValue(nil, "newOnly", false) end}
+    end
+    if self:HasAvailableNowFilter(tabName) and (filters.search or "") == "" and self:GetViewState(tabName).availableNow then
         chips[#chips + 1] = {label = "Available now", clear = function() self:ToggleUpgradesView() end}
     end
     if tabName == "Upgrades" and filters.upgradeMode and filters.upgradeMode ~= "actual" and filters.upgradeMode ~= "candidates" then
@@ -7572,12 +7654,29 @@ function UI:ProjectListSections(model)
     display.sourceModel, display.sectionState = source, groups
     display.entries, display.cursor = {}, 2
     display.hiddenSections, display.visibleSections, display.visibleSpans = {}, {}, {}
+    local info = {total=0, closed=0, visible=0, entries={}}
+    display.disclosures = info
+    for i,entry in ipairs(source.entries) do
+        if entry.kind == "section" then
+            local child = source.entries[i+1]
+            entry.disclosable = child and (child.sectionKey == entry.sectionKey or child.parentSection == entry.sectionKey)
+            if entry.disclosable then
+                info.entries[entry.sectionKey] = entry
+                info.total = info.total + 1
+                local closed = groups and groups[entry.sectionKey]
+                if closed == nil then closed = entry.defaultCollapsed end
+                if closed then info.closed = info.closed + 1 end
+            end
+        end
+    end
     for _, entry in ipairs(source.entries) do
         local header = entry.kind == "section"
         local key = entry.sectionKey
         local hidden = display.hiddenSections[header and entry.parentSection or not header and key or nil]
         if header and hidden then display.hiddenSections[key] = hidden end
         if not hidden then
+            if entry.kind == "row" then info.visible = info.visible + 1
+            elseif entry.kind == "span" then info.visible = info.visible + entry.count end
             local collapsed = header and groups and groups[key]
             if header and (not groups or groups[key] == nil) then collapsed = entry.defaultCollapsed end
             local visible = entry
@@ -7616,6 +7715,7 @@ function UI:RefreshListSections()
         self:ApplyNavigationState(model, navigation)
     end, true)
     self:UpdateVirtualList(true, true)
+    self:UpdateDisclosureControls()
 end
 
 function UI:VisitListEntries(model, low, high, visit, lazy)
@@ -8013,6 +8113,7 @@ function UI:RenderListModel(model)
         if self.resultCountText then
             local count = model.rowCount or 0
             self.resultCountText:SetText(model.resultText or (tostring(count) .. (count == 1 and " result" or " results")))
+            self:UpdateDisclosureControls()
         end
         self:CountPerformance("modelRows", model.rowCount or 0)
         self:SetStickyHeaderMode(model.columnMode)
@@ -8189,6 +8290,7 @@ end
 function UI:RenderEmpty(message)
     self:ReleaseRenderFrames()
     self.renderModel = nil
+    self:UpdateDisclosureControls()
     self.hasRenderedContent = true
     self:RebindSelectedRowFromModel(nil)
     self:SetStickyHeaderMode(nil)
@@ -9236,6 +9338,20 @@ function UI:CreateNextUpgradeCard(parent, yOffset, action, row, height, skipTool
         row = widgets:CreateItemRow(parent, height)
         row.iconButton = widgets:CreateIconButton(row, 34)
         row.nameText = widgets:CreateWrappedLabel(row, "", "GameFontNormal")
+        row.identity = CreateFrame("Frame", nil, row)
+        row.identity:EnableMouse(true)
+        row.identity:SetScript("OnMouseUp", function(_, button)
+            if UI:IsCurrentRenderFrame(row) then UI:HandleEntityGesture(row.boundData, row.boundMode, button, row) end
+        end)
+        row.identity:SetScript("OnEnter", function()
+            if not UI:IsCurrentRenderFrame(row) then return end
+            row:SetHovered(true)
+            if row.boundEntityId then widgets:ShowBoundTooltip(row.iconButton) end
+        end)
+        row.identity:SetScript("OnLeave", function()
+            row:SetHovered(false)
+            widgets:HideTooltipFor(row.iconButton)
+        end)
         row.reasonText = widgets:CreateLabel(row, "", "GameFontHighlightSmall")
         row.sourceText = widgets:CreateLabel(row, "", "GameFontHighlightSmall")
         row.sourceText:SetTextColor(0.66, 0.79, 0.86)
@@ -9643,6 +9759,13 @@ function UI:FindGearSlotUpgrades(data)
         self:GetViewState(target).availableNow = false
         self.levelingSlotReference = {slotKey = data.slotKey, character = BigBiSList:GetCharacterDB()}
     end
+    if BigBiSList.isForever then
+        local filters, state = self:GetFilters(target), self:GetViewState(target)
+        self.searchSerial = (self.searchSerial or 0) + 1
+        filters.search, filters.searchText = "", nil
+        state.newOnly, state.groupBy = false, "slot"
+        self.dungeonFocus = nil
+    end
     self:GetFilters(target).slots = { [slot] = true }
     self:SetTab(target, "equipment-upgrades")
 end
@@ -9807,6 +9930,7 @@ local function layoutGearSummaryText(summary)
     name:SetText(name.fullText or "")
     name:SetHeight(math.max(14, name:GetStringHeight() or 0))
     local height = 8 + summary.slot:GetHeight() + 3 + name:GetHeight() + 8 + summary.findButton:GetHeight() + 8
+    if summary.statCompare and summary.statCompare:IsShown() then height = height + 34 end
     if rating:IsShown() then
         rating:SetHeight(0)
         rating:SetHeight(math.max(13, rating:GetStringHeight() or 0))
@@ -9946,13 +10070,11 @@ function UI:CreateGearWorkspace(parent)
     summary.rating = widgets:CreateWrappedLabel(summary, "", "GameFontHighlightSmall")
     summary.rating:SetPoint("TOPLEFT", summary.itemName, "BOTTOMLEFT", 0, -3)
     if BigBiSList.ForeverGearRating then
-        local compare = CreateFrame("Button", nil, summary)
-        compare:SetPoint("TOPLEFT", summary.rating, "TOPLEFT")
-        compare:SetPoint("BOTTOMRIGHT", summary.rating, "BOTTOMRIGHT")
-        compare:RegisterForClicks("LeftButtonUp")
-        compare:SetScript("OnClick", function(button)
+        local compare = widgets:CreateTextButton(summary, "Compare slot", 104, 28, function(button)
             if button:IsVisible() and summary.gearData then self:OpenSlotComparison(summary.gearData, "gear", true) end
         end)
+        compare:SetPoint("BOTTOMLEFT", summary, "BOTTOMLEFT", 10, 38)
+        compare:SetPoint("BOTTOMRIGHT", summary, "BOTTOMRIGHT", -10, 38)
         widgets:BindTooltip(compare, function(_, tooltip)
             tooltip:SetText("Compare slot")
             self:AddLevelingGearTooltip(tooltip, summary.gearData, "gear")
@@ -9960,7 +10082,7 @@ function UI:CreateGearWorkspace(parent)
         compare:Hide()
         summary.statCompare = compare
     end
-    summary.findButton = widgets:CreateTextButton(summary, "Find upgrades", 110, 24, function(button)
+    summary.findButton = widgets:CreateTextButton(summary, "Browse slot", 110, 24, function(button)
         if button:IsVisible() then self:FindGearSlotUpgrades(summary.gearData) end
     end)
     summary.findButton:SetPoint("BOTTOMLEFT", summary, "BOTTOMLEFT", 10, 8)
@@ -11321,31 +11443,36 @@ end
 
 function UI:CreateDetailsCollapsibleText(parent, anchor, sectionKey, titleText, bodyText, entryCount, defaultExpanded)
     local block = self:AcquireDetailsWidget("collapsible", parent, function(widgetParent)
-        local created = CreateFrame("Button", nil, widgetParent)
-        created:EnableMouse(true)
+        local created = CreateFrame("Frame", nil, widgetParent)
+        local header = CreateFrame("Button", nil, created)
+        created.header = header
+        header:SetPoint("TOPLEFT")
+        header:SetPoint("TOPRIGHT")
+        header:SetHeight(28)
         local disclosure = created:CreateTexture(nil, "ARTWORK")
         disclosure:SetSize(12, 12)
-        disclosure:SetPoint("TOPLEFT", created, "TOPLEFT", 0, 0)
+        disclosure:SetPoint("TOPLEFT", created, "TOPLEFT", 0, -7)
         local title = created:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        title:SetPoint("TOPLEFT", created, "TOPLEFT", 18, 0)
+        title:SetPoint("TOPLEFT", created, "TOPLEFT", 18, -7)
         title:SetJustifyH("LEFT")
         title:SetWordWrap(false)
         title:SetTextColor(1, 0.82, 0.28, 1)
         local body = created:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5)
+        body:SetPoint("TOPLEFT", created, "TOPLEFT", 18, -30)
         body:SetJustifyH("LEFT")
         body:SetWordWrap(true)
         body:SetTextColor(0.76, 0.76, 0.80, 1)
         created.title = title
         created.body = body
         created.disclosure = disclosure
-        created:SetScript("OnEnter", function(selfBlock)
-            selfBlock.title:SetTextColor(1, 0.9, 0.48, 1)
+        header:SetScript("OnEnter", function(selfBlock)
+            created.title:SetTextColor(1, 0.9, 0.48, 1)
         end)
-        created:SetScript("OnLeave", function(selfBlock)
-            selfBlock.title:SetTextColor(1, 0.82, 0.28, 1)
+        header:SetScript("OnLeave", function(selfBlock)
+            created.title:SetTextColor(1, 0.82, 0.28, 1)
         end)
-        created:SetScript("OnClick", function(selfBlock)
+        header:SetScript("OnClick", function(selfBlock)
+            selfBlock = selfBlock:GetParent()
             if not selfBlock.sectionKey then
                 return
             end
@@ -11372,7 +11499,7 @@ function UI:CreateDetailsCollapsibleText(parent, anchor, sectionKey, titleText, 
     block.body:SetWidth(width - 18)
     block.body:SetText(bodyText or "")
 
-    local titleHeight = math.max(13, block.title:GetStringHeight() or 13)
+    local titleHeight = math.max(28, block.title:GetStringHeight() or 13)
     if expanded then
         block.body:Show()
         local bodyHeight = math.max(13, block.body:GetStringHeight() or 13)
@@ -11601,7 +11728,7 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
     local selection = self:GetItemContext()
     local livePhase = BigBiSList.GetCurrentPhaseKey and BigBiSList:GetCurrentPhaseKey()
     local phases = self:GetRankingPhases(selection.phase)
-    local allUses = BigBiSList.GetItemUses and BigBiSList:GetItemUses(itemId, selection.phase) or {}
+
     local width = math.max(180, (parent:GetWidth() or DETAILS_WIDTH) - 16)
     local specWidth = math.min(92, width * 0.3)
     local cellWidth = (width - specWidth) / math.max(1, #phases)
@@ -11660,7 +11787,7 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
             if history then label = history.phases[phase].label end
             local shortLabels = { ["Best in slot"] = "BiS", Alternative = "Alt", Optional = "Opt", ["Best (Alt)"] = "Alt" }
             local useLines, seen = {}, {}
-            for _, use in ipairs(allUses) do
+            for _, use in ipairs(history and history.phases[phase].uses or {}) do
                 if use.class == selection.class and use.spec == ranking.spec and use.phase == phase then
                     local useLabel = displayRankInfo(use)
                     local line = useLabel .. (use.slot and (" · " .. use.slot) or "")
@@ -11678,7 +11805,8 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
             cell(display, specWidth + (phaseIndex - 1) * cellWidth, 25 + rowIndex * 22, cellWidth, false, tooltipText)
         end
     end
-    cell("Gold: selected phase  ·  Blue line: live phase", 0, matrixHeight + 5, width, false)
+    cell("Selected: " .. BigBiSList:GetPhaseDisplayName(selection.phase) .. "   Live: "
+        .. (livePhase and BigBiSList:GetPhaseDisplayName(livePhase) or "Unknown"), 0, matrixHeight + 5, width, false)
     cell("Guide ratings depend on their tier and setup.", 0, matrixHeight + 21, width, false)
     block:SetHeight(matrixHeight + 38)
     block.contentHeight = block:GetHeight() + 12
@@ -11802,7 +11930,15 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         tostring(swap), tostring(selectedReference), tostring(rated), tostring(advisory),
         gearSlot and tostring(detailData.gearRated) or "", gearSlot and (detailData.gearNextStep or "") or "",
     }, ":")
+    local function reveal()
+        local destination = self.detailsDestination
+        if not destination then return end
+        self.detailsDestination = nil
+        local at = self.detailsOffsets and self.detailsOffsets[destination] or 0
+        self.detailsScroll:SetVerticalScroll(math.min(at, self.detailsScroll:GetVerticalScrollRange()))
+    end
     if self.detailsRenderSignature == signature then
+        reveal()
         self:ApplyDetailsScrollGeometry(self.detailsContentHeight, detailsHeight)
         self.pendingDetailsRequest = nil
         return
@@ -11834,9 +11970,11 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         self.dirtyDomains.details = true
     end
     self:BeginDetailsRender()
+    self.detailsOffsets = {}
     local function finish(contentHeight)
         self:ApplyDetailsScrollGeometry(contentHeight, detailsHeight)
         self.detailsContentHeight = contentHeight
+        reveal()
         self.detailsRenderSignature = signature
         self.pendingDetailsRequest = nil
         if self.dirtyDomains then self.dirtyDomains.details = nil end
@@ -11946,13 +12084,13 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         elseif ownershipState == "missing" and not BigBiSList.isForever and self.currentOwned and not self.currentOwned.bankScanned then
             ownershipText = ownershipText .. " - open your bank once to include banked items"
         end
-        appendText(recommendationLines, ownershipText)
+        if not detailItemId then appendText(recommendationLines, ownershipText) end
     elseif detailData and detailData.ownership_state then
         ownershipText = detailData.ownership_label or ownershipStateLabel(detailData.ownership_state)
         if detailData.ownership_detail and detailData.ownership_detail ~= "" then
             ownershipText = ownershipText .. " - " .. detailData.ownership_detail
         end
-        appendText(recommendationLines, ownershipText)
+        if not detailItemId then appendText(recommendationLines, ownershipText) end
     end
     if not gearView and not guideRow then appendText(recommendationLines, upgradeComparisonText(detailData or plannerContext)) end
     local scoringLabel = detailData and detailData.scoring_label
@@ -12056,6 +12194,12 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         for _, line in ipairs(recommendationLines) do guide[#guide + 1] = line end
         recommendationLines = guide
     end
+    self.detailsOffsets.guide = contentHeight
+    local seenLines, unique = {}, {}
+    for _, line in ipairs(recommendationLines) do
+        if not seenLines[line] then unique[#unique+1], seenLines[line] = line, true end
+    end
+    recommendationLines = unique
     anchor = self:CreateDetailsText(content, anchor, BigBiSList.isForever and "Why this item" or "Recommendation",
         table.concat(recommendationLines, "\n"), 0.94, 0.94, 0.9)
     contentHeight = contentHeight + anchor.contentHeight
@@ -12090,6 +12234,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     end
     local sourceItems = self.CreateDetailsSourceItems and BigBiSList.GetAccessOptionSourceItems
         and BigBiSList:GetAccessOptionSourceItems(displayOption, sourceContext) or {}
+    self.detailsOffsets.route = contentHeight
     local routeFields = {}
     local fields = BigBiSList.isForever and self.GetAcquisitionRouteFields
         and self:GetAcquisitionRouteFields(accessData, displayOption, accessEvaluation)
@@ -12150,6 +12295,22 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         if cards then anchor = cards; contentHeight = contentHeight + cards.contentHeight end
     end
 
+    if ownershipText and detailItemId then
+        self.detailsOffsets.ownership = contentHeight
+        local lines = {ownershipText}
+        local owned = self.currentOwned and self.currentOwned.inventoryItems
+        local item = owned and owned[detailItemId]
+        if item and not (detailData and detailData.variant_id) then
+            for _,place in ipairs({"equipped","bags","bank"}) do
+                if item.locations and item.locations[place] then
+                    local label = ownershipStateLabel(place == "bags" and "bag" or place)
+                    if label ~= ownershipText then lines[#lines+1] = label end
+                end
+            end
+        end
+        anchor = self:CreateDetailsText(content, anchor, "Ownership", table.concat(lines, "\n"))
+        contentHeight = contentHeight + anchor.contentHeight
+    end
     appendRecommendation()
     if detailItemId and detailMode ~= "leveling" and detailMode ~= "enhance" then
         local history = self:CreateDetailsHistory(content, anchor, detailData, detailMode)
@@ -12274,11 +12435,12 @@ function UI:ApplySearchDraft(filters)
     local starting = (filters.search or "") == ""
     self:BeginNavigationChange("filter")
     if restore and starting then
-        self.beforeCatalogSearch = {key=restore, navigation=self.navigationStates and self.navigationStates[restore]}
-    elseif restore and query == "" and self.beforeCatalogSearch and self.beforeCatalogSearch.key == restore then
-        self.navigationStates[restore] = self.beforeCatalogSearch.navigation
+        self.beforeCatalogSearch = self.beforeCatalogSearch or {}
+        self.beforeCatalogSearch[restore] = {navigation=self.navigationStates and self.navigationStates[restore]}
+    elseif restore and query == "" and self.beforeCatalogSearch and self.beforeCatalogSearch[restore] then
+        self.navigationStates[restore] = self.beforeCatalogSearch[restore].navigation
         self.pendingNavigation = {restore=true}
-        self.beforeCatalogSearch = nil
+        self.beforeCatalogSearch[restore] = nil
     end
     filters.search = query
     self:RefreshListChoice("search")
@@ -12859,17 +13021,19 @@ function UI:CreatePhaseBar(frame)
     self.levelInput:SetAutoFocus(false)
     self.levelInput:SetNumeric(true)
     self.levelInput:SetMaxLetters(2)
+    local function commitLevel(input)
+        local value = tonumber(input:GetText())
+        if value and value ~= BigBiSList:GetSelectedLevelingLevel() then self:SetLevelingLevel(value) end
+        input:SetText(tostring(BigBiSList:GetSelectedLevelingLevel()))
+    end
     self.levelInput:SetScript("OnEnterPressed", function(input)
-        self:SetLevelingLevel(tonumber(input:GetText()) or BigBiSList:GetSelectedLevelingLevel())
+        commitLevel(input)
         input:ClearFocus()
     end)
     self.levelInput:SetScript("OnEscapePressed", function(input)
         input:SetText(tostring(BigBiSList:GetSelectedLevelingLevel())); input:ClearFocus()
     end)
-    self.levelInput:SetScript("OnEditFocusLost", function(input)
-        local value = tonumber(input:GetText())
-        if value and value ~= BigBiSList:GetSelectedLevelingLevel() then self:SetLevelingLevel(value) end
-    end)
+    self.levelInput:SetScript("OnEditFocusLost", commitLevel)
     self.levelUpButton = widgets:CreateUtilityButton(level, "chevronRight", 28, function()
         self:SetLevelingLevel(BigBiSList:GetSelectedLevelingLevel() + 1)
     end, "Next level")
@@ -13075,10 +13239,14 @@ function UI:CreateListToolbar(parent)
     self.wishlistRelevanceDropdown = widgets:CreateDropdown("BigBiSListWishlistRelevanceDropdown", toolbar, 132,
         function()
             local value = self:GetViewState("Wishlist").relevance or "all"
-            return ({ all = "All saved items", selected = "Selected spec", class = "Any class spec" })[value]
+            return ({ all = "All saved items", selected = "Selected spec", class = "Any " .. self:GetSelection().class .. " spec" })[value]
         end,
         function() return self:GetWishlistRelevanceDropdownItems() end,
         function(value) self:SetViewStateValue("Wishlist", "relevance", value) end)
+    self.expandSections = widgets:CreateTextButton(toolbar, "Expand all", 84, 28, function() self:SelectGrouping("expand") end)
+    self.collapseSections = widgets:CreateTextButton(toolbar, "Collapse all", 88, 28, function() self:SelectGrouping("collapse") end)
+    self.expandSections:Hide()
+    self.collapseSections:Hide()
     self.slotPickerButton = widgets:CreateTextButton(toolbar, "All slots", 112, 28, function()
         self:SetSlotPickerOpen(not (self.slotPickerOverlay and self.slotPickerOverlay:IsShown()))
     end)
@@ -13122,36 +13290,50 @@ function UI:LayoutPrimaryControls()
             primary = self.bisPurposeDropdown
         end
     end
-    local rowHeight, rowGap, gap = TOOLBAR_HEIGHT, 2, 8
+    local rowHeight, rowGap, gap = TOOLBAR_HEIGHT, 2, 4
     local width = self.contentRegion:GetWidth() or 720
     local function place(control, x, row)
         control:ClearAllPoints()
         control:SetPoint("TOPLEFT", self.listToolbar, "TOPLEFT", x, -(row or 0) * (rowHeight + rowGap) - (rowHeight - control:GetHeight()) / 2)
     end
-    local x = 4
+    local compact = width < 920
+    self.searchFrame:SetWidth(compact and 132 or 172)
+    self.filterToggleButton:SetWidth(compact and 64 or 86)
+    self.slotPickerButton:SetWidth(compact and 98 or 112)
+    self.upgradesViewButton:SetWidth(compact and 106 or 116)
+    self.expandSections:SetWidth(compact and 78 or 84)
+    self.collapseSections:SetWidth(compact and 84 or 88)
+    local x, row = 4, 0
+    local function fit(control)
+        if x > 4 and x + control:GetWidth() > width - (row == 0 and 36 or 4) then
+            x, row = 4, row + 1
+        end
+        place(control, x, row)
+        x = x + control:GetWidth() + gap
+    end
     local browseSlots = tab == "By Slot" or tab == "Gear Guide"
     self.slotPickerButton:SetShown(browseSlots)
     if browseSlots then
         local focused = self:GetFocusedBrowseSlot()
         self.slotPickerButton.label:SetText(focused or self:GetSlotDropdownText())
         self:RefreshSlotPickerSelection()
-        place(self.slotPickerButton, x, 0)
-        x = x + self.slotPickerButton:GetWidth() + gap
+        fit(self.slotPickerButton)
     end
     local tierFilter = self:IsRaidTier() and tab == "By Slot"
     self.upgradesViewButton:SetShown(tierFilter or availabilityFilter or switchUpgradesView)
-    self.upgradesViewButton:SetSelected(availabilityFilter and self:GetViewState().availableNow == true)
+    local suspended = availabilityFilter and (search or "") ~= ""
+    self.upgradesViewButton:SetEnabled(not suspended)
+    self.upgradesViewButton:SetSelected(not suspended and availabilityFilter and self:GetViewState().availableNow == true)
+    BigBiSList.Widgets:BindTooltip(self.upgradesViewButton, suspended and "Clear search to use Available now." or nil)
     if tierFilter or availabilityFilter or switchUpgradesView then
         if tierFilter then self.upgradesViewButton:SetSelected(self:GetViewState().newOnly == true) end
         self.upgradesViewButton.label:SetText(tierFilter and "New this tier" or showingActions and "Browse items" or "Available now")
-        place(self.upgradesViewButton, x, 0)
-        x = x + self.upgradesViewButton:GetWidth() + gap
+        fit(self.upgradesViewButton)
     end
     self.sortDropdown:SetShown(sortVisible)
     for _, control in ipairs({ self.searchFrame, self.filterToggleButton, sortVisible and self.sortDropdown or nil }) do
         checkpoint()
-        place(control, x, 0)
-        x = x + control:GetWidth() + gap
+        fit(control)
     end
     place(self.inspectorToggleButton, width - 32, 0)
     local optional = {}
@@ -13217,23 +13399,21 @@ function UI:LayoutPrimaryControls()
             optional[#optional + 1] = button
         end
     end
-    local optionalWidth = 0
-    for _, control in ipairs(optional) do optionalWidth = optionalWidth + control:GetWidth() + gap end
-    local wrapped = #optional > 0 and x + optionalWidth > width - 32
-    local optionalX = wrapped and 4 or x
-    local optionalRow = wrapped and 1 or 0
+    self:UpdateDisclosureControls()
+    if groupVisible then
+        -- Reserve disclosure space even before the first model is published.
+        table.insert(optional, 2, self.expandSections)
+        table.insert(optional, 3, self.collapseSections)
+    end
     for _, control in ipairs(optional) do
         checkpoint()
-        if optionalX > 4 and optionalX + control:GetWidth() > width - (optionalRow == 0 and 32 or 4) then
-            optionalX = 4
-            optionalRow = optionalRow + 1
-        end
-        place(control, optionalX, optionalRow)
-        optionalX = optionalX + control:GetWidth() + gap
+        fit(control)
     end
-    self.listToolbar:SetHeight(rowHeight * (optionalRow + 1) + rowGap * optionalRow)
-    local firstRowEnd = wrapped and x or optionalX
-    self.resultCountText:SetShown(width >= 900 and firstRowEnd + 80 <= width - 32)
+    self.resultCountText:SetWidth(compact and 98 or 116)
+    self.resultCountText:Show()
+    fit(self.resultCountText)
+    self.listToolbar:SetHeight(rowHeight * (row + 1) + rowGap * row)
+
 end
 
 function UI:CreateFilterDrawer(parent)

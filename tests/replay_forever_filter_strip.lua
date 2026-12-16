@@ -34,17 +34,19 @@ H.settle()
 local bar = assert(ui.fixedActiveFilterBar)
 assert(bar:IsVisible() and bar.overflow:IsVisible() and not bar.chipButtons[1],
     "The narrow search should appear in overflow without allocating chip 1")
-assert(ui.upgradesViewButton:IsVisible())
+assert(ui.upgradesViewButton:IsVisible() and not ui.upgradesViewButton:IsEnabled())
+assert(not ui.upgradesViewButton.selected and filters.search == query)
+search.clearButton:Click()
+H.settle()
+assert(ui.upgradesViewButton:IsEnabled())
 ui.upgradesViewButton:Click()
 H.settle()
-local available = assert(bar.chipButtons[2], "The short Available now chip should fit beside overflow")
-assert(available:IsVisible() and available.clear.chip.label == "Available now" and not bar.chipButtons[1])
-available.clear:Click()
+assert(ui:GetViewState("By Slot").availableNow)
+ui:SetFilter("search",query)
 H.settle()
-assert(filters.search == query and not ui:GetViewState("By Slot").availableNow)
-assert(not available:IsVisible(), "An inactive filter stayed visible past a gap in the chip frames")
-assert(bar.overflow:IsVisible() and ui.stickyHeaderMode == "phase" and #H.errors == 0)
-print("narrow filter chip clears only Available now")
+assert(not ui.upgradesViewButton:IsEnabled() and not ui.upgradesViewButton.selected)
+assert(ui:GetViewState("By Slot").availableNow and #H.errors == 0)
+print("narrow filter chip suspends Available now during search")
 
 local requested = arg[2]
 if not requested then return end
@@ -57,8 +59,8 @@ local function expect(source, action)
     if action == "wide" then return "W" .. query .. availability end
     if action == "search" and query == "0" then return width .. "1" .. availability end
     if action == "removeSearch" and query == "1" then return width .. "0" .. availability end
-    if action == "toggleAvailable" then return width .. query .. digits[availability] end
-    if action == "removeAvailable" and availability == "1" then return width .. query .. "0" end
+    if action == "toggleAvailable" and query=="0" then return width .. query .. digits[availability] end
+    if action == "removeAvailable" and query=="0" and availability == "1" then return width .. query .. "0" end
     if action == "clearAll" and (query == "1" or availability == "1") then return width .. "00" end
 end
 local function visible(frame)
@@ -71,6 +73,7 @@ local function activeChip(name)
     end
 end
 local function checkStrip(width, hasQuery, isAvailable)
+    isAvailable = isAvailable and not hasQuery
     local searchChip = false
     for _, frame in pairs(bar.chipButtons) do
         if frame:IsVisible() then

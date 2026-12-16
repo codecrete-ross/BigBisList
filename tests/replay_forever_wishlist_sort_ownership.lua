@@ -154,13 +154,13 @@ local function displayed()
     local pane = "W"
     if menu:IsVisible() then
         pane = "M"
-        assert(menu.dropdown == ui.sortDropdown and menu.numButtons == 8, "The displayed menu lost the Wishlist sort choices")
+        assert(menu.dropdown == ui.sortDropdown and menu.numButtons == 9, "The displayed menu lost the Wishlist sort choices")
         for key, caption in pairs(orderNames) do
             local button = assert(options[optionKeys[key]])
             assert(clickable(button) and button:GetText() == caption and button.check:IsShown() == (order == key),
                 "The sort menu did not identify the active choice")
         end
-        assert(options.__direction:GetText() == (direction == "a" and "Ascending" or "Descending"))
+        assert(options.__asc.check:IsShown() == (direction == "a") and options.__desc.check:IsShown() == (direction ~= "a"))
     end
     return pane .. "/" .. order .. "/" .. direction .. "/" .. rows
 end
@@ -191,7 +191,7 @@ local function playerAction(before, action, target)
         if action == "menu" then control = ui.sortDropdown.clickCover
         elseif action == "back" then control = ui.settingsBackButton
         elseif menu:IsVisible() then
-            control = menuChoice(ui.sortDropdown, function(key) return key == (action == "direction" and "__direction" or action) end)
+            control = menuChoice(ui.sortDropdown, function(key) return key == (action == "direction" and (ui:GetViewState().sortDirection == "asc" and "__desc" or "__asc") or action) end)
         end
         assert(clickable(control) == (target ~= nil), before .. "/" .. action .. " changed control availability")
         if target then click(control, menu:IsVisible() and "inside" or nil) end

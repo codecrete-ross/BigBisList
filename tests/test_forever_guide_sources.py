@@ -217,7 +217,7 @@ elseif case=="cancel" then
     assert(next(request.upgradeScope.results))
 end
 if case=="specs" then
-    local profiles, purposes=0,0
+    local profiles, purposes, published=0,0,0
     for class, specs in pairs(BigBiSListData.published_gear.profiles) do
         ui:SetClass(class)
         for spec in pairs(specs) do
@@ -231,13 +231,29 @@ if case=="specs" then
                     local list=visible()
                     for _,row in ipairs(list) do
                         assert(row.published_pick and row.class==class and row.spec==spec)
+                        local claim=row.published_pick
+                        if claim.guide_rank=="BiS" then
+                            local history=ui:GetRowRecommendationHistory(row)
+                            local found=false
+                            for _,use in ipairs(history.selected.uses) do
+                                if use.published_pick==claim then found=true end
+                            end
+                            assert(found, class.."/"..spec.." "..claim.identity.." lost its published Guide source")
+                            if claim.condition then
+                                assert(not addon:IsConfirmedGearBiS(history,"PR",row.item_id,claim.identity))
+                            end
+                            local summary=addon:GetWishlistExpansionSummary(row.item_id,class,spec,"PR",row.variant_id)
+                            assert(summary.selected_spec_relevant and summary.class_relevant,claim.identity)
+                            published=published+1
+                        end
                     end
                     assert(#list>0 and scores==0 and requests==0 and packed==0)
                 end
             end
         end
     end
-    assert(profiles==28 and purposes==36)
+    assert(profiles==28 and purposes==36 and published>0)
+    print("verified published rows",published)
 end
 
 if case=="dungeons" then

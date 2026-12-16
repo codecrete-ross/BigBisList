@@ -123,7 +123,7 @@ end
 local function statRankText()
     for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
         if block:IsVisible() and block.title:GetText():find("Rank and calculation", 1, true) then
-            if not block.body:IsVisible() then block:Click() end
+            if not block.body:IsVisible() then block.header:Click() end
             return block.body:GetText()
         end
     end
@@ -239,7 +239,7 @@ ui:ShowComparisonDetails(first); H.settle()
 local statRank
 for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
     if block:IsVisible() and block.title:GetText():find("Rank and calculation", 1, true) then
-        block:Click(); statRank = block.body:GetText()
+        block.header:Click(); statRank = block.body:GetText()
     end
 end
 assert(statRank and statRank:find("vs Equipped\nWorn item\n+2 points", 1, true), statRank)
@@ -662,7 +662,7 @@ slots.Trinket1:Click(); ui.gearFrame.summary.detailsButton:Click(); H.settle()
 local shownEffect
 for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
     if block:IsVisible() and block.title:GetText():find("Rank and calculation", 1, true) then
-        block:Click()
+        block.header:Click()
         shownEffect = block.body:GetText():find("Increases mount speed", 1, true)
     end
 end
@@ -742,7 +742,7 @@ for _, size in ipairs({{1020, 560}, {1160, 660}, {900, 500}}) do
         assert(ui.selectedItemData.item_link == bagLink and ui.details:IsVisible() and ui.inspectorExclusive)
         local explained
         for _, block in ipairs(ui.detailsWidgetPools.collapsible or {}) do
-            if block:IsVisible() and block.title:GetText():find("Rank and calculation", 1, true) and not block.body:IsVisible() then block:Click() end
+            if block:IsVisible() and block.title:GetText():find("Rank and calculation", 1, true) and not block.body:IsVisible() then block.header:Click() end
             local text = block.body:GetText()
             if block:IsVisible() and text:find("of the best known gear score", 1, true)
                 and text:find("Rank #", 1, true)
