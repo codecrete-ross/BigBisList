@@ -2233,7 +2233,7 @@ function rating:RestoreSavedAction(row, restore)
     else restore(row) end
 end
 
-local function unpackFields(packed, strings, checkpoint, delta)
+local function unpackFields(packed, strings, checkpoint, delta, routeTokens)
     local fields, key, position = {}, nil, 2
     local tokens = 0
     while position <= #packed do
@@ -2241,28 +2241,40 @@ local function unpackFields(packed, strings, checkpoint, delta)
         -- so stepping through a saved route does not query the clock per token.
         if checkpoint and tokens % 16 == 0 then checkpoint() end
         tokens = tokens + 1
-        local tag, value = packed:sub(position, position)
-        position = position + 1
-        if tag == "d" then
-            if not (delta and delta > -math.huge and delta < math.huge) then return end
-            value = delta
-        elseif tag == "t" or tag == "f" then
-            value = tag == "t"
+        -- Saved zone filters visit the same field names across many paths.
+        -- Reuse only validated scalar tokens from this record's dictionary.
+        local tokenKey, after, value
+        if routeTokens then
+            tokenKey, after = packed:match("^([sn]%d+;)()", position)
+            if tokenKey then value = routeTokens[tokenKey] end
+        end
+        if value ~= nil then
+            position = after
         else
-            local last = packed:find(";", position, true)
-            if not last then return end
-            local token = packed:sub(position, last - 1)
-            if tag == "n" then
-                value = tonumber(token)
-                if not (value and value > -math.huge and value < math.huge) then return end
-            elseif tag == "s" then
-                value = strings[tonumber(token) or 0]
-                if type(value) ~= "string" then return end
-            elseif tag == "r" then
-                if token ~= "+" and token ~= "-" and not token:match("^%d+$") then return end
-                value = reference .. token
-            else return end
-            position = last + 1
+            local tag = packed:sub(position, position)
+            position = position + 1
+            if tag == "d" then
+                if not (delta and delta > -math.huge and delta < math.huge) then return end
+                value = delta
+            elseif tag == "t" or tag == "f" then
+                value = tag == "t"
+            else
+                local last = packed:find(";", position, true)
+                if not last then return end
+                local token = packed:sub(position, last - 1)
+                if tag == "n" then
+                    value = tonumber(token)
+                    if not (value and value > -math.huge and value < math.huge) then return end
+                elseif tag == "s" then
+                    value = strings[tonumber(token) or 0]
+                    if type(value) ~= "string" then return end
+                elseif tag == "r" then
+                    if token ~= "+" and token ~= "-" and not token:match("^%d+$") then return end
+                    value = reference .. token
+                else return end
+                if tokenKey then routeTokens[tokenKey] = value end
+                position = last + 1
+            end
         end
         if key == nil then key = value
         elseif fields[key] == nil then fields[key], key = value, nil
@@ -2275,10 +2287,11 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
     if type(record.nodeCount) ~= "number" or #record.nodes ~= record.nodeCount or type(record.root) ~= "string" then return end
     local nodes, decoded, bad = record.nodes, {}, false
     local delta = type(record.deltaText) == "string" and tonumber(record.deltaText)
+    local routeTokens
     local function packedTable(code, checkpoint)
         local id = type(code) == "string" and code:sub(1, 1) == reference and tonumber(code:sub(2))
         local node = id and nodes[id]
-        if type(node) == "string" then return unpackFields(node, record.strings, checkpoint) end
+        if type(node) == "string" then return unpackFields(node, record.strings, checkpoint, nil, routeTokens) end
     end
     local function matchesPreparedZone(fields, zone, zones, phase, checkpoint)
         if not fields then return end
@@ -2377,7 +2390,8 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                     -- The saved path context came from the same access matcher.
                     -- Use it only to reject rows that cannot match the zone.
                     function meta.matchZone(zone, zones, phase, step)
-                        fields = fields or unpackFields(node, record.strings, step)
+                        routeTokens = routeTokens or {}
+                        fields = fields or unpackFields(node, record.strings, step, nil, routeTokens)
                         return matchesPreparedZone(fields, zone, zones, phase, step)
                     end
                 end
