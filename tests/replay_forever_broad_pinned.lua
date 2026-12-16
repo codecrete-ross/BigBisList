@@ -178,6 +178,13 @@ return function(H, addon, fixture, mode, host)
     end
 
     local comparisons, scores = 0, 0
+    local resolve, prematureInventory = rating.ResolveOwnedInventory, false
+    function rating:ResolveOwnedInventory(owned, ...)
+        if self.work and self.work.owner == "workspace warmup" and next(owned.unreadableEquipmentSlots or {}) then
+            prematureInventory = true
+        end
+        return resolve(self, owned, ...)
+    end
     local compare, score = rating.GetStorageComparison, addon.ForeverScoring.ScoreLoadout
     function rating:GetStorageComparison(...)
         comparisons = comparisons + 1
@@ -311,6 +318,7 @@ return function(H, addon, fixture, mode, host)
             assert(openingReads == 0, "Native startup bound the entire inventory before its shared inputs")
             assert(hiddenReads == 0, "The pending startup attempted to bind a closed bag")
             assert(restrictedComparisons == 0, "The unreadable worn slot started a storage comparison")
+            assert(not prematureInventory, "The unreadable worn slot started workspace inventory preparation")
             assert(restrictedScores == 0, "The unreadable worn slot started scoring")
             assert(not prematureBadge, "A badge appeared before the worn identity was readable")
             assert(scores == 0 and losses == 0, "Native startup rescored or lost saved advice on recovery")

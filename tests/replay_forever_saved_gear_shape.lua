@@ -15,7 +15,7 @@ return function(saved, shape)
                 end
             end
         end
-        assert(edited == 2, "Expected the two prepared My Gear views in the fixture")
+        assert(edited == 1, "Expected only the opened My Gear view to be prepared")
     end
     local function observe(ui, request, itemId, frame)
         local gear = ui.gearFrame

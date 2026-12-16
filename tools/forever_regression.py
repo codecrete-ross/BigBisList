@@ -9956,7 +9956,7 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                 regular.extend((("native-open-route", repeated_bag_open, "An unchanged OpenBag reread the visible inventory"),
                                 ("native-startup-route", unprepared_bag, "Native startup bound the entire inventory before its shared inputs"),
                                 ("native-startup-held", premature_worn_compare, "The unreadable worn slot started a storage comparison"),
-                                ("native-startup-held-warmup", premature_workspace, "The unreadable worn slot started scoring")))
+                                ("native-startup-held-warmup", premature_workspace, "The unreadable worn slot started workspace inventory preparation")))
         if client == current:
             regular.extend((("reload", repeat, "The pinned host repeated scoring through settlement"),
                             ("late-reference", runtime, None),

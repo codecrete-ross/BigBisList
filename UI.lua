@@ -9355,7 +9355,7 @@ local function createPaperDollButton(parent, definition, label)
     return button
 end
 
-local function layoutPaperDoll(host, buttons, sideWidth, weaponWidth, size, gap, top)
+local function layoutPaperDoll(host, buttons, sideWidth, weaponWidth, size, gap, top, bottom)
     for index, keys in ipairs({ PAPER_DOLL.left, PAPER_DOLL.right }) do
         local point = index == 1 and "TOPLEFT" or "TOPRIGHT"
         local row = 0
@@ -9374,7 +9374,7 @@ local function layoutPaperDoll(host, buttons, sideWidth, weaponWidth, size, gap,
     for index, key in ipairs(PAPER_DOLL.weapons) do
         local button = buttons[key]
         button:ClearAllPoints()
-        button:SetPoint("BOTTOM", host, "BOTTOM", (index - 2) * (weaponWidth + gap), top)
+        button:SetPoint("BOTTOM", host, "BOTTOM", (index - 2) * (weaponWidth + gap), bottom or top)
         button:SetSize(weaponWidth, size)
         button.iconButton:SetSize(size - 6, size - 6)
         button.tileWidth, button.tileHeight = weaponWidth, size
@@ -10082,12 +10082,14 @@ function UI:LayoutGearWorkspace()
     gear.layoutSignature = signature
     local gap = height >= 350 and 5 or 3
     local rows = #PAPER_DOLL.right + 1
+    -- Keep both text lines visible before spending spare height on spacing.
+    if inset > 0 then gap = math.max(1, math.min(gap, math.floor(height / rows) - 27)) end
     local size = math.max(8, math.min(density == 40 and 32 or 42, math.floor((height - rows * gap) / rows)))
     local top = math.max(0, math.floor((height - rows * size - rows * gap) / 2))
     local centerWidth = math.min(clamp(math.floor(width * 0.30), 204, 326), math.floor(width / 2))
     local sideWidth = math.max(1, math.floor((width - centerWidth - 24) / 2))
     local weaponWidth = math.max(1, math.floor((width - 2 * gap) / 3))
-    layoutPaperDoll(gear, gear.slots, sideWidth, weaponWidth, size, gap, top + inset)
+    layoutPaperDoll(gear, gear.slots, sideWidth, weaponWidth, size, gap, top + inset, top)
     for _, button in pairs(gear.slots) do layoutGearSlotText(button) end
     local summary, preview = gear.summary, gear.preview
     summary:SetWidth(centerWidth)
@@ -14009,6 +14011,16 @@ function UI:ScheduleWorkspacePreparation()
         if self.questLogSignature == nil and self.QuestStateChanged then self:QuestStateChanged() end
         -- Resolve exact owned facts before a saved page starts validating the same snapshot.
         service:ResolveOwnedInventory(owned)
+        -- An immediate open can race the first inventory scan. Start just
+        -- the requested list while the frame is being built.
+        if not next(self.workspacePlan) and self:IsWindowRequested() and service:HasSavedViews() then
+            local view = self:GetViewKey()
+            if view == "bisList" or view == "gearGuide" then
+                local tab = view == "bisList" and "By Slot" or "Gear Guide"
+                local target = self:GetWorkspaceTarget(tab, self:IsLevelingMode() and "leveling" or "endgame")
+                if not target.request then self:PrepareWorkspaceTarget(target) end
+            end
+        end
         local settled = true
         for _, location in ipairs(self.workspacePlan) do
             checkpoint()

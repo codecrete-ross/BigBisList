@@ -30,7 +30,7 @@ return function(harness, addon, saved, mode, fps)
     return {
         damaged = damaged,
         checkRecovery = function(hits, reads, restored)
-            assert(hits >= 5 and reads - hits == 1, "The damaged Guide context invalidated another saved view")
+            assert(hits == 0 and reads == 1, "The damaged Guide context invalidated another saved view")
             if not packagedRowsOnly then
                 assert((restored or 0) > 0, "The Guide page repair discarded its saved comparisons")
             end
@@ -52,7 +52,7 @@ return function(harness, addon, saved, mode, fps)
             local stats = ui:GetPerformanceStats()
             assert(scores == 0 and (stats.comparisonRestored or 0) == 0 and (stats.comparisonSaved or 0) == 0,
                 "The packaged Guide repeated personal comparison work")
-            assert(reads == 6 and hits == (damaged and 5 or 6), "Unexpected saved Guide page reuse")
+            assert(reads == 1 and hits == (damaged and 0 or 1), "Unexpected saved Guide page reuse")
             print("stored-guide-retained", mode, count, hits, reads, scores)
         end,
         openDetails = function(ui)

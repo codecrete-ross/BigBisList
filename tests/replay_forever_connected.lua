@@ -1,5 +1,9 @@
 -- Connect settled endgame surfaces using the two-row preparation fixture.
 return function(H, addon, ui, publications, columnNames, requested)
+    -- This route measures first draws between previously opened surfaces.
+    -- Visit the leveling page explicitly now that login does not build it.
+    ui:SetContentMode("leveling"); H.settle()
+    ui:SetContentMode("endgame"); H.settle()
     local helm = 18718
     local menu, choices, mouse = dofile("tests/lua_dropdown_client.lua")(arg[5], arg[7])
     local tabs = {L = "By Slot", W = "Wishlist", G = "Equipped"}
