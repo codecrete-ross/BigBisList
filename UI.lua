@@ -3688,9 +3688,10 @@ function UI:GetWorkspaceTarget(tab, mode)
         filters = filters, access = access, state = presentation, density = density, unified = unified}
     target.referenceSlot = not unified and tab == "Gear Guide" and self:GetLevelingReferenceSlot(target) or nil
     target.activity = tab == "Gear Guide" and (unified or presentation.groupBy == "activity")
+    local encounter = tab == "Equipped" and BigBiSList:GetEncounterSignature()
     local signature = service:SavedInputKey(selection, level, filters, presentation, density, target.upgradesView,
         target.referenceSlot, self:GetProgressionCacheKey(), defense, talents, questRevision,
-        player and player.spec, player and player.level)
+        player and player.spec, player and player.level, encounter)
     self.workspaceTargets = self.workspaceTargets or {}
     local prior = self.workspaceTargets[key]
     if prior and not prior.stale and prior.signature == signature and prior.owned == owned
@@ -3701,6 +3702,7 @@ function UI:GetWorkspaceTarget(tab, mode)
         return not target.stale and self.workspaceTargets[key] == target and self.currentOwned == owned
             and self.currentAccess == access and scorer.talentSignature == talents and self.defenseSignature == defense
             and (not questRevision or questRevision == (self.questRevision or 0))
+            and (not encounter or BigBiSList:GetEncounterSignature() == encounter)
     end
     self.workspaceTargets[key] = target
     return target
@@ -10207,13 +10209,14 @@ function UI:RequestGearAdvice(selection, phase, level, owned, priority, target)
     if not service then return end
     owned = owned or self:GetOwnedSnapshot()
     level = phase == LEVELING_PHASE_KEY and level or 60
+    local encounter = BigBiSList:GetEncounterSignature()
     local resolved, owner
     if target then
         owner = target
         resolved = owner.request
         if self:IsWorkspaceTargetActive(target) then self.gearPreparation = owner end
     else
-        local signature = table.concat({selection.class, selection.spec, phase, level,
+        local signature = table.concat({selection.class, selection.spec, phase, level, encounter,
             self:GetDefenseSignature(), BigBiSList.ForeverScoring.revision or 0,
             service.catalog and service.catalog.observedVersion or 0, self.questRevision or 0,
             self.domainVersions and self.domainVersions.query or 0}, "/")
@@ -10243,9 +10246,14 @@ function UI:RequestGearAdvice(selection, phase, level, owned, priority, target)
     local function current()
         if target then return self:CanPrepareWorkspaceTarget(target) end
         return self:IsWindowRequested() and self.gearPreparation == owner and self.currentOwned == owned
+            and BigBiSList:GetEncounterSignature() == encounter
     end
     service:StartPreparation(request, owner.signature, function(checkpoint, progress)
-        local key = self:PreparedViewKey("gear", selected, phase, level, nil, owned, phase ~= LEVELING_PHASE_KEY and (owned.bankScanned and "advisor/bank" or "advisor/unknown") or nil, target)
+        -- Older My Gear pages could store a score under a different encounter.
+        -- Version only this presentation, preserving the comparison records.
+        local scope = phase == LEVELING_PHASE_KEY and "advisor/2/leveling"
+            or (owned.bankScanned and "advisor/2/bank" or "advisor/2/unknown")
+        local key = self:PreparedViewKey("gear", selected, phase, level, nil, owned, scope, target)
         local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint, nil, "gear")
         if saved and type(saved.rows) == "table" and saved.scoreResolved and self:CanPublishOwned(owned) then
             for _, row in ipairs(saved.rows) do row.usesGearRating = true end
@@ -10291,7 +10299,7 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress, target)
     for id in pairs(BigBiSList:GetCharacterDB().ignoredItems or {}) do ignored[#ignored + 1] = tostring(id) end
     table.sort(ignored)
     local key = table.concat({selection.class, selection.spec, phase, level, self:GetProgressionCacheKey(),
-        versions.access or 0, table.concat(ignored, ","), self.questRevision or 0}, "/")
+        versions.access or 0, table.concat(ignored, ","), self.questRevision or 0, BigBiSList:GetEncounterSignature()}, "/")
     -- A first verified empty bank changes confidence without changing any
     -- physical gear. Only the assessment needs a different cache entry.
     if phase ~= LEVELING_PHASE_KEY then
@@ -14316,7 +14324,7 @@ end
 local function ownershipKey(rating, owned)
     if owned.uiOwnershipKey then return owned.uiOwnershipKey end
     local tokens = {rating:GetGearSnapshotKey(owned), tostring(owned.bankScanned), tostring(owned.inventoryIncomplete),
-        tostring(owned.equippedOnly)}
+        tostring(owned.equippedOnly), owned.bankRecordsKey or ""}
     local items = {}
     for id, value in pairs(owned) do
         if type(id) == "number" then items[#items + 1] = id .. "/" .. tostring(value) end

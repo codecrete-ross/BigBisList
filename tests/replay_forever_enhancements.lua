@@ -9,7 +9,12 @@ UnitGUID=function() return "Player-1-Plan30" end
 H.equipped[9]=18754
 local enchant=0
 GetInventoryItemLink=function(_,slot) if slot==9 then return "item:18754:"..enchant..":0:0:0:0:0:0:60" end end
-GetItemInfoInstant=function(id) return id,"Armor","Plate","INVTYPE_WRIST",1,4,4 end
+GetItemInfoInstant=function(id)
+    if tonumber(id)==13452 or tostring(id):match("item:13452:") or id=="item:13452" then
+        return 13452,"Consumable","Elixir","",1,0,2
+    end
+    return id,"Armor","Plate","INVTYPE_WRIST",1,4,4
+end
 local stacks={[0]={2,3},[6]={4}}
 C_Container={
  GetContainerNumSlots=function(b) return stacks[b] and #stacks[b] or 0 end,
@@ -130,8 +135,12 @@ Enum=Enum or {}; Enum.BankType={Character=1}
 C_Bank={FetchPurchasedBankTabIDs=function() return {6} end}
 H.fireEvent("BANKFRAME_OPENED");settle()
 assert(find(13452).bankCount==4 and find(13452).bagCount==5)
-stacks[0][1]=1
+-- Both locations still own a copy. The bank quantities changed.
+stacks[0][1],stacks[6][1]=1,5
+H.fireEvent("PLAYERBANKSLOTS_CHANGED",1)
+H.fireEvent("BAG_UPDATE",6)
 H.fireEvent("BAG_UPDATE",0);H.fireEvent("BAG_UPDATE_DELAYED");settle()
+assert(find(13452).bankCount==5 and ui:OwnedLocationsMatch(ui.currentOwned,true),"partial stack transfer left a stale bank snapshot")
 if fault=="stale" then find(13452).bagCount=5 end
 assert(find(13452).bagCount==4,"stale inventory")
 if fault=="missing" then find(9187).flags.missingSupply=true end
