@@ -61,7 +61,7 @@ return function(evidence, owner, wornID)
                     assert(swap and not swap.delta, "Unavailable Band row has a definitive comparison")
                     return "unavailable"
                 end
-                if change == "Conditional" then
+                if change == "Upgrade\nConditional" then
                     assert(swap and swap.delta and math.abs(swap.delta - 2.983115) < 0.000001
                         and swap.conditional and swap.replacements[1].name == "Chivalrous Signet",
                         "Recovered Ring Compare used a different Band answer")

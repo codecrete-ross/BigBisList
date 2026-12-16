@@ -31,10 +31,11 @@ end
 local share = up(rating.CompareOnce, "sharedValue")
 local storage = up(share, "storage")
 local identity = old.generation
-if arg[5] and arg[5] ~= arg[4] then
+local inherited = arg[5] == "71309" and arg[4] == "71309"
+if arg[5] and (arg[5] ~= arg[4] or inherited) then
     -- The original must validate under its own contract first. Build a new
     -- test history for the same character without touching the source file.
-    assert(arg[5] == "71346" and arg[4] == "71427")
+    assert(inherited or (arg[5] == "71346" and arg[4] == "71427"))
     local size, guid = identity:match(";number:8=(%d+):([^}]+)}$")
     assert(guid and #guid == tonumber(size))
     UnitGUID = function() return guid end
@@ -43,7 +44,9 @@ if arg[5] and arg[5] ~= arg[4] then
     GetBuildInfo = function() return "1.60.1", arg[5], nil, 16001 end
     local published = BigBiSListData.published_gear
     local current = published.signature
-    -- The sealed 71346 writer predates the two Ironfeather route corrections.
+    -- Both sealed writers predate the two Ironfeather route corrections.
+    assert(current == "b073df148ac415a4ec1c6eaf75b3959e793f9c3c0ef810a8b227512336a0a5ab",
+        "Review the historical fixture against the new publication")
     published.signature = "e9e4716ca49a1c7fd9e5fbbd55e1e40a92334693f4b5d07658fc28e1983d2b8a"
     assert(generation() == identity, "Unrecognized historical replay generation")
     published.signature = current
