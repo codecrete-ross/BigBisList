@@ -2498,7 +2498,7 @@ bindOffers = function(kind, only)
     if not collect then return end
     local rows, present = {}, {}
     local settings = addon:GetAccountDB().profile.gearHighlights
-    collect(rows, only)
+    if kind ~= "equipment" or settings.equipment ~= false then collect(rows, only) end
     for _, item in ipairs(rows) do
         local row = item.row
         present[row] = true
@@ -2535,14 +2535,16 @@ bindOffers = function(kind, only)
             highlights:RequestOfferIdentity(entry.itemId)
         end
     end
-    for row, entry in pairs(offerBindings) do
-        if entry.kind == kind and not present[row] and (not only or row == only.row) then
+    local function retire(row, entry)
+        if entry and entry.kind == kind and not present[row] then
             addon:InvalidateOfferTooltip(entry)
             unsubscribe(entry)
             offerBindings[row] = nil
             clearMark(row, true)
         end
     end
+    if only then retire(only.row, offerBindings[only.row])
+    else for row, entry in pairs(offerBindings) do retire(row, entry) end end
 end
 
 local function waitForWarmTooltip(warm, id)
@@ -4014,6 +4016,55 @@ local function hookGlobal(name, callback)
     end
 end
 
+-- Set selection runs two passes over all slots before native activation
+-- (Camelot PaperDollFrame.lua:1549-1571,2693-2728,3189-3228). Do not
+-- refresh unrelated offers, bags, or quests for a presentation change.
+function highlights:FlushEquipmentRows()
+    if not self.pendingEquipment or self.equipmentJob or ui.equipmentSwap or ui.ownershipCheck then return end
+    self.equipmentJob = rating:QueueWork(3, function(step)
+        while next(self.pendingEquipment) and not ui.equipmentSwap and not ui.ownershipCheck do
+            local row = next(self.pendingEquipment)
+            self.pendingEquipment[row] = nil
+            if shown(PaperDollFrame) and shown(row) and not offerBindings[row] then
+                bindOffers("equipment", {row = row})
+            end
+            step(.17)
+        end
+    end, function() return true end, nil, false, function(job)
+        self.equipmentJob = nil
+        if job.state ~= "completed" or not next(self.pendingEquipment) then self.pendingEquipment = nil end
+    end)
+    rating:TagWork(self.equipmentJob, "equipment badges", "character slot changed", "changed buttons")
+    self:ConfigureBadgeJob(self.equipmentJob, "equipment")
+end
+
+function highlights:EquipmentButtonUpdated(row)
+    if not shown(PaperDollFrame) or not row then return end
+    local binding = offerBindings[row]
+    local enabled = addon:GetAccountDB().profile.gearHighlights.equipment ~= false
+    if not enabled and not binding then return end
+    local slot = displays:PlayerSlot(row)
+    local id, link
+    if enabled and slot and shown(row) then
+        id = read(call(GetInventoryItemID, "player", slot), "number")
+        link = read(call(GetInventoryItemLink, "player", slot), "string")
+        if id and id <= 0 then id = nil end
+    end
+    if binding then
+        if binding.kind ~= "equipment" or (slot and binding.sourceId == "player:" .. slot
+            and binding.itemId == id and binding.link == link) then return end
+        addon:InvalidateOfferTooltip(binding)
+        unsubscribe(binding)
+        offerBindings[row] = nil
+        clearMark(row, true)
+    end
+    if id or link then
+        self.pendingEquipment = self.pendingEquipment or {}
+        self.pendingEquipment[row] = true
+        self:FlushEquipmentRows()
+    end
+end
+
 local function onUpdated(...)
     local kinds = {...}
     return function()
@@ -4406,6 +4457,7 @@ local function hookPanels(integrationReady, containersReady)
     local list = buy and buy.ItemList
     if list then hookPanelUpdate(list, "RefreshScrollFrame", list, "auction") end
     hookPanelUpdate(craftingForm(), "UpdateOutputItem", "crafting", "crafting")
+    hookGlobal("PaperDollItemSlotButton_Update", function(row) highlights:EquipmentButtonUpdated(row) end)
     displays:AttachHooks(hookGlobal, function(panel, method, ...)
         if not panel or type(panel[method]) ~= "function" then return end
         local key = tostring(panel) .. "/" .. method
