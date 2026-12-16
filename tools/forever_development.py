@@ -81,6 +81,7 @@ def scan(store, root, db, extra=()):
 def qualified(run, directory, result, db):
     """Join the follow-up probes only after the source sequence closed."""
     from tools.forever_explore import read_probe
+    from tools import forever_selection as selection
     commit = result["commit"]
     sequence = run/"sequence.json"
     after = run/"after-mac.json"
@@ -97,9 +98,15 @@ def qualified(run, directory, result, db):
                 for host in ("native","baganator","baganator-cached")
                 for mode in ("cold","invalidated","equipment-manager","adaptive")
                 if mode!="adaptive" or (fps!=144 and host!="baganator-cached")}
+    matrix = probe.parent/"37h"
+    has_selection = matrix.is_dir() or any("selection=cold " in f.read_text(errors="replace")
+                                           for f in probe.glob("*-equipment-manager.log") if not f.is_symlink())
+    if has_selection:
+        expected.update(selection.MATRIX | {"fault"})
+    for_selection = selection.MATRIX | {"fault"}
     cases, reports, issues = {}, {}, []
     for name in sorted(expected):
-        path = probe/(name+".log")
+        path = (matrix if name in for_selection else probe)/(name+".log")
         if not path.is_file() or path.is_symlink():
             continue
         sha = digest(path)
@@ -109,7 +116,14 @@ def qualified(run, directory, result, db):
         reports[name] = dict(source=str(path),sha256=sha,sequence=digest(sequence),receipt=digest(after))
         cases[name] = dict(actions=rows)
         labels = [row["label"] for row in rows]
-        if name.endswith("-equipment-manager"):
+        if name=="fault":
+            reports[name]["injected"] = True
+            if not selection.detected_fault(path.read_text(),rows):
+                issues.append(("development",name,"missed-enumeration-fault",0))
+            continue
+        if name in selection.MATRIX or (has_selection and name.endswith("-equipment-manager")):
+            complete = selection.complete(name,rows)
+        elif name.endswith("-equipment-manager"):
             complete = [s for s in labels if s.startswith("swap=")]==[f"swap={i}" for i in range(1,5)]
             complete &= sum(s.startswith("stationary-after-swaps/") for s in labels)==1
         elif name.endswith("-adaptive"):
@@ -130,6 +144,10 @@ def qualified(run, directory, result, db):
         issues.append(("development","after-mac","incomplete-follow-up",0))
     report = dict(commit=commit,package=result["package"],cases=cases,reports=reports,issues=issues,
                   missing=missing,source_completed=end.get("source_completed"),after_exit=receipt["exit"])
+    if has_selection:
+        samples = [r["observed"].get("badges") for n in selection.MATRIX if n in cases
+                   for r in cases[n]["actions"] if r["label"].startswith("selection=")]
+        report["selection"] = dict(observations=len(samples),positive_badge_observed=any(samples))
     body = json.dumps(report,sort_keys=True,indent=2)
     target = directory/("follow-up-"+hashlib.sha256(body.encode()).hexdigest()+".json")
     if not target.exists() or target.read_text()!=body:

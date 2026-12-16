@@ -19,6 +19,52 @@ from tools.forever_ring_explore import route, validate
 
 
 class Investigation(unittest.TestCase):
+    def test_native_selection(self):
+        from tools.forever_selection import selection
+        warm = ("selection=warm host=native fps=60 updates=38 requests=0 ids=38 links=38 "
+                "sync_ms=0.2 drain_ms=20 deferred_ids=0 deferred_links=0 schedules=0 scores=0 scans=0 badges=0")
+        self.assertEqual(selection(warm)[1],[])
+        for old,new,issue in [
+            ("ids=38","ids=1330","slot-enumeration"),("links=38","links=722","slot-enumeration"),
+            ("requests=0","requests=1","native-activation"),("scans=0","scans=1","selection-work"),
+            ("deferred_ids=0","deferred_ids=1","selection-deferred-reads"),
+            ("sync_ms=0.2","sync_ms=10.1","slow-selection"),("badges=0","badges=-","incomplete-selection")]:
+            self.assertIn(issue,selection(warm.replace(old,new))[1])
+        self.assertIn("recovery-work",selection("recovery=failed scans=0 scores=1")[1])
+
+    def test_selection_archive(self):
+        from tools.forever_selection import UPDATES
+        with TemporaryDirectory() as temp, closing(sqlite3.connect(":memory:")) as db:
+            run = Path(temp)
+            identity = dict(commit="a"*40,package="b"*64)
+            root = run/"evidence"/identity["commit"]
+            (root/"34a").mkdir(parents=True)
+            folder = root/"37h"
+            folder.mkdir()
+            (run/"after-mac.json").write_text(json.dumps(dict(identity,name="after-mac",exit=0)))
+            (run/"sequence.json").write_text(json.dumps(dict(identity,source_completed=True)))
+            lines = [f"selection={name} host=native fps=60 updates={n} requests={int(name in ('double','equip'))} "
+                     "ids=0 links=0 sync_ms=0.2 drain_ms=1 deferred_ids=0 deferred_links=0 schedules=0 scores=0 scans=0 badges=0"
+                     for name,n in UPDATES.items()]
+            idle = " frames=0 timers=0 resumes=0 scans=0 checks=0 reads=0 scores=0 redraws=0"
+            lines += ["recovery=failed scans=0 scores=0","recovery=interrupted scans=0 scores=0",
+                      "stationary-after-selection/60fps"+idle]
+            lines += [f"swap={i} intermediate_scans=0 scans=1 scores=0" for i in range(1,5)]
+            lines.append("stationary-after-swaps/60fps"+idle)
+            path = folder/"60-native-open.log"
+            path.write_text("\n".join(lines))
+            fault = folder/"fault.log"
+            fault.write_text("Equipment enumeration during cold\n"+lines[0].replace("ids=0 ","ids=760 ",1))
+            report = qualified(run,run,identity,db)
+            self.assertEqual(len(report["missing"]),48)
+            self.assertFalse(report["selection"]["positive_badge_observed"])
+            self.assertEqual([x[1] for x in report["issues"]],["after-mac"])
+            path.write_text("\n".join(lines[1:]))
+            fault.write_text("Equipment enumeration during cold")
+            bad = qualified(run,run,identity,db)
+            self.assertIn(("development",path.stem,"incomplete-follow-up",0),bad["issues"])
+            self.assertIn(("development","fault","missed-enumeration-fault",0),bad["issues"])
+
     def test_development_receipts(self):
         with TemporaryDirectory() as temp, closing(sqlite3.connect(":memory:")) as db:
             root = Path(temp)
