@@ -74,6 +74,31 @@ if ui:IsRaidTier() then
 end
 """ % (phase, expected, tab), setup)
 
+    def test_ironfeather_cross_links_do_not_confer_ranks_or_recipes(self):
+        self.lua_run("""
+local published = BigBiSListData.published_gear
+local expected = {[15066] = {"Chest", 5, "Good", 19086}, [15067] = {"Shoulder", 3, "Option", 19062}}
+for item, facts in pairs(expected) do
+    local count, spells = 0, 0
+    for slot, claims in pairs(published.profiles.Druid.Balance.PR) do
+        for _, claim in ipairs(claims) do
+            if claim.item == item then
+                assert(slot == facts[1] and claim.positions[1] == facts[2] and claim.grade == facts[3],
+                    "Ironfeather cross-link promoted to " .. slot .. " for " .. item)
+                count = count + 1
+            end
+        end
+    end
+    for _, route in ipairs(published.acquisition[tostring(item)]) do
+        if route.spell_id then
+            assert(route.spell_id == facts[4], "Wrong crafting spell for " .. item)
+            spells = spells + 1
+        end
+    end
+    assert(count == 1 and spells > 0, "Lost supported Ironfeather evidence")
+end
+""")
+
     def test_phase_controls(self):
         with patch.dict(os.environ, BBL_FOREVER_RUNTIME_ROOT=os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ROOT), BBL_TEST_EXACT_TOC="1"):
             self.lua_run('dofile("tests/replay_forever_raid.lua")(H, ui, addon, rating)',
