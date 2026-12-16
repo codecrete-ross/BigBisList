@@ -56,6 +56,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-14 | [Plan 34 — Endgame Guide and Personal Equipment Redesign](34-endgame-guide-and-personal-equipment-redesign.md) | [Implementation chat](thread://01a278a7-6004-7f02-9d68-1d552537797a?hostId=local) |
 | 2026-12-15 | [Plan 35 — Continuous proactive defect discovery and performance testing](35-continuous-proactive-defect-discovery-and-performance-testing.md) | [Implementation chat](thread://01a278c1-0377-74a3-bc44-cf3271a64307?hostId=local) |
 | 2026-12-15 | [Plan 36 — Post-integration engineering audit](36-post-integration-engineering-audit.md) | [Implementation chat](thread://01a27b82-71bb-7210-85b5-03c6a94ebc55?hostId=local) |
+| 2026-12-16 | [Plan 37 — Forever UI polish, interaction consistency and usability](37-forever-ui-polish-interaction-consistency-and-usability.md) | [Implementation chat](thread://01a27e03-5ce8-7652-aaac-dd155a387295?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 

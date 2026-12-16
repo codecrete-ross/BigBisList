@@ -4,7 +4,17 @@ At handoff, record the implementation chat and the repository path, branch and s
 
 The shared Forever development branch is `codex/forever-integration`. It gathers the ongoing Forever plans and their checks. The installation receipt identifies the exact player build. [Integration branch and source history](../adr/2026-12-10-consolidate-forever-development.md) · [Current installation](../../../.migration/receipts/current-forever-install.json)
 
+## Forever UI polish and Equipment Manager
+
+**December 16, 2026.** Planning handed the complete [Plan 37](37-forever-ui-polish-interaction-consistency-and-usability.md) to [one implementation owner](thread://01a27e03-5ce8-7652-aaac-dd155a387295?hostId=local) on GPT‑6.3 Astra High. The project is `/Users/kehlankrumme/Documents/Big BiS List`. The starting point for `codex/forever-plan37` is verified `codex/forever-integration` commit `0b284c0f0e7ac003f87861784494f42196d89899`. The last reported installation is `32be5127` on Forever 1.60.1.71427. Each delivery requires a fresh check.
+
+[Delivery order](../adr/2026-12-16-forever-equipment-and-ui-delivery.md) gives 37H the first installation slot. The selection replay exposed repeated equipment reads before activation. The cause of missed double-clicks remains unconfirmed in game. Plan 34 confirmed transfer of sole Windows coordination to Plan 37 for both installations. Planning sent the regression handoff to Plan 35.
+
+37A starts alongside 37H. The owner retains all 25 initial UI findings, additional specialist discovery, grouped list and cell actions, toolbar and filter behavior, recommendation clarity, Details, accessibility and permanent inspection through 37E. Both builds await implementation, qualification, rollback rehearsal, ordinary-player verification and player acceptance. No public release is authorized.
+
 ## Post-integration engineering audit
+
+**December 16, 2026.** The audit owner reported completion on `0b284c0f` with four specialist reviews and 82 focused checks. The report and supporting evidence remain private. Existing owners retain the outstanding referrals, including the four priority issues preserved in [Plan 37, section 8](37-forever-ui-polish-interaction-consistency-and-usability.md#8-preserve-all-other-approved-work). The audit made no runtime or live changes.
 
 **December 15, 2026.** [Plan 36](36-post-integration-engineering-audit.md) is queued with [one audit owner](thread://01a27b82-71bb-7210-85b5-03c6a94ebc55?hostId=local). Planning selected GPT‑6.3 Astra High for the cross-module review. The project is `/Users/kehlankrumme/Documents/Big BiS List`. At registration the shared branch was `9419be1cca33440a505629bbdeb3e7f76e45b365`. The report branch will be `codex/forever-plan36` from the exact shared source in [the audit notice](../forever-verification.md#plan-36-audit). The initial registration does not start a review. Plan 34 has the final integration instructions. No gameplay, installation or release dependency.
 
