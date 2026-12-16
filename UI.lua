@@ -5703,18 +5703,23 @@ function UI:ObserveItemStats(itemId)
     if rating and rating.RecheckSavedNative then rating:RecheckSavedNative(itemId) end
     local pending = self.pendingItemLoads and self.pendingItemLoads[itemId]
     if pending and pending.requested then return end
+    local legality = rating and rating.pendingUniqueness and rating.pendingUniqueness[itemId]
     if pending and pending.failed then
         -- A completed native load can repair the prior metadata request directly.
         self:CompleteItemPresentation(itemId, pending, pending.sequence, {}, true)
-        return
+        if not legality or not rating.pendingUniqueness[itemId] then return end
     end
     local state = self.statLoadStates and self.statLoadStates[itemId]
     if not rating then return end
     if not state then
-        local mode = self:IsLevelingMode() and "leveling" or "phase"
-        if not self:IsWindowRequested() or not self:IsPassiveGearList(mode) then return end
-        local inventory = rating.inventory
-        if not (inventory and inventory.pending and inventory.pending[itemId]) then return end
+        -- A native restriction may become readable after the metadata request
+        -- exhausted its retries, even while only the tooltip is visible.
+        if not legality then
+            local mode = self:IsLevelingMode() and "leveling" or "phase"
+            if not self:IsWindowRequested() or not self:IsPassiveGearList(mode) then return end
+            local inventory = rating.inventory
+            if not (inventory and inventory.pending and inventory.pending[itemId]) then return end
+        end
         -- The passive Guide can share a pending owned snapshot built by a storage host.
         -- A later item event still needs to retire that snapshot after reading its facts.
         self.statLoadStates = self.statLoadStates or {}
@@ -15161,6 +15166,8 @@ function BigBiSList:InitUIEvents()
         if self.ForeverScoring and event == "SPELLS_CHANGED" and self.ForeverScoring:PlayerTalentsChanged() then
             self.ForeverScoring:Invalidate()
             self:RefreshTooltipPlayerContext()
+            -- Later talent events see the signature already consumed here.
+            self:ApplyDetectedPlayerSelection()
             self:ScheduleItemTooltipRefresh()
             if self.AcquisitionHighlights then self.AcquisitionHighlights:InvalidateStorage() end
             self:RefreshUI("query", event)

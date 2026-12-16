@@ -27,6 +27,25 @@ H.fireEvent("PLAYER_ENTERING_WORLD", true, false)
 SlashCmdList.BIGBISLIST("")
 H.settle()
 
+if start == "spell-order" then
+    for _, order in ipairs({"first", "last", "manual"}) do
+        if order == "manual" then addon:MarkClassSpecSelectionManual() end
+        useTalents(active == "R" and "P" or "R")
+        if order ~= "last" then H.fireEvent("SPELLS_CHANGED") end
+        H.fireEvent("ACTIVE_COMBAT_CONFIG_CHANGED", configs[active])
+        H.fireEvent("PLAYER_TALENT_UPDATE")
+        H.fireEvent("TRAIT_CONFIG_UPDATED", configs[active])
+        if order == "last" then H.fireEvent("SPELLS_CHANGED") end
+        H.settle()
+        local selected = order == "manual" and "Retribution" or specs[active]
+        assert(addon:GetTooltipPlayerContext().spec == specs[active], order)
+        assert(addon:GetSelection().spec == selected, order)
+        assert(ui.renderModel.contextKey:find(selected, 1, true), order)
+        assert(#H.errors == 0, table.concat(H.errors, "\n"))
+    end
+    return
+end
+
 local native = {statUpdates = 0}
 if paperSource ~= "-" then
     Enum = Enum or {}

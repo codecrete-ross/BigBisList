@@ -62,7 +62,7 @@ end
 C_Item={GetItemInfo=info,
     GetItemInfoInstant=function(link) return itemId(link),'Armor','Misc','INVTYPE_FINGER',1,4,0 end,
     GetItemStats=function(link) return {ITEM_MOD_STAMINA_SHORT=ids[itemId(link)]} end,
-    GetItemUniquenessByID=function(id) if id~=910003 then return true, 'Category name '..id, 1, 777 end end}
+    GetItemUniquenessByID=function(id) if id~=910003 then return true, 'Category name '..id, 1, 777 end return false end}
 local worn=assert(rating:ReadNative(910001,'910001','item:910001'))
 local incoming=assert(rating:ReadNative(910002,'910002','item:910002'))
 assert(incoming.max_equipped==1 and incoming.unique_group_id==777)
@@ -73,6 +73,54 @@ local result=rating:CompareTooltipItem(context,candidate,true,nil,true,{live=fal
 assert(result.delta==10, 'Candidate should displace its own category, not the weaker unrelated ring')
 assert(result.replacements[1].facts.id==worn.id)
 ''')
+
+    def test_stationary_native_ring_waits_for_unique_category(self):
+        self.lua_run(r'''
+local available, calls = false, 0
+local stamina = {[910001]=60, [910002]=50, [910003]=40}
+C_Item = {
+    GetItemInfo=function(link) return 'Native ring '..itemId(link),link,2,30,25 end,
+    GetItemInfoInstant=function(link) return itemId(link),'Armor','Misc','INVTYPE_FINGER',1,4,0 end,
+    GetItemStats=function(link) return {ITEM_MOD_STAMINA_SHORT=stamina[itemId(link)]} end,
+    GetItemUniquenessByID=function(id)
+        if id == 910003 then return false end
+        if id == 910002 then
+            calls = calls + 1
+            if not available then return end
+        end
+        return true,'Category '..id,1,777
+    end,
+}
+H.usePaladinReferenceTalents("Protection")
+addon:InitUIEvents()
+H.fireEvent("ADDON_LOADED","BigBiSList")
+H.fireEvent("PLAYER_LOGIN")
+H.fireEvent("PLAYER_ENTERING_WORLD",true,false)
+H.equipped[11], H.equipped[12] = 910001, 910003
+showNative(GameTooltip,'item:910002')
+H.settle()
+excludes(GameTooltip, "+20 points")
+assert(calls > 0 and rating.pendingUniqueness[910002])
+available = true
+H.fireEvent("ITEM_DATA_LOAD_RESULT",910002,true)
+H.settle()
+assert(text(GameTooltip):find("-20 points",1,true), text(GameTooltip))
+local previous = calls
+H.fireEvent("GET_ITEM_INFO_RECEIVED",910002,true)
+H.settle()
+assert(not rating.pendingUniqueness[910002] and calls == previous, "duplicate event reread the ring")
+excludes(GameTooltip, "+20 points")
+local link = "item:910002"
+local key, exact = rating:NormalizeLink(910002, link)
+local prior = assert(rating:ReadNative(910002, key, exact))
+local saved = {native={[exact]=rating:SavedInputKey(prior,nil)}, exactFacts={[exact]=prior}}
+local scope = {current=function() return true end, usesObservation=function(observed) return observed == key end}
+available = false
+rating.native[910002] = nil
+assert(not rating:ValidateSavedNative(saved,nil,scope) and not saved.borrowed, "borrowed an unconfirmed unique limit")
+available = true
+assert(rating:ValidateSavedNative(saved,nil,scope), "lost a valid saved restriction")
+''', full_catalog=True)
 
     def test_native_event_time_counts_once_and_prevents_same_frame_dispatch(self):
         self.lua_run(r'''

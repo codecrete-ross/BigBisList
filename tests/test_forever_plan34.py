@@ -1,5 +1,6 @@
 """Visible Forever advice and Equipment Manager regressions."""
 
+import os
 import subprocess
 import unittest
 
@@ -14,6 +15,14 @@ class ForeverEquipmentAdviceTests(unittest.TestCase):
             [find_lua51(), "-"], cwd=ADDON_DIR, timeout=90, capture_output=True, encoding="utf-8",
             input="local fullCatalog=true\n" + FIXTURE + GEAR + body +
             "\nassert(#H.errors==0, table.concat(H.errors,'\\n'))",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_spell_event_order_keeps_automatic_and_manual_selections(self):
+        root = os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ADDON_DIR)
+        result = subprocess.run(
+            [find_lua51(), "tests/replay_forever_native_talent_routes.lua", root, "spell-order", "71427", "-"],
+            cwd=ADDON_DIR, timeout=90, capture_output=True, encoding="utf-8",
         )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 

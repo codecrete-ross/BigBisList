@@ -3098,6 +3098,9 @@ function rating:ValidateSavedNative(dependencies, checkpoint, options)
         if not key then return false end
         local base = self.catalog and self.catalog.items[tostring(id)]
         local facts, status = self:ReadNative(id, key, link, base)
+        -- A delayed limit can change the legal replacement even when all
+        -- of the saved stats match. Do not borrow the old verdict here.
+        if self.pendingUniqueness and self.pendingUniqueness[id] then return false end
         if nativeValue(facts, status) ~= previous then
             local prior = dependencies.exactFacts and dependencies.exactFacts[link]
             if status ~= "loading" or type(prior) ~= "table" or prior.id ~= id or prior.key ~= key

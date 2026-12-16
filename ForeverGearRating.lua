@@ -1211,6 +1211,14 @@ function rating:ReadNative(id, key, link, base)
         if readable(spell) and spell then addEffect(facts.effects, "Item spell") end
     end
     local unique, group, limit, groupId = call(api.GetItemUniquenessByID, id)
+    -- ItemDocumentation.lua permits no result while item data is incomplete.
+    -- Do not cache a missing restriction as an unrestricted item.
+    if api.GetItemUniquenessByID and (not readable(unique) or type(unique) ~= "boolean") then
+        self.pendingUniqueness = self.pendingUniqueness or {}
+        self.pendingUniqueness[id] = true
+        return nil, "loading"
+    end
+    if self.pendingUniqueness then self.pendingUniqueness[id] = nil end
     if readable(unique) and unique == true then facts.max_equipped = facts.max_equipped or 1 end
     if readable(group) and type(group) == "string" and group ~= "" then facts.unique_group = group end
     if finite(groupId) and groupId > 0 then facts.unique_group_id = groupId end
