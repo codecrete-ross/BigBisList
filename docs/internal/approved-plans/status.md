@@ -6,6 +6,10 @@ The shared Forever development branch is `codex/forever-integration`. It gathers
 
 ## Forever UI polish and Equipment Manager
 
+**December 16, 2026 · Both deliveries verified.** Plan 37 installed the Equipment Manager hotfix `06e80fc4` over `32be5127`, then installed [the cumulative update](https://github.com/codecrete-ross/BigBisList/commit/c31adc8c29277071c48d778a639308dee6f40d2e) on G: for Forever 1.60.1.71427. The cumulative update includes the UI changes, four priority audit repairs and exact variant retry repair. It superseded the earlier UI candidate `afe2215f`. [Hosted checks](https://github.com/codecrete-ross/BigBisList/actions/runs/49841730567) met local prerelease criteria. The separate diagnostic change `aeaf07b2` was excluded.
+
+Planning checked both rollback confirmations, both independent ordinary-player inventories against all 32 Git files including the Camelot TOC, the hotfix receipt against the cumulative predecessor and the final installation against the current receipt. The player still needs to confirm native double-click activation, ignored slots, badges, layout and interactions. Cold advice latency, strict public timing and leveling review remain open. No public release.
+
 **December 16, 2026.** Planning handed the complete [Plan 37](37-forever-ui-polish-interaction-consistency-and-usability.md) to [one implementation owner](thread://01a27e03-5ce8-7652-aaac-dd155a387295?hostId=local) on GPT‑6.3 Astra High. The project is `/Users/kehlankrumme/Documents/Big BiS List`. The starting point for `codex/forever-plan37` is verified `codex/forever-integration` commit `0b284c0f0e7ac003f87861784494f42196d89899`. The last reported installation is `32be5127` on Forever 1.60.1.71427. Each delivery requires a fresh check.
 
 [Delivery order](../adr/2026-12-16-forever-equipment-and-ui-delivery.md) gives 37H the first installation slot. The selection replay exposed repeated equipment reads before activation. The cause of missed double-clicks remains unconfirmed in game. Plan 34 confirmed transfer of sole Windows coordination to Plan 37 for both installations. Planning sent the regression handoff to Plan 35.
