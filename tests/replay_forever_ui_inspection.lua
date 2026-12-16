@@ -77,7 +77,7 @@ return function(H, ui, addon, rating, selection, fault)
                 rects[#rects+1] = {name=name, x=x, y=y, right=x+w, bottom=y+h}
             end
         end
-        if bar:GetWidth()>=808 then expect(bar:GetHeight()<=70, "toolbar", label.." "..bar:GetHeight()) end
+        if bar:GetWidth()>=808 or label:find("1020") then expect(bar:GetHeight()<=70, "toolbar", label.." "..bar:GetHeight()) end
     end
     local scores, requests = 0, 0
     local score, compare = addon.ForeverScoring.ScoreLoadout, rating.CompareOnce
@@ -95,6 +95,16 @@ return function(H, ui, addon, rating, selection, fault)
     geometry("open")
     if fault=="missing" then ui.collapseSections:Hide() end
     expect(ui.collapseSections:IsVisible() and ui.expandSections:IsVisible(), "missing")
+    local initialKey=first.sectionKey
+    local before=ui:GetViewState().collapsedGroups and ui:GetViewState().collapsedGroups[initialKey]
+    local open, activated=ui.OpenSlotComparison, nil
+    ui.OpenSlotComparison=function(_,data) activated=data.slot end
+    local compareSlot=first.compareSlot
+    press(first.compareButton)
+    ui.OpenSlotComparison=open
+    if fault=="child" then press(first) end
+    local after=ui:GetViewState().collapsedGroups and ui:GetViewState().collapsedGroups[initialKey]
+    expect(activated==compareSlot and before==after,"child")
     if fault=="wrong-click" then first:SetScript("OnClick",function() ui.slotComparison={} end) end
     local key=first.sectionKey
     press(first)
@@ -119,13 +129,25 @@ return function(H, ui, addon, rating, selection, fault)
     expect(history and history.selected.matched and history.selected.published,"contradiction",id)
     row.identity:GetScript("OnEnter")(row.identity)
     expect(GameTooltip:IsShown() and GameTooltip:GetOwner()==row.iconButton,"hover")
-    row.identity:GetScript("OnLeave")(row.identity)
+    local scroll=ui.contentScroll
+    local offset=scroll:GetVerticalScroll()
+    scroll:SetVerticalScroll(scroll:GetVerticalScrollRange())
+    settle()
+    expect(not ui:IsCurrentRenderFrame(row) or row.boundEntityId~=id,"recycle")
     if fault=="stale-hover" then GameTooltip:Show() end
     expect(not GameTooltip:IsShown(),"stale-hover")
+    scroll:SetVerticalScroll(offset)
+    settle()
+    row=assert(item())
+    expect(row.boundEntityId==id, "return")
     row.identity:GetScript("OnMouseUp")(row.identity,"LeftButton")
     settle()
     if fault=="selection" then ui.selectedItemId=nil end
     expect(ui.selectedItemId==id and ui.details:IsVisible(),"selection")
+    ui.detailsScroll:SetVerticalScroll(10)
+    ui:ShowInspectorFor(id,ui.selectedItemData,ui.selectedItemMode)
+    expect(ui.detailsScroll:GetVerticalScroll()==10,"scroll")
+    inventory("inspector")
     press(ui.collapseSections)
     expect(ui.selectedItemId==id and ui.details:IsVisible(),"retained")
     local reveal
@@ -154,8 +176,10 @@ return function(H, ui, addon, rating, selection, fault)
     for _,density in ipairs({"compact","comfortable"}) do
         window.density=density
         for _,size in ipairs({{1020,560,1},{1160,720,1},{1520,860,.85},{900,600,1.15}}) do
+            UIParent:SetSize(size[1]==900 and 1035.5 or 1920,1080)
             window.width,window.height,window.scale=size[1],size[2],size[3]
             ui:RestoreWindow()
+            expect(ui.frame:GetWidth()==size[1] and ui.frame:GetScale()==size[3],"window",size[1])
             for _,details in ipairs({false,true}) do
                 ui:SetInspectorVisible(details)
                 ui:ApplyBodyLayout()
@@ -164,6 +188,7 @@ return function(H, ui, addon, rating, selection, fault)
             end
         end
     end
+    UIParent:SetSize(1920,1080)
     ui:SetInspectorVisible(false)
     for _,tab in ipairs({"Equipped","Enhance","Wishlist","By Slot"}) do
         ui:SetTab(tab); settle(); geometry(tab)

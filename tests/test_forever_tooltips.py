@@ -318,10 +318,10 @@ local state = tip.__bigBisListState
 guid = "second-copy"
 showNative(tip, "item:900003", "GetBagItem", {0, 1}, true); H.settle()
 assert(tip.__bigBisListState ~= state)
-includes(tip, "Damage loading"); excludes(tip, "best owned")
+includes(tip, "Assessment loading"); excludes(tip, "Damage loading"); excludes(tip, "best owned")
 ui:Invalidate("ownership", "new physical ring")
 addon:ScheduleItemTooltipRefresh(); H.settle()
-includes(tip, "Damage best owned"); excludes(tip, "Damage loading")
+includes(tip, "Damage best owned"); excludes(tip, "Assessment loading")
 ''')
 
     def test_short_inventory_checks_do_not_flash_updating_on_a_settled_hover(self):

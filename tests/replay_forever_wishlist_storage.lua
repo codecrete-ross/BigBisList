@@ -40,7 +40,7 @@ SlashCmdList.BIGBISLIST("")
 H.settle()
 
 local choices = {a = "all", s = "selected", c = "class"}
-local titles = {a = "All saved items", s = "Selected spec", c = "Any class spec"}
+local titles = {a = "All saved items", s = "Selected spec", c = "Any Paladin spec"}
 local menuTitles = {a = "All saved items", s = "Selected spec", c = "Any Paladin spec"}
 local tabs = {L = "By Slot", W = "Wishlist", M = "Wishlist", S = "By Slot", T = "Wishlist"}
 local menuChoices = {all = "a", spec = "s", class = "c"}
@@ -101,15 +101,12 @@ local function route(state, action)
     return nextPane .. nextRelevance .. nextOwned .. hiddenChange
 end
 
--- The fixture has one ranked Protection ring, one Tome ranked only for Holy
--- and one unranked Paladin helm. Missing saved items are grouped before owned
--- ones in this ordinary Wishlist order, so the ring moves to the end in two
--- modes without changing which choices match. The slot table is a fixed
--- Protection/Pre-Raid viewport independent of these Wishlist choices.
+-- The published Guide lists the helm for Protection and the ring for Holy.
+-- The Tome is unlisted. Missing items precede owned items within the results.
 local rowsByChoice = {
-    a0 = "22334:Missing,22253:Missing,18718:Missing", a1 = "22253:Missing,18718:Missing,22334:Bags",
-    s0 = "22334:Missing", s1 = "22334:Bags",
-    c0 = "22334:Missing,22253:Missing", c1 = "22253:Missing,22334:Bags",
+    a0 = "18718:Missing,22334:Missing,22253:Missing", a1 = "18718:Missing,22253:Missing,22334:Bags",
+    s0 = "18718:Missing", s1 = "18718:Missing",
+    c0 = "18718:Missing,22334:Missing", c1 = "18718:Missing,22334:Bags",
 }
 local phaseRows = "19325:Missing,272409:Missing,10795:Missing,22339:Missing,22433:Missing,11669:Missing,17045:Missing,272408:Missing,13098:Missing"
 local headers = {phase = "Item,Guide rank,Where to go,Owned", wishlist = "Item,Recommendation,Where to go,Owned"}

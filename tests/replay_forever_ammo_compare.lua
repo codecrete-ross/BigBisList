@@ -49,7 +49,7 @@ local preRaid = assert(ui.phaseButtons.PR)
 local tier = assert(ui.phaseButtons["raid-1"])
 assert(#ui.phaseSelector.buttons == 2 and tier:IsVisible() and not tier.selected
     and tier.label:GetText() == "Raid Tier 1" and preRaid:IsVisible() and preRaid.selected
-    and preRaid.label:GetText() == "Pre-Raid" and preRaid.caption:GetText() == "Live",
+    and preRaid.label:GetText() == "Pre-Raid" and preRaid.caption:GetText() == "Selected + live",
     "Forever showed an unsupported phase or lost the live Pre-Raid choice")
 preRaid:GetScript("OnEnter")(preRaid)
 local phaseHelp = H.tooltipText(GameTooltip)

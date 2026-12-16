@@ -1,6 +1,7 @@
 """Interaction checks, mutation controls and simulated toolbar previews."""
 import html
 import json
+import os
 import subprocess
 import unittest
 from pathlib import Path
@@ -18,7 +19,10 @@ def inspect(fault=""):
 level=60
 dofile("tests/replay_forever_ui_inspection.lua")(H,ui,addon,rating,selection,%r)
 """ % fault
-    return subprocess.run([lua, "-"], input=code, cwd=ADDON_DIR, text=True, capture_output=True, timeout=150)
+    return subprocess.run([lua, "-"], input=code, cwd=ADDON_DIR, text=True, capture_output=True,
+                          env={**os.environ, "BBL_TEST_EXACT_TOC": "1",
+                               "BBL_FOREVER_RUNTIME_ROOT": os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ADDON_DIR)},
+                          timeout=150)
 
 
 def preview(destination: Path, run=None):
@@ -40,7 +44,7 @@ def preview(destination: Path, run=None):
                                    for view, rows in panels.items()), encoding="utf-8")
 
 
-FAULTS = ("overlap", "missing", "wrong-click", "inactive", "selection", "filter",
+FAULTS = ("overlap", "missing", "child", "wrong-click", "inactive", "selection", "filter",
           "contradiction", "stale-hover")
 
 

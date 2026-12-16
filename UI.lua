@@ -6213,8 +6213,10 @@ function UI:SetViewSort(sortKey)
     if rating then rating:NotePlayerInput() end
     if self.ResetGuidePublication then self:ResetGuidePublication() end
     local state = self:GetViewState()
-    if state.sort == sortKey then
-        state.sortDirection = state.sortDirection == "desc" and "asc" or "desc"
+    if (state.sort or self:GetSortOptions()[1]) == sortKey then
+        state.sort = sortKey
+        local direction = state.sortDirection or self:GetDefaultSortDirection(sortKey)
+        state.sortDirection = direction == "desc" and "asc" or "desc"
     else
         state.sort = sortKey
         state.sortDirection = self:GetDefaultSortDirection(sortKey)
@@ -6392,9 +6394,11 @@ function UI:CreateListColumnHeader(parent, yOffset, mode, header)
         end
         button.sortable = sortKey ~= nil
         button.columnKey = sortKey
-        button.sortIcon:SetShown(sortKey ~= nil and viewState.sort == sortKey)
-        if sortKey and viewState.sort == sortKey then
-            BigBiSList.Widgets:SetIcon(button.sortIcon, viewState.sortDirection == "asc" and "sortAscending" or "sortDescending")
+        local selectedSort = viewState.sort or self:GetSortOptions()[1]
+        button.sortIcon:SetShown(sortKey ~= nil and selectedSort == sortKey)
+        if sortKey and selectedSort == sortKey then
+            local direction = viewState.sortDirection or self:GetDefaultSortDirection(sortKey)
+            BigBiSList.Widgets:SetIcon(button.sortIcon, direction == "asc" and "sortAscending" or "sortDescending")
         end
         label:SetText(column.label)
     end
@@ -13073,7 +13077,7 @@ function UI:CreatePhaseBar(frame)
     host:SetSize(280, 28)
     self.phaseBar = host
     self.phaseButtons = {}
-    local widths = { ["raid-1"] = 92, PR = 68, T4 = 54, T5 = 54, T6 = 54, ZA = 68, SWP = 60 }
+    local widths = { ["raid-1"] = 108, PR = BigBiSList.isForever and 108 or 68, T4 = 54, T5 = 54, T6 = 54, ZA = 68, SWP = 60 }
     local options = {}
     for _, phaseKey in ipairs(BigBiSList:GetPhaseOrder()) do
         local phase = phaseKey
@@ -13105,7 +13109,9 @@ function UI:CreatePhaseBar(frame)
         control:SetSelectedValue(self:GetSelection().phase)
         local livePhase = BigBiSList:GetCurrentPhaseKey()
         for _, button in ipairs(control.buttons) do
-            control:SetCaption(button.value, button.value == livePhase and "Live" or nil)
+            local selected = BigBiSList.isForever and button.value == self:GetSelection().phase
+            control:SetCaption(button.value, button.value == livePhase and (selected and "Selected + live" or "Live")
+                or selected and "Selected" or nil)
         end
     end
     self.phaseSelector:Refresh()
@@ -13322,7 +13328,7 @@ function UI:CreateListToolbar(parent)
         self.bisPurposeDropdown:Hide()
         self.recommendationDropdown = widgets:CreateDropdown("BigBiSListRecommendationSource", toolbar, 156,
             function() return self:GetRecommendationSource(self:GetEffectivePhaseKey()) == "combined"
-                and "Guide + addon picks" or "Guide picks" end,
+                and (self.recommendationDropdown and self.recommendationDropdown:GetWidth()<160 and "Guide + addon" or "Guide + addon picks") or "Guide picks" end,
             function()
                 local guide = self:GetRecommendationSource(self:GetEffectivePhaseKey()) == "guide"
                 return {{text="Guide picks", value="guide", checked=guide},
@@ -13416,19 +13422,22 @@ function UI:LayoutPrimaryControls()
         control:SetPoint("TOPLEFT", self.listToolbar, "TOPLEFT", x, -(row or 0) * (rowHeight + rowGap) - (rowHeight - control:GetHeight()) / 2)
     end
     local compact = width < 920
-    self.searchFrame:SetWidth(compact and 132 or 172)
-    self.filterToggleButton:SetWidth(compact and 64 or 86)
-    self.slotPickerButton:SetWidth(compact and 98 or 112)
-    self.upgradesViewButton:SetWidth(compact and 106 or 116)
-    self.expandSections:SetWidth(compact and 78 or 84)
-    self.collapseSections:SetWidth(compact and 84 or 88)
+    local tight = BigBiSList.isForever and width < 808 and tab=="By Slot" and not self:IsRaidTier()
+    self.searchFrame:SetWidth(tight and 102 or compact and 132 or 172)
+    self.filterToggleButton:SetWidth(tight and 54 or compact and 64 or 86)
+    self.slotPickerButton:SetWidth(tight and 84 or compact and 98 or 112)
+    self.upgradesViewButton:SetWidth(tight and 94 or compact and 106 or 116)
+    self.expandSections:SetWidth(tight and 74 or compact and 78 or 84)
+    self.collapseSections:SetWidth(tight and 82 or compact and 84 or 88)
     -- Camelot UIDropDownMenu_SetWidth adds 50 units by default. Explicit
     -- padding keeps the text region and full click cover in the same column.
     if BigBiSList.isForever then
-        UIDropDownMenu_SetWidth(self.groupDropdown, compact and 86 or 110, 50)
-        UIDropDownMenu_SetWidth(self.sortDropdown, compact and 98 or 110, 50)
-        UIDropDownMenu_SetWidth(self.bisPurposeDropdown, compact and 96 or 126, 50)
-        UIDropDownMenu_SetWidth(self.recommendationDropdown, compact and 122 or 156, 50)
+        self.topThreeButton:SetWidth(tight and 46 or 64)
+        self.checkUpgradesButton:SetWidth(tight and 106 or 134)
+        UIDropDownMenu_SetWidth(self.groupDropdown, tight and 76 or compact and 86 or 110, 50)
+        UIDropDownMenu_SetWidth(self.sortDropdown, tight and 72 or compact and 98 or 110, 50)
+        UIDropDownMenu_SetWidth(self.bisPurposeDropdown, tight and 86 or compact and 96 or 126, 50)
+        UIDropDownMenu_SetWidth(self.recommendationDropdown, tight and 94 or compact and 122 or 156, 50)
     end
     local x, row = 4, 0
     local function fit(control)
@@ -13489,6 +13498,7 @@ function UI:LayoutPrimaryControls()
         primary:Show(); primary:Refresh()
         fit(primary)
     end
+    if tight and self:OffersTopThree() then fit(self.topThreeButton) end
     fit(self.searchFrame)
     if browseSlots then fit(self.slotPickerButton) end
     if self.upgradesViewButton:IsShown() then fit(self.upgradesViewButton) end
@@ -13502,7 +13512,7 @@ function UI:LayoutPrimaryControls()
             self.topThreeButton:SetEnabled(enabled)
             self.topThreeButton:SetSelected(enabled and self:GetViewState().topThree == true)
             BigBiSList.Widgets:BindTooltip(self.topThreeButton, not enabled and "Clear search to use Top 3." or nil)
-            optional[#optional + 1] = self.topThreeButton
+            if not tight then optional[#optional + 1] = self.topThreeButton end
         end
     end
     -- Pre-Raid is the first Forever tier, so it has no earlier recommendations.
@@ -13537,7 +13547,7 @@ function UI:LayoutPrimaryControls()
         checkpoint()
         fit(control)
     end
-    self.resultTotal:SetWidth(compact and 108 or 120)
+    self.resultTotal:SetWidth(tight and 74 or compact and 108 or 120)
     fit(self.resultTotal)
     self:LayoutResultStatus()
     self.listToolbar:SetHeight(rowHeight * (row + 1) + rowGap * row)

@@ -805,6 +805,7 @@ ui.comparisonScroll:SetVerticalScroll(cmpScroll); H.settle()
 local reference = comp.reference
 local row = assert(comp.rows[2])
 ui:ShowComparisonDetails(row); H.settle()
+local viewport = ui.detailsScroll:GetHeight()
 local scroll = math.min(50,ui.detailsScroll:GetVerticalScrollRange())
 ui.detailsScroll:SetVerticalScroll(scroll)
 ui.settingsButton:Click(); H.settle()
@@ -812,7 +813,7 @@ assert(ui.settingsPanel:IsVisible() and not ui.details:IsVisible() and ui.settin
 assert(addon:GetCharacterDB().selection.lastTabs.leveling=="Gear Guide")
 ui.settingsBackButton:Click(); H.settle()
 assert(ui.slotComparison==comp and comp.sort=="item" and ui.selectedItemId==row.item_id and ui.details:IsVisible())
-assert(ui.detailsScroll:GetVerticalScroll()==scroll)
+assert(ui.detailsScroll:GetHeight()==viewport and ui.detailsScroll:GetVerticalScroll()==scroll, "Settings changed comparison geometry")
 ui.detailsBackButton:Click(); H.settle()
 assert(not comp.detailsOpen and ui.comparisonFrame:IsVisible() and comp.reference == reference)
 assert(ui.comparisonScroll:GetVerticalScroll() == cmpScroll)
@@ -1573,14 +1574,19 @@ underline(ui.phaseButtons.PR, true)
 assert(ui.phaseButtons.PR.label == ui.phaseButtons.PR:GetFontString())
 feedback(ui.phaseButtons.PR)
 local live = ui.phaseButtons[addon:GetCurrentPhaseKey()].liveCaption
-assert(live:GetText() == "Live" and live.textColor[3] > live.textColor[1])
-local addMenuItem, checkedSort = UIDropDownMenu_AddButton
+assert(live:GetText() == (addon:GetCurrentPhaseKey()=="PR" and "Selected + live" or "Live") and live.textColor[3] > live.textColor[1])
+assert(ui.phaseButtons.PR.caption:GetText():find("Selected",1,true))
+local addMenuItem, checkedSort, checkedDirection = UIDropDownMenu_AddButton
 UIDropDownMenu_AddButton = function(info)
-    if info.checked and not info.notCheckable then checkedSort = info.value end
+    if info.checked and not info.notCheckable then
+        if info.value == "__asc" or info.value == "__desc" then checkedDirection = info.value
+        else checkedSort = info.value end
+    end
 end
 ui.sortDropdown.clickCover:Click()
 UIDropDownMenu_AddButton = addMenuItem
-assert(checkedSort == ui:GetViewState().sort, "Native dropdown lost its selected checkmark")
+assert(checkedSort == (ui:GetViewState().sort or ui:GetSortOptions()[1]), "Native dropdown lost its selected checkmark")
+assert(checkedDirection == "__" .. (ui:GetViewState().sortDirection or ui:GetDefaultSortDirection(checkedSort)))
 ui:SetSlotPickerOpen(true); H.settle()
 local popup = ui.slotPickerOverlay.popup
 underline(popup.allButton, true)

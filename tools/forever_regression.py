@@ -144,13 +144,13 @@ WISHLIST_SORT = ROOT / "tests/replay_forever_wishlist_sort.lua"
 WISHLIST_ACQUISITION = ROOT / "tests/replay_forever_wishlist_acquisition.lua"
 WISHLIST_SORT_OWNERSHIP = ROOT / "tests/replay_forever_wishlist_sort_ownership.lua"
 WISHLIST_SORT_ORDERS = {
-    "priority": {"asc": "22253,18718,12640,22334", "desc": "22334,12640,18718,22253"},
+    "priority": {"asc": "18718,12640,22253,22334", "desc": "22334,22253,12640,18718"},
     "item": {"asc": "22334,18718,12640,22253", "desc": "22253,12640,18718,22334"},
     "slot": {"asc": "18718,12640,22334,22253", "desc": "22253,22334,18718,12640"},
-    "source": {"asc": "12640,22334,22253,18718", "desc": "18718,22334,22253,12640"},
-    "location": {"asc": "18718,12640,22253,22334", "desc": "22334,22253,12640,18718"},
+    "source": {"asc": "12640,22334,18718,22253", "desc": "22334,18718,22253,12640"},
+    "location": {"asc": "12640,18718,22253,22334", "desc": "22334,22253,18718,12640"},
     "owned": {"asc": "18718,12640,22253,22334", "desc": "22334,18718,12640,22253"},
-    "best_upgrade": {"asc": "22253,18718,12640,22334", "desc": "22253,18718,12640,22334"},
+    "best_upgrade": {"asc": "18718,12640,22253,22334", "desc": "18718,12640,22253,22334"},
 }
 WISHLIST_SORT_HEADINGS = {"itemHeading": "item", "sourceHeading": "source", "ownedHeading": "owned"}
 WISHLIST_SORT_ACTIONS = ("menu", "dismiss", "settings", "back", "direction", *WISHLIST_SORT_HEADINGS, *WISHLIST_SORT_ORDERS)
@@ -7298,12 +7298,12 @@ def wishlist_storage_display(destination):
     if pane == "L":
         ids = (19325, 272409, 10795, 22339, 22433, 11669, 17045, 272408, 13098)
         return "L/Item,Guide rank,Where to go,Owned/" + ",".join(f"{item}:Missing" for item in ids)
-    choices = {"a": ("All saved items", (22334, 22253, 18718)),
-               "s": ("Selected spec", (22334,)),
-               "c": ("Any class spec", (22334, 22253))}
+    choices = {"a": ("All saved items", (18718, 22334, 22253)),
+               "s": ("Selected spec", (18718,)),
+               "c": ("Any Paladin spec", (18718, 22334))}
     text, ids = choices[relevance]
     if owned == "1":
-        ids = (*ids[1:], ids[0])
+        ids = sorted(ids, key=lambda item: item == 22334)
     rows = ",".join(f"{item}:{'Bags' if item == 22334 and owned == '1' else 'Missing'}" for item in ids)
     return f"{pane}/Item,Recommendation,Where to go,Owned/{text}/{rows}"
 

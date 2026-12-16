@@ -255,7 +255,7 @@ if case=="specs" then
             end
         end
     end
-    assert(profiles==28 and purposes==36 and published>0)
+    assert(profiles==28 and purposes==36 and published>=860)
     print("verified published rows",published)
 end
 

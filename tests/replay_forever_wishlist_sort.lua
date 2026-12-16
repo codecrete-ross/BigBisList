@@ -70,15 +70,26 @@ end
 -- Name, slot, source and acquisition location come from the four item records.
 -- Tied slot, source and ownership values keep alphabetical order. The saved
 -- Protection collection's pursuit order lists missing items before the owned
--- Band. None of these four has a verified positive personal upgrade in this outfit.
+-- Band. Protection lists the Grand Crusader's Helm, Retribution lists
+-- Lionheart and no Paladin Guide lists the Tome. No confirmed upgrades.
+local listed = {}
+for spec, phases in pairs(BigBiSListData.published_gear.profiles.Paladin) do
+    for _, claims in pairs(phases.PR) do
+        for _, claim in ipairs(claims) do
+            if items[claim.item] then listed[spec .. claim.item] = true end
+            assert(claim.item ~= 22253, "Review the Tome's newly published relevance")
+        end
+    end
+end
+assert(listed.Protection18718 and listed.Retribution12640 and not listed.Protection12640)
 local orders = {
-    priority = {asc = "22253,18718,12640,22334", desc = "22334,12640,18718,22253"},
+    priority = {asc = "18718,12640,22253,22334", desc = "22334,22253,12640,18718"},
     item = {asc = "22334,18718,12640,22253", desc = "22253,12640,18718,22334"},
     slot = {asc = "18718,12640,22334,22253", desc = "22253,22334,18718,12640"},
-    source = {asc = "12640,22334,22253,18718", desc = "18718,22334,22253,12640"},
-    location = {asc = "18718,12640,22253,22334", desc = "22334,22253,12640,18718"},
+    source = {asc = "12640,22334,18718,22253", desc = "22334,18718,22253,12640"},
+    location = {asc = "12640,18718,22253,22334", desc = "22334,22253,18718,12640"},
     owned = {asc = "18718,12640,22253,22334", desc = "22334,18718,12640,22253"},
-    best_upgrade = {asc = "22253,18718,12640,22334", desc = "22253,18718,12640,22334"},
+    best_upgrade = {asc = "18718,12640,22253,22334", desc = "18718,12640,22253,22334"},
 }
 local function destination(before, action)
     local pane, sort, direction = parts(before)

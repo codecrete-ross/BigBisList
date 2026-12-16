@@ -206,6 +206,8 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
     end
     local ok, openError = xpcall(function()
         self:CreateSlotComparisonFrame()
+        -- Use the same priority-panel visibility on entry and return from Settings.
+        self:LayoutContextControls()
         widgets:CloseDropdownMenus()
         self:RenderSlotComparison(true)
     end, function(message) return tostring(message) end)
@@ -235,6 +237,7 @@ function UI:CloseSlotComparison(leavingWorkspace)
     local state = self.slotComparison
     if not state then return false end
     self.slotComparison = nil
+    if not leavingWorkspace then self:LayoutContextControls() end
     self.comparisonRenderActive, self.comparisonRenderPending, self.comparisonLayoutNeedsRetry = nil, nil, nil
     if self.comparisonFrame then self.comparisonFrame:Hide() end
     for _, row in ipairs(self.comparisonActiveRows or {}) do
