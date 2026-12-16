@@ -107,7 +107,7 @@ MY_GEAR_FIXTURES = tuple(ROOT / "tests" / "fixtures" / name for name in ("foreve
 PHASE_RANKINGS = ROOT / "tests/replay_forever_phase_rankings.lua"
 PHASE_RANKING_STATES = tuple(f"{pane}{flag}{cache}" for cache in "xy" for pane in "pbPB" + cache.upper() for flag in "01") + tuple(
     f"P1{cell}{cache}" for cache in "xy" for cell in range(3, 9))
-PHASE_RANKING_ACTIONS = ("painweaver", "martyr", "toggle", "compare", "back", "close", "leave",
+PHASE_RANKING_ACTIONS = ("rankedRing", "unlistedRing", "toggle", "compare", "back", "close", "leave",
                          *(f"hover{cell}" for cell in range(3, 9)))
 SELECTED_SLOT_HEADERS = '        if shortlist and (trim(filters.search) == "" or #rows == 0 and next(filters.slots or {})) then'
 ITEM_MENU_STATES = tuple("LABWMXYZ")

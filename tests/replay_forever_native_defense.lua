@@ -259,7 +259,8 @@ local function publication(label, expected)
         or text:find("Threat unconfirmed", 1, true) and "unconfirmed"
         or "pending"
     assert(not warning or verdict == "conditional", "The Defense warning has a contradictory Threat verdict")
-    local authored = text:find("BiS: Pre Alternative", 1, true) ~= nil
+    assert(not text:find("BiS: %s*\n"), "Empty Guide verdict")
+    local authored = text:find("Holy\n  Guide BiS", 1, true) ~= nil
     if expected then
         if not label:find("withheld", 1, true) and label ~= "fresh-unchanged" then
             print("defense-publication", label, issecretvalue and "-" or base + modifier,
@@ -354,7 +355,7 @@ local function changed(label, expected, delta, witness)
 end
 local function confirmedPurposes(text)
     return text:find("Threat best owned", 1, true) and text:find("Survivability best owned", 1, true)
-        and text:find("Solo best owned", 1, true) and text:find("BiS: Pre Alternative", 1, true)
+        and text:find("Solo best owned", 1, true) and text:find("Holy\n  Guide BiS", 1, true)
         and not text:find("Updating Defense comparison", 1, true)
 end
 

@@ -1392,6 +1392,54 @@ assert(rating:CompareOnce(context,item,"item:9479","ring-update",nil,compare).de
 assert(calls==2, "An unknown generation reused a stale calculation")
 """)
 
+    def test_ironfeather_transition_reuses_numbers_but_refreshes_presentation(self):
+        setup = SETUP + """
+GetBuildInfo = function() return "1.60.1", "71427" end
+local catalog = BigBiSListData.published_gear
+local owned = ui:GetOwnedSnapshot()
+local context = rating:GetContext("Paladin", "Retribution", "LEVELING", 49, owned)
+local item = context.catalog.items["9479"]
+local calls = 0
+local function ask()
+    local value = rating:CompareOnce(context,item,"item:9479","publication",nil,function()
+        calls = calls + 1
+        return {delta=34}
+    end)
+    assert(value.delta == 34)
+    H.settle()
+    assert(#H.errors == 0,table.concat(H.errors))
+end
+local function current() return true end
+"""
+        seed = setup + """
+BigBiSListData.guide_index.generation = "8cd72ff1eba46eec77009b66b376f17f94451e90038ad09dca8eff6f2a773f67"
+catalog.signature = "e9e4716ca49a1c7fd9e5fbbd55e1e40a92334693f4b5d07658fc28e1983d2b8a"
+ask()
+assert(calls == 1)
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+assert(rating:SavePreparedPage(owned,"routes",{rows={{item_id=15066}}},inputs,current))
+assert(rating:SaveAdvice(owned,"advice/routes","old",{notice="wrong slot"},inputs,current))
+rating:SaveBadge("badge/2/routes", "old", false)
+assert(rating:ReadBadge("badge/2/routes", "old") == false)
+"""
+        def replay(script):
+            run = subprocess.run([self.lua, "-"], cwd=ADDON_DIR, input=script + SERIALIZE,
+                                 capture_output=True, encoding="utf-8", timeout=120)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            return "addon:GetCharacterDB().guideComparisons = " + run.stdout + chr(10)
+
+        previous = replay(seed)
+        transition = """
+ask()
+assert(calls == 0, "A publication-only change caused rescoring")
+assert(not rating:GetSavedPreparedPage(owned,"routes"))
+assert(not rating:ReadAdvice(owned,"advice/routes","old",current))
+assert(rating:ReadBadge("badge/2/routes","old") == nil)
+"""
+        restored = replay(setup + previous + transition)
+        replay(setup + restored + transition)
+        replay(setup + previous + 'catalog.signature="unknown"\nask()\nassert(calls==1)\n')
+
     def test_build_scoped_guide_generation_preserves_historical_advice(self):
         self.lua_run(r'''
 local source = BigBiSListData.runtime_indexes

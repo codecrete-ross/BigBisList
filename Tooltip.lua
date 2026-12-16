@@ -837,6 +837,14 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
             or self:GetGroupedTooltipMatches(itemId, selection.class, selection.spec, selectedSpecFirst, specFilters, priorityContext, showExpanded, rawMatches)
     end
     local matches = groupedMatches
+    if self.isForever and not levelingMode then
+        -- Legacy matches may have no claim in the published Guide.
+        -- Keep their independent personal assessment in the stat block.
+        matches = {}
+        for _, match in ipairs(groupedMatches) do
+            if match.phase_summary ~= "" then matches[#matches+1] = match end
+        end
+    end
     local maxRows = showExpanded and #matches or (settings.compact and 4 or 8)
     return {
         offer = offer, statBlock = statBlock, mark = mark, live = live, selection = selection,

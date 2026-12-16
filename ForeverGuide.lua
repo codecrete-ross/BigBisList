@@ -1385,6 +1385,10 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Plan 37 regenerated both indexes after changing recommendation history.
+    -- Only headers and generation guards differ from 8cd72ff1.
+    ["1479de33c10fd0b6a41ba1ab9ebc7d22a54d3340bb56d46b73bcfb2f8aac6706"] =
+        "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474",
     -- Guide-only browsing and literal encoding preserve all decoded catalog and rank bytes.
     ["8cd72ff1eba46eec77009b66b376f17f94451e90038ad09dca8eff6f2a773f67"] =
         "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474",
@@ -1474,10 +1478,10 @@ local function generation(saved)
     if memo and memo.signature == source.guide_signature and memo.compiler == compilerGeneration
         and memo.version == scoring.version and memo.scoringBuild == scoring.build
         and memo.published == published and memo.revision == revision and memo.build == build and memo.guid == guid then
-        return memo.key, priorGeneration(memo.key, memo.compatible, saved), memo.effectBaselines
+        return memo.key, priorGeneration(memo.key, memo.compatible, saved), memo.effectBaselines, memo.priorPublication
     end
-    local function identity(signature, compiler)
-        return rating:SavedInputKey(signature, compiler, scoring.version, scoring.build, revision, published,
+    local function identity(signature, compiler, publication)
+        return rating:SavedInputKey(signature, compiler, scoring.version, scoring.build, revision, publication or published,
             addon.IsReadableValue(build) and build or false, addon.IsReadableValue(guid) and guid or false)
     end
     local cacheSource = source.guide_signature
@@ -1496,6 +1500,13 @@ local function generation(saved)
         cacheSource, cacheCompiler = historicalGuide.previousSource, historicalGuide.previousCompiler
     end
     local key = identity(cacheSource, cacheCompiler)
+    -- The two Ironfeather route corrections only affect publication data.
+    -- Require the same character, scoring revision, client and Guide model.
+    local priorPublication
+    if buildNumber == 71427 and published == "b073df148ac415a4ec1c6eaf75b3959e793f9c3c0ef810a8b227512336a0a5ab"
+        and cacheCompiler == "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474" then
+        priorPublication = identity(cacheSource, cacheCompiler, "e9e4716ca49a1c7fd9e5fbbd55e1e40a92334693f4b5d07658fc28e1983d2b8a")
+    end
     local compatible, effectBaselines
     -- A 71309 context changes the scoring inputs used by earlier packages' fallback.
     if buildNumber ~= 71309 and bundle and bundle.signature == source.guide_signature
@@ -1511,8 +1522,8 @@ local function generation(saved)
     rating.savedGeneration = {signature = source.guide_signature, compiler = compilerGeneration,
         version = scoring.version, scoringBuild = scoring.build, published = published,
         revision = revision, build = build, guid = guid, key = key, compatible = compatible,
-        effectBaselines = effectBaselines}
-    return key, priorGeneration(key, compatible, saved), effectBaselines
+        effectBaselines = effectBaselines, priorPublication = priorPublication}
+    return key, priorGeneration(key, compatible, saved), effectBaselines, priorPublication
 end
 
 -- An exact singleton can be bound before WoW supplies its copy GUID.
@@ -1708,7 +1719,7 @@ local function savedCache(section)
     if not (source and source.guide_signature) then return end
     local db = addon:GetCharacterDB()
     local saved = db.guideComparisons
-    local current, priorEffects, effectBaselines = generation(saved)
+    local current, priorEffects, effectBaselines, priorPublication = generation(saved)
     if not current then return nil, "identityPending" end
     local cache = rating.savedResults
     if cache and cache.root == saved and saved.generation == current then return cache end
@@ -1726,6 +1737,16 @@ local function savedCache(section)
             end
             saved.generation, saved.effectUpgrade, migrated = current, priorEffects, true
             saved.effectEpoch = (tonumber(saved.effectEpoch) or 0) + 1
+        elseif priorPublication and type(saved) == "table" and saved.version == CACHE_VERSION
+            and saved.generation == priorPublication and not saved.effectUpgrade and type(saved.comparisons) == "table" then
+            -- Rebuild views, badges and advice from current claims. Keep both
+            -- numerical formats and their shared input and copy dictionaries.
+            for scope in pairs(saved.comparisons) do
+                if type(scope) ~= "string" or not (scope:match("^result/3/%d+$") or scope:sub(1, 1) == "{") then
+                    saved.comparisons[scope] = nil
+                end
+            end
+            saved.generation, saved.views, saved.totals, saved.bytes = current, {}, nil, nil
         elseif type(saved) ~= "table" or saved.version ~= CACHE_VERSION or saved.generation ~= current then
             saved = {version = CACHE_VERSION, generation = current, views = {}, comparisons = {}}
             db.guideComparisons = saved

@@ -216,11 +216,11 @@ if start == "calculation" then
         function() return checkSummary(head, false) end)
     from = transition(from, "details", summary.detailsButton, "Head/collapsed", nil,
         function() return detailsWithCalculation(head, false) end)
-    from = transition(from, "expand", disclosure("calculation:22223"), "Head/expanded", nil,
+    from = transition(from, "expand", disclosure("calculation:22223").header, "Head/expanded", nil,
         function() return detailsWithCalculation(head, true) end)
     from = transition(from, "neck", gear.slots.Neck, "Neck/collapsed", nil,
         function() return detailsWithCalculation(neck, false) end)
-    from = transition(from, "expand", disclosure("calculation:276740"), "Neck/expanded", nil,
+    from = transition(from, "expand", disclosure("calculation:276740").header, "Neck/expanded", nil,
         function() return detailsWithCalculation(neck, true) end)
     from = transition(from, "head", gear.slots.Head, "Head/expanded", nil,
         function() return detailsWithCalculation(head, true) end)
@@ -245,7 +245,7 @@ if start == "calculation" then
         function(settled) return checkCompare(head, settled, "Details") end)
     from = transition(from, "back", ui.comparisonBackButton, "Head/expanded", nil,
         function() return detailsWithCalculation(head, true) end)
-    from = transition(from, "collapse", disclosure("calculation:22223"), "Head/collapsed", nil,
+    from = transition(from, "collapse", disclosure("calculation:22223").header, "Head/collapsed", nil,
         function() return detailsWithCalculation(head, false) end)
     transition(from, "neck", gear.slots.Neck, "Neck/expanded", nil,
         function() return detailsWithCalculation(neck, true) end)

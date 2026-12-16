@@ -11,8 +11,8 @@ UnitLevel = function() return 60 end
 
 local ui = H.loadForeverPackage(runtime)
 local addon = BigBiSList
-local painweaver, martyr = 13098, 17045
-local sectionKey = "item:13098:phase-matrix"
+local rankedRing, unlistedRing = 22339, 13098
+local sectionKey = "item:22339:phase-matrix"
 H.usePaladinReferenceTalents("Protection")
 H.fireEvent("ADDON_LOADED", "BigBiSList")
 -- This archived route includes packaged alternatives.
@@ -28,12 +28,12 @@ SlashCmdList.BIGBISLIST("")
 GameTooltip:Hide()
 H.settle()
 
-local labels = {"Spec", "Pre", "Protection", "Alternative", "Holy", "Alternative", "Retribution", "Alternative",
-    "Gold: selected phase  ·  Blue line: live phase", "Guide ratings depend on their tier and setup."}
-local tooltipFor = {[3]="Protection", [4]="Protection · Pre-Raid\nAlternative · Ring\nstandard",
-    [5]="Holy", [6]="Holy · Pre-Raid\nAlternative · Ring\nstandard",
-    [7]="Retribution", [8]="Retribution · Pre-Raid\nAlternative · Ring\nstandard"}
-local states, actions = {}, {"painweaver", "martyr", "toggle", "compare", "back", "close", "leave"}
+local labels = {"Spec", "Pre", "Protection", "Great", "Holy", "Not listed", "Retribution", "Great",
+    "Selected: Pre-Raid   Live: Pre-Raid", "Guide ratings depend on their tier and setup."}
+local tooltipFor = {[3]="Protection", [4]="Protection · Pre-Raid\nGreat · Ring",
+    [5]="Holy", [6]="Holy · Pre-Raid\nNot listed",
+    [7]="Retribution", [8]="Retribution · Pre-Raid\nGreat · Ring\nWhen you need hit"}
+local states, actions = {}, {"rankedRing", "unlistedRing", "toggle", "compare", "back", "close", "leave"}
 for cache in ("xy"):gmatch(".") do
     for pane in ("pbPB" .. cache:upper()):gmatch(".") do
         for flag in ("01"):gmatch(".") do states[#states + 1] = pane .. flag .. cache end
@@ -51,8 +51,8 @@ local function nextState(from, action)
         if action == "back" then return (pane == "X" and "P" or "B") .. flag .. cache end
         return
     end
-    if action == "painweaver" then return "P" .. flag .. cache end
-    if action == "martyr" then return "B" .. flag .. cache end
+    if action == "rankedRing" then return "P" .. flag .. cache end
+    if action == "unlistedRing" then return "B" .. flag .. cache end
     if pane == "p" or pane == "b" then return end
     if action == "close" then return pane:lower() .. flag .. cache end
     if action == "compare" then
@@ -85,7 +85,7 @@ end
 local witnessedCaches = setmetatable({}, {__mode = "k"})
 local function displayed()
     local item = ui.selectedItemId
-    local pane = item == painweaver and "P" or item == martyr and "B"
+    local pane = item == rankedRing and "P" or item == unlistedRing and "B"
     assert(pane, "The Ring inspector published an unrelated item")
     local comparison, cache = ui.slotComparison, ui.lastRecommendedComparison
     if comparison then pane = pane == "P" and "X" or "Y"
@@ -110,7 +110,7 @@ local function check(want, settled)
     local selected, filters = ui:GetSelection(), ui:GetFilters("By Slot")
     assert(selected.spec == "Protection" and selected.phase == "PR" and selected.tab == "By Slot" and filters.slots.Ring)
     local pane, flag, cell = split(want)
-    local item = (pane:upper() == "P" or pane == "X") and painweaver or martyr
+    local item = (pane:upper() == "P" or pane == "X") and rankedRing or unlistedRing
     local expanded = flag == "1"
     assert(ui.selectedItemId == item and ui:IsDetailsSectionExpanded(sectionKey, false) == expanded,
         "The Ring inspector lost its selection or disclosure")
@@ -126,7 +126,7 @@ local function check(want, settled)
         for index, cell in ipairs(block.matrixLabels or {}) do
             assert(cell:IsVisible() == showCells, "Phase rankings left stale cells in a closed or recycled disclosure")
             if showCells then
-                assert((cell.fullText or cell:GetText()) == labels[index], "Phase rankings published a different cell")
+                assert((cell.fullText or cell:GetText()) == labels[index], "Phase rankings published a different cell "..index.." "..tostring(cell.fullText or cell:GetText()))
             end
         end
         for index, target in pairs(block.matrixTargets or {}) do
@@ -139,13 +139,13 @@ local function check(want, settled)
         end
     end
     if active then
-        assert(active.title:GetText() == "Phase rankings (3)" and ready(active)
-            and ready(ui.detailsCompareButton), "The Painweaver Details controls were unavailable")
+        assert(active.title:GetText() == "Phase rankings (3)" and ready(active.header)
+            and ready(ui.detailsCompareButton), "The ranked ring Details controls were unavailable")
         if expanded then
             assert(#active.matrixLabels == #labels and active.matrixLabels[3]:IsVisible()
                 and active.matrixTargets[8]:IsVisible(), "Phase rankings lost a published spec")
             local selectedMark, liveMark = active.matrixMarks[1], active.matrixMarks[2]
-            assert(selectedMark and selectedMark:IsVisible() and selectedMark:GetHeight() == 91
+            assert(selectedMark and selectedMark:IsVisible() and selectedMark:GetHeight() == 90
                 and colors(selectedMark.colorTexture, 1, .72, .22, .12)
                 and liveMark and liveMark:IsVisible() and liveMark:GetHeight() == 2
                 and colors(liveMark.colorTexture, .3, .75, 1, .9)
@@ -158,7 +158,7 @@ local function check(want, settled)
     if hovered then
         assert(GameTooltip:IsShown() and GameTooltip:GetOwner() == active.matrixTargets[hovered]
             and H.tooltipText(GameTooltip) == tooltipFor[hovered],
-            "Phase rankings showed a different spec or authored rank tooltip")
+            "Phase rankings showed a different spec or authored rank tooltip "..H.tooltipText(GameTooltip))
     else
         assert(not GameTooltip:IsShown(), "Phase rankings kept a stale tooltip after leaving its cell")
     end
@@ -183,13 +183,13 @@ local function check(want, settled)
         end
         assert(count > 0, "Ring Compare lost its recommendations")
     else
-        assert(ui.contentRegion:IsVisible() and ui.stickyHeaderMode == "phase" and row(painweaver) and row(martyr))
+        assert(ui.contentRegion:IsVisible() and ui.stickyHeaderMode == "phase" and row(rankedRing) and row(unlistedRing))
     end
     return actual
 end
 
 local function clickRow(frame) frame:GetScript("OnMouseUp")(frame, "LeftButton") end
-clickRow(assert(row(painweaver), "The stock Ring viewport lost Painweaver Band"))
+clickRow(assert(row(rankedRing), "The stock Ring viewport lost ranked ring"))
 H.settle()
 local current, reporting = "P0n", false
 check(current, true)
@@ -216,7 +216,7 @@ local function play(from, action, execution)
     local _, _, pointer, cache = split(from)
     local hovered = tonumber(pointer)
     local index = tonumber(action:match("^hover(%d)$"))
-    local controls = {painweaver=row(painweaver), martyr=row(martyr), toggle=active, compare=ui.detailsCompareButton,
+    local controls = {rankedRing=row(rankedRing), unlistedRing=row(unlistedRing), toggle=active and active.header, compare=ui.detailsCompareButton,
         close=ui.detailsCloseButton, back=ui.comparisonBackButton,
         leave=hovered and active.matrixTargets[hovered]}
     local button = index and index ~= hovered and active and active.matrixTargets and active.matrixTargets[index]
@@ -232,8 +232,15 @@ local function play(from, action, execution)
     local first = compare and compare ~= cache and destination .. "/pending" or destination
     local immediate = {}
     onPublication = function() immediate[#immediate + 1] = check(destination, false) end
-    if action == "painweaver" or action == "martyr" then clickRow(button)
+    if action == "rankedRing" or action == "unlistedRing" then clickRow(button)
     elseif index then
+        local scroll = ui.detailsScroll
+        if button:GetTop() > scroll:GetTop() or button:GetBottom() < scroll:GetBottom() then
+            local _, center = scroll:GetCenter()
+            local _, target = button:GetCenter()
+            scroll:SetVerticalScroll(math.max(0, math.min(scroll:GetVerticalScrollRange(),
+                scroll:GetVerticalScroll() + center - target)))
+        end
         assert(button:GetTop() <= ui.detailsScroll:GetTop() and button:GetBottom() >= ui.detailsScroll:GetBottom(),
             "The expected phase cell is clipped in this fixture")
         button:GetScript("OnEnter")(button)

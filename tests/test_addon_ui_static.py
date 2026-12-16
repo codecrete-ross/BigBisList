@@ -302,7 +302,12 @@ class AddonUIStaticTests(unittest.TestCase):
         level_setter = config.split("function BigBiSList:SetSelectedLevelingLevel(", 1)[1].split("\nfunction ", 1)[0]
         self.assertIn("clampLevel(level)", level_setter)
         level_input = self.ui_function("CreatePhaseBar")
-        focus_commit = level_input.split('self.levelInput:SetScript("OnEditFocusLost"', 1)[1].split("end)", 1)[0]
+        self.require_tokens(level_input, [
+            'self.levelInput:SetScript("OnEditFocusLost", commitLevel)',
+            'self.levelInput:SetScript("OnEnterPressed", function(input)',
+            'commitLevel(input)',
+        ])
+        focus_commit = level_input.split("local function commitLevel(input)", 1)[1].split("self.levelInput:SetScript", 1)[0]
         self.require_tokens(focus_commit, ['tonumber(input:GetText())', 'self:SetLevelingLevel(value)'])
 
         self.assertNotIn("BigBiSListLevelSlider", ui)
@@ -589,8 +594,10 @@ class AddonUIStaticTests(unittest.TestCase):
         header = self.ui_function("CreateListColumnHeader")
         self.require_tokens(header, [
             'button.sortIcon = button:CreateTexture(',
-            'button.sortIcon:SetShown(sortKey ~= nil and viewState.sort == sortKey)',
-            'BigBiSList.Widgets:SetIcon(button.sortIcon, viewState.sortDirection == "asc" and "sortAscending" or "sortDescending")',
+            'local selectedSort = viewState.sort or self:GetSortOptions()[1]',
+            'button.sortIcon:SetShown(sortKey ~= nil and selectedSort == sortKey)',
+            'local direction = viewState.sortDirection or self:GetDefaultSortDirection(sortKey)',
+            'BigBiSList.Widgets:SetIcon(button.sortIcon, direction == "asc" and "sortAscending" or "sortDescending")',
         ])
         self.assertNotIn('" ^"', header)
         self.assertNotIn('" v"', header)

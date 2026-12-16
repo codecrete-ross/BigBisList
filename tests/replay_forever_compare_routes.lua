@@ -398,7 +398,7 @@ local function play(source, action, step, record)
     elseif headerKeys[action] then
         local heading = ui.comparisonHeader and ui.comparisonHeader.buttons[headerKeys[action]]
         assert(available(heading) == (target ~= nil), "Incorrect Head Compare heading availability for " .. action)
-        if target then heading.compareButton:Click("LeftButton") end
+        if target then heading:Click("LeftButton") end
     elseif action == "details" then
         local row = candidate()
         assert(available(row) == (target ~= nil), "Wrong inspector availability from " .. source)

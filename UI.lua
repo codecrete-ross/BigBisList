@@ -4424,7 +4424,7 @@ function UI:LayoutResultStatus()
     status:Show()
 end
 
-function UI:UpdateDisclosureControls()
+function UI:UpdateDisclosureControls(layoutOnly)
     if not self.expandSections or not self.groupDropdown then return end
     local model = self.renderModel
     local active = model and model.viewKey == self:GetViewKey() and model.disclosures
@@ -4436,7 +4436,7 @@ function UI:UpdateDisclosureControls()
         self.expandSections:SetEnabled(active.closed > 0)
         self.collapseSections:SetEnabled(active.closed < active.total)
     end
-    if model and model.viewKey == self:GetViewKey() and self.resultTotal then
+    if not layoutOnly and model and model.viewKey == self:GetViewKey() and self.resultTotal then
         local count = model.rowCount or 0
         local text = visible and active.visible < count and (active.visible .. " of " .. count)
             or count .. (count == 1 and " result" or " results")
@@ -11709,6 +11709,7 @@ function UI:GetDetailsPhaseRankings(itemId, data)
     local selection = self:GetItemContext()
     local summary = BigBiSList.GetWishlistExpansionSummary
         and BigBiSList:GetWishlistExpansionSummary(itemId, selection.class, selection.spec, selection.phase, data and data.variant_id)
+    if BigBiSList.isForever and summary and summary.class_relevant then return summary.spec_rankings end
     return (summary and summary.relevant_spec_rankings) or (data and (data.relevant_spec_rankings or data.spec_rankings)) or {}
 end
 
@@ -11871,7 +11872,7 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
             local useLines, seen = {}, {}
             for _, use in ipairs(history and history.phases[phase].uses or {}) do
                 if use.class == selection.class and use.spec == ranking.spec and use.phase == phase then
-                    local useLabel = displayRankInfo(use)
+                    local useLabel = use.published_pick and BigBiSList:GetGuideRatingDisplay(use.rank_label) or displayRankInfo(use)
                     local line = useLabel .. (use.slot and (" · " .. use.slot) or "")
                     if trim(use.context) ~= "" then line = line .. "\n" .. use.context end
                     if trim(use.source_note) ~= "" then line = line .. "\n" .. use.source_note end
@@ -13543,7 +13544,7 @@ function UI:LayoutPrimaryControls()
             optional[#optional + 1] = button
         end
     end
-    self:UpdateDisclosureControls()
+    self:UpdateDisclosureControls(true)
     for _, control in ipairs(optional) do
         checkpoint()
         fit(control)

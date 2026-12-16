@@ -41,7 +41,12 @@ if arg[5] and arg[5] ~= arg[4] then
     local generation = up(up(rating.GetSavedPreparedPage, "savedCache"), "generation")
     local getBuild = GetBuildInfo
     GetBuildInfo = function() return "1.60.1", arg[5], nil, 16001 end
+    local published = BigBiSListData.published_gear
+    local current = published.signature
+    -- The sealed 71346 writer predates the two Ironfeather route corrections.
+    published.signature = "e9e4716ca49a1c7fd9e5fbbd55e1e40a92334693f4b5d07658fc28e1983d2b8a"
     assert(generation() == identity, "Unrecognized historical replay generation")
+    published.signature = current
     GetBuildInfo = getBuild
     identity = assert(generation())
     assert(identity ~= old.generation)
