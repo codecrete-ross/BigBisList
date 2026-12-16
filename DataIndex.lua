@@ -5522,13 +5522,14 @@ function RECOMMENDATION.claimUse(className, specName, phase, claim)
             conditions=condition and {condition} or {}, source_url=source and source.url}}}
 end
 
-function BigBiSList:GetRecommendationHistory(itemId, className, specName, targetPhase, slot, variantId)
+function BigBiSList:GetRecommendationHistory(itemId, className, specName, targetPhase, slot, variantId, pick, position)
     itemId = tonumber(itemId)
     targetPhase = targetPhase or self:GetCurrentPhaseKey()
     local index = self:GetDataIndex(targetPhase)
     index.recommendationHistoryCache = index.recommendationHistoryCache or {}
     index.recommendationHistoryOrder = index.recommendationHistoryOrder or {}
-    local key = table.concat({ tostring(itemId), tostring(className), tostring(specName), targetPhase, tostring(slot or ""), tostring(variantId or "") }, "\031")
+    local key = table.concat({ tostring(itemId), tostring(className), tostring(specName), targetPhase, tostring(slot or ""), tostring(variantId or ""),
+        pick and pick.source or "", pick and pick.id or "", tostring(position or ""), self:GetPlayerFactionName() or "" }, "\031")
     if index.recommendationHistoryCache[key] then return index.recommendationHistoryCache[key] end
     local history = { item_id = itemId, class = className, spec = specName, slot = slot, target_phase = targetPhase, phase_cells = {}, phases = {} }
     local coverage = RECOMMENDATION.coverage(index, className, specName)
@@ -5569,6 +5570,8 @@ function BigBiSList:GetRecommendationHistory(itemId, className, specName, target
             end
             for _, claim in ipairs(claims) do
                 if claim.identity == (variantId or tostring(itemId))
+                    and (phase ~= targetPhase or not pick or claim.id == pick.id and claim.source == pick.source)
+                    and (not position or claim.slot == "Quiver" or slotListContains(claim.positions or {}, position))
                     and (not slot or slotListContains(allowed, claim.slot))
                     and (not claim.faction or claim.faction == "Both" or claim.faction == self:GetPlayerFactionName()) then
                     local use = RECOMMENDATION.claimUse(className, specName, phase, claim)
@@ -6405,9 +6408,11 @@ function BigBiSList:GetEquipmentComparisonContexts(className, specName, targetPh
             end
             local occupancy = itemId and "occupied" or (blocked and "blocked" or (unknown and "unknown" or "empty"))
             local use = itemId and self:GetItemBestUseForSpec(itemId, className, specName, targetPhase, definition.slots)
+            local variantKey = itemId and self.isForever and self.ForeverGearRating
+                and self.ForeverGearRating:NormalizeLink(itemId, entry.item_link)
             local history = itemId and self.isForever and targetPhase ~= LEVELING_PHASE_KEY
-                and self:GetRecommendationHistory(itemId, className, specName, targetPhase, definition.key)
-            local variantKey = history and self.ForeverGearRating and self.ForeverGearRating:NormalizeLink(itemId, entry.item_link)
+                and self:GetRecommendationHistory(itemId, className, specName, targetPhase, definition.key,
+                    variantKey, nil, definition.inventorySlotId)
             contexts[#contexts + 1] = { slotKey = definition.key, slot = definition.label, dataSlots = definition.slots,
                 inventorySlotId = entry and entry.slotId or (definition.key ~= "Quiver" and definition.inventorySlotId or nil),
                 item_id = itemId,
@@ -6743,7 +6748,8 @@ function BigBiSList:GetStatRankComparisonRows(className, specName, phase, level,
                     guideNote = LEVELING_HELPERS.gearRecommendationText(use, specName)
                 end
             else
-                local history = self:GetRecommendationHistory(facts.id, className, specName, phase, pool.slot)
+                local history = self:GetRecommendationHistory(facts.id, className, specName, phase, pool.slot, facts.key,
+                    ranked and ranked.published_pick, definition.inventorySlotId)
                 local selected = history.selected
                 local cell = selected and selected.matched and selected or history.latest_earlier
                 if selected and selected.matched then use = selected.use end
@@ -6851,7 +6857,8 @@ function BigBiSList:GetEquippedGearRows(className, specName, phaseKey, ownedItem
             and self:GetItemBestLevelingUseForSpec(itemId, className, specName, selectedLevel, slot.slots, nil, equipped.item_link)
             or nil
         local history = not identityOnly and itemId and not levelingMode
-            and self:GetRecommendationHistory(itemId, className, specName, phaseKey, slot.key)
+            and self:GetRecommendationHistory(itemId, className, specName, phaseKey, slot.key,
+                service and service:NormalizeLink(itemId, equipped.item_link), nil, slot.inventorySlotId)
         local ratingCell = history and (history.selected and history.selected.matched and history.selected or history.latest_earlier)
         local historical = ratingCell and ratingCell.phase ~= phaseKey or false
         if not levelingMode then

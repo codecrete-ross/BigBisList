@@ -4387,7 +4387,13 @@ function UI:GetGroupingDropdownItems()
     local model = self.renderModel
     local source = model and (model.sourceModel or model)
     local labels = {}
+    local selected
     for _, entry in ipairs(source and source.entries or {}) do
+        if self.selectedRowKey and entry.kind == "row" and entry.sectionKey
+            and model.hiddenSections and model.hiddenSections[entry.sectionKey]
+            and self:GetRowKey(entry.data, entry.mode) == self.selectedRowKey then
+            selected = entry.sectionKey
+        end
         if entry.kind == "section" and entry.disclosable then
             local parent = labels[entry.parentSection]
             local title = parent and (parent .. " / " .. entry.title) or entry.title
@@ -4395,7 +4401,27 @@ function UI:GetGroupingDropdownItems()
             items[#items+1] = { text = "Jump to " .. title, value = "jump:" .. entry.sectionKey, notCheckable = true }
         end
     end
+    if selected then
+        table.insert(items, #values + 1, {text="Reveal selected item", value="reveal:"..selected, notCheckable=true})
+    end
     return items
+end
+
+function UI:LayoutResultStatus()
+    local status, total = self.resultCountText, self.resultTotal
+    if not total then return end
+    status:ClearAllPoints()
+    local long = status:GetStringWidth() > total:GetWidth() and self.viewMenu
+    if long then
+        status:SetPoint("RIGHT", self.viewMenu, "LEFT", -8, 0)
+        status:SetWidth(math.max(120, self.titleBar:GetWidth() - 420))
+        total:Show()
+    else
+        status:SetPoint("LEFT", total, "LEFT", 0, 0)
+        status:SetWidth(total:GetWidth())
+        total:Hide()
+    end
+    status:Show()
 end
 
 function UI:UpdateDisclosureControls()
@@ -4403,27 +4429,31 @@ function UI:UpdateDisclosureControls()
     local model = self.renderModel
     local active = model and model.viewKey == self:GetViewKey() and model.disclosures
     local visible = active and active.total > 0 and self.groupDropdown:IsShown() and not self.slotComparison
+        and self:GetListGrouping(self:GetSelection().tab, self:GetViewState(), model.referenceOnly) ~= "none"
     self.expandSections:SetShown(not not visible)
     self.collapseSections:SetShown(not not visible)
     if visible then
         self.expandSections:SetEnabled(active.closed > 0)
         self.collapseSections:SetEnabled(active.closed < active.total)
+    end
+    if model and model.viewKey == self:GetViewKey() and self.resultTotal then
         local count = model.rowCount or 0
-        if count > 0 and active.visible < count then
-            self.resultCountText:SetText(active.visible .. " of " .. count)
-        elseif count > 0 then
-            self.resultCountText:SetText(count .. (count == 1 and " result" or " results"))
-        end
+        local text = visible and active.visible < count and (active.visible .. " of " .. count)
+            or count .. (count == 1 and " result" or " results")
+        self.resultTotal:SetText(text)
+        self.resultCountText:SetText(model.resultText or text)
+        self:LayoutResultStatus()
     end
 end
 
 function UI:SelectGrouping(value)
-    if value == "expand" or value == "collapse" or value:sub(1,5) == "jump:" then
+    local reveal = value:match("^reveal:(.+)$")
+    if reveal or value == "expand" or value == "collapse" or value:sub(1,5) == "jump:" then
         local active = self.renderModel
         if not active or active.viewKey ~= self:GetViewKey() then return end
         local state = self:GetViewState()
         local groups = copyStateValues(state.collapsedGroups)
-        local jump = value:match("^jump:(.+)$")
+        local jump = reveal or value:match("^jump:(.+)$")
         local entries = active.disclosures and active.disclosures.entries or {}
         if jump then
             if not entries[jump] then return end
@@ -4438,7 +4468,15 @@ function UI:SelectGrouping(value)
         state.collapsedGroups = groups
         self:RefreshListSections()
         local target = jump and self.renderModel.visibleSections[jump]
-        if target then self.contentScroll:SetVerticalScroll(target.top) end
+        if reveal then
+            for _, entry in ipairs(self.renderModel.entries) do
+                if entry.sectionKey == reveal and entry.kind=="row" and self:GetRowKey(entry.data, entry.mode) == self.selectedRowKey then
+                    target = entry
+                    break
+                end
+            end
+        end
+        if target then self.contentScroll:SetVerticalScroll(math.min(target.top, self.contentScroll:GetVerticalScrollRange())) end
     else
         if value == "dungeons" or self.IsDungeonView and self:IsDungeonView() then
             self:BeginNavigationChange("activity-overview")
@@ -5033,16 +5071,20 @@ function UI:ClearFilters()
     filters.situation = "all"
 
     local tabName = normalizeTabName((self:GetSelection() or {}).tab)
-    if tabName == "By Slot" and self:IsRaidTier() then
-        self:GetViewState(tabName).newOnly = false
-    elseif self:HasAvailableNowFilter(tabName) then
-        self:GetViewState(tabName).availableNow = false
-    elseif tabName == "Gear Guide" then
+    if self:IsPreparedBisList() then
+        self:GetViewState(tabName).topThree = false
+        local purposes = self:GetBrowsePurposes(self:GetSelection())
+        for id in pairs(purposes) do purposes[id] = nil end
+    end
+    if tabName == "By Slot" and self:IsRaidTier() then self:GetViewState(tabName).newOnly = false end
+    if self:HasAvailableNowFilter(tabName) then self:GetViewState(tabName).availableNow = false end
+    if tabName == "Gear Guide" then
         self.levelingSlotReference = nil
         self:GetViewState("Gear Guide").recommendationCategory = "all"
     elseif tabName == "Enhance" then
         local state = self:GetViewState("Enhance")
         state.type = "all"
+        state.build = "all"
         state.appliedState = "all"
     elseif tabName == "Wishlist" then
         self:GetViewState("Wishlist").relevance = "all"
@@ -6128,7 +6170,8 @@ function UI:GetRowRecommendationHistory(data, target)
     if not data or not data.item_id or data.leveling or (target and target.mode == "leveling" or not target and self:IsLevelingMode())
         or not BigBiSList.GetRecommendationHistory then return nil end
     local selection = target and target.selection or self:GetItemContext()
-    return BigBiSList:GetRecommendationHistory(data.item_id, selection.class, selection.spec, selection.phase, data.slot, data.variant_id)
+    return BigBiSList:GetRecommendationHistory(data.item_id, selection.class, selection.spec, selection.phase, data.slot,
+        data.variant_id or data.stat_identity, data.published_pick, data.inventorySlotId)
 end
 
 function UI:GetHistoryRecommendationText(data)
@@ -6787,7 +6830,7 @@ function UI:AddLevelingGearTooltip(tooltip, data, mode, nativeRequirement, backg
     if not guideRow or data.published_pick then
         local compared = mode == "comparison" and self.slotComparison and self.slotComparison.reference
         evidence = rating:GetPublishedSituations(class, spec, phase, data.item_id, data.item_link, view and view.swap,
-            data.published_pick, guideRow and data.slot or nil, compared and compared.inventorySlotId or nil)
+            data.published_pick, guideRow and data.slot or nil, compared and compared.inventorySlotId or data.inventorySlotId)
     end
     if guideRow or phase ~= LEVELING_PHASE_KEY then
         widgets:AddGuideRecommendation(tooltip, evidence, not not expanded, guideRow)
@@ -6959,7 +7002,7 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
         else row.subText:SetTextColor(0.62, 0.62, 0.67) end
         row.actionButton = widgets:CreateUtilityButton(row, "starOutline", 28, function(button)
             local bound = button.boundRow
-            if bound and bound.boundData.item_id then
+            if bound and UI:IsCurrentRenderFrame(bound) and bound.boundData and bound.boundData.item_id then
                 UI:ToggleWishlist(bound.boundData)
             end
         end, function(button, tooltip)
@@ -6974,7 +7017,9 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
         row.actionButton:HookScript("OnLeave", function() row:SetHovered(false) end)
         row.statusIcon = row:CreateTexture(nil, "ARTWORK")
         row.statusIcon:SetSize(12,12)
-        row:SetScript("OnMouseUp", function(bound, button) UI:HandleEntityGesture(bound.boundData, bound.boundMode, button, bound) end)
+        row:SetScript("OnMouseUp", function(bound, button)
+            if UI:IsCurrentRenderFrame(bound) then UI:HandleEntityGesture(bound.boundData, bound.boundMode, button, bound) end
+        end)
         row.__bigBisManaged = true
         self:CountPerformance("widgetsCreated", 5)
     end
@@ -7128,7 +7173,7 @@ function UI:FillDataRow(row, preparedOnly, measurements)
             hover.tooltipRow = row
             hover:SetScript("OnMouseUp", function(frame, button)
                 if not UI:IsCurrentRenderFrame(row) then return end
-                local target = ({rank="guide", stat_rank="guide", value="guide", expansion="guide",
+                local target = ({rank="guide", stat_rank="guide", value="assessment", expansion="guide", priority="assessment", position="guide",
                     owned="ownership", source="route", acquisition="route", location="route", route="route",
                     readiness="ownership", application="guide"})[frame.cellKey]
                 UI:HandleEntityGesture(row.boundData, row.boundMode, button, row, target)
@@ -7505,6 +7550,20 @@ function UI:GetActiveFilterChips()
     if supportsOwned and filters.ownedState and filters.ownedState ~= "all" then
         table.insert(chips, { label = "Owned: " .. ownedFilterLabel(filters.ownedState), clear = function() self:SetFilter("ownedState", "all") end })
     end
+    if self.OffersTopThree and self:TopThreeActive(filters) then
+        chips[#chips+1] = {label="Top 3", clear=function() self:SetViewStateValue(nil, "topThree", false) end}
+    end
+    if self:IsPreparedBisList() then
+        local selected = self:GetBrowsePurposes(self:GetSelection())
+        if next(selected) then
+            for _, choice in ipairs(self:GetPurposeMenuItems(self:GetSelection())) do
+                local id = choice.value
+                if selected[id] then
+                    chips[#chips+1] = {label=choice.text, clear=function() self:SetBrowsePurpose(id) end}
+                end
+            end
+        end
+    end
     if tabName == "By Slot" and self:IsRaidTier() and self:GetViewState(tabName).newOnly then
         chips[#chips+1] = {label="New this tier", clear=function() self:SetViewStateValue(nil, "newOnly", false) end}
     end
@@ -7550,6 +7609,9 @@ function UI:GetActiveFilterChips()
         if state.type and state.type ~= "all" then
             table.insert(chips, { label = "Type: " .. tostring(state.type), clear = function() self:SetViewStateValue("Enhance", "type", "all") end })
         end
+        if state.build and state.build ~= "all" then
+            chips[#chips+1] = {label=state.build, clear=function() self:SetViewStateValue("Enhance","build","all") end}
+        end
         if state.appliedState and state.appliedState ~= "all" then
             table.insert(chips, { label = "Applied: " .. tostring(state.appliedState), clear = function() self:SetViewStateValue("Enhance", "appliedState", "all") end })
         end
@@ -7557,7 +7619,7 @@ function UI:GetActiveFilterChips()
     if tabName == "Wishlist" then
         local relevance = self:GetViewState("Wishlist").relevance or "all"
         if relevance ~= "all" then
-            table.insert(chips, { label = "Relevance: " .. tostring(relevance), clear = function() self:SetViewStateValue("Wishlist", "relevance", "all") end })
+            table.insert(chips, { label = relevance == "class" and ("Any " .. self:GetSelection().class .. " spec") or self:GetSelection().spec, clear = function() self:SetViewStateValue("Wishlist", "relevance", "all") end })
         end
     end
     if supportsAcquisition then
@@ -8051,7 +8113,8 @@ function UI:RebindSelectedRowFromModel(model)
             return
         end
     end
-    for _, entry in ipairs((model and model.entries) or {}) do
+    local source = model and (model.sourceModel or model)
+    for _, entry in ipairs((source and source.entries) or {}) do
         local data = entry.kind == "row" and entry.data or entry.item and entry.item.bagEquipSwap and entry.item
         local mode = entry.mode or self.selectedItemMode
         if data and self:GetRowKey(data, mode) == self.selectedRowKey then
@@ -8327,6 +8390,7 @@ function UI:RenderEmpty(message)
     end
     if self.resultCountText then
         self.resultCountText:SetText("0 results")
+        self:LayoutResultStatus()
     end
     self:ShowPublishedWorkspace()
     if self.openingGuide then self:FinishGuideOpen() end
@@ -9358,7 +9422,7 @@ function UI:CreateNextUpgradeCard(parent, yOffset, action, row, height, skipTool
         row.sourceText = widgets:CreateLabel(row, "", "GameFontHighlightSmall")
         row.sourceText:SetTextColor(0.66, 0.79, 0.86)
         row:SetScript("OnMouseUp", function(owner, mouse)
-            if owner:IsVisible() then self:HandleEntityGesture(owner.boundData, "planner", mouse, owner) end
+            if self:IsCurrentRenderFrame(owner) then self:HandleEntityGesture(owner.boundData, "planner", mouse, owner) end
         end)
         row.__bigBisManaged = true
     end
@@ -9369,7 +9433,10 @@ function UI:CreateNextUpgradeCard(parent, yOffset, action, row, height, skipTool
     row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, yOffset)
     row:SetSize(width, height)
     row:Show()
-    row.boundData, row.boundMode = data, "planner"
+    row.boundData, row.boundMode, row.boundEntityId = data, "planner", data.item_id
+    row.identity:ClearAllPoints()
+    row.identity:SetPoint("LEFT", row, "LEFT", 54, 14)
+    row.identity:SetSize(math.max(1, width - 64), 16)
     row:SetSelected(self.selectedRowKey == self:GetRowKey(data, "planner") and self.selectedRowKey ~= nil)
     row:SetHovered(false)
     row.iconButton:SetPoint("LEFT", row, "LEFT", 10, 0)
@@ -9765,7 +9832,8 @@ function UI:FindGearSlotUpgrades(data)
         local filters, state = self:GetFilters(target), self:GetViewState(target)
         self.searchSerial = (self.searchSerial or 0) + 1
         filters.search, filters.searchText = "", nil
-        state.newOnly, state.groupBy = false, "slot"
+        state.newOnly = false
+        if not self:IsLevelingMode() then state.groupBy = "slot" end
         self.dungeonFocus = nil
     end
     self:GetFilters(target).slots = { [slot] = true }
@@ -11765,30 +11833,31 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
         end
     end
     local phaseLabels = { PR = "Pre", T4 = "T4", T5 = "T5", T6 = "T6", ZA = "ZA", SWP = "SWP" }
-    local matrixHeight = 25 + (#rankings + 1) * 22
-    cell("Spec", 0, 25, specWidth, false)
+    local matrixHeight = 32 + (#rankings + 1) * 22
+    cell("Spec", 0, 32, specWidth, false)
     for index, phase in ipairs(phases) do
         local x = specWidth + (index - 1) * cellWidth
-        cell(phaseLabels[phase] or phase, x, 25, cellWidth, phase == selection.phase)
+        cell(phaseLabels[phase] or phase, x, 32, cellWidth, phase == selection.phase)
         if phase == selection.phase or phase == livePhase then
             local mark = block.matrixMarks[index]
             if not mark then mark = block:CreateTexture(nil, "BACKGROUND"); block.matrixMarks[index] = mark end
             mark:ClearAllPoints()
-            mark:SetPoint("TOPLEFT", block, "TOPLEFT", x + 1, -22)
-            mark:SetSize(cellWidth - 2, phase == selection.phase and (matrixHeight - 22) or 2)
+            mark:SetPoint("TOPLEFT", block, "TOPLEFT", x + 1, -30)
+            mark:SetSize(cellWidth - 2, phase == selection.phase and (matrixHeight - 30) or 2)
             mark:SetColorTexture(phase == selection.phase and 1 or 0.3, phase == selection.phase and 0.72 or 0.75, phase == selection.phase and 0.22 or 1, phase == selection.phase and 0.12 or 0.9)
             mark:Show()
         end
         if phase == livePhase and phase == selection.phase then
             local mark = block.matrixMarks[#phases + 1]
             if not mark then mark = block:CreateTexture(nil, "BACKGROUND"); block.matrixMarks[#phases + 1] = mark end
-            mark:ClearAllPoints(); mark:SetPoint("TOPLEFT", block, "TOPLEFT", x + 1, -22)
+            mark:ClearAllPoints(); mark:SetPoint("TOPLEFT", block, "TOPLEFT", x + 1, -30)
             mark:SetSize(cellWidth - 2, 2); mark:SetColorTexture(0.3, 0.75, 1, 0.9); mark:Show()
         end
     end
     for rowIndex, ranking in ipairs(rankings) do
-        cell(ranking.spec or ranking.spec_name or "Spec", 0, 25 + rowIndex * 22, specWidth, ranking.spec == selection.spec, ranking.spec or ranking.spec_name)
-        local history = BigBiSList.GetRecommendationHistory and BigBiSList:GetRecommendationHistory(itemId, selection.class, ranking.spec, selection.phase, data and data.slot, data and data.variant_id)
+        cell(ranking.spec or ranking.spec_name or "Spec", 0, 32 + rowIndex * 22, specWidth, ranking.spec == selection.spec, ranking.spec or ranking.spec_name)
+        local history = BigBiSList.GetRecommendationHistory and BigBiSList:GetRecommendationHistory(itemId, selection.class, ranking.spec, selection.phase, data and data.slot,
+            data and (data.variant_id or data.stat_identity), data and ranking.spec == selection.spec and data.published_pick or nil)
         for phaseIndex, phase in ipairs(phases) do
             local phaseCell = (ranking.phases or ranking.phase_rankings or {})[phase]
             local label = type(phaseCell) == "table" and (phaseCell.short_label or phaseCell.label) or phaseCell
@@ -11810,7 +11879,7 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
             if BigBiSList.isForever and label then
                 display = label == "Best in slot" and "BiS" or BigBiSList:GetGuideRatingDisplay(label)
             end
-            cell(display, specWidth + (phaseIndex - 1) * cellWidth, 25 + rowIndex * 22, cellWidth, false, tooltipText)
+            cell(display, specWidth + (phaseIndex - 1) * cellWidth, 32 + rowIndex * 22, cellWidth, false, tooltipText)
         end
     end
     cell("Selected: " .. BigBiSList:GetPhaseDisplayName(selection.phase) .. "   Live: "
@@ -12051,7 +12120,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     local guidePhase = detailData and detailData.phase or contextPhase
     if not guideRow and rating and detailData and detailItemId and guidePhase ~= LEVELING_PHASE_KEY then
         local evidence = rating:GetPublishedSituations(detailData.class or detailContext.class, detailData.spec or detailContext.spec,
-            guidePhase, detailItemId, detailData.item_link)
+            guidePhase, detailItemId, detailData.item_link, nil, nil, nil, detailData.inventorySlotId)
         claim = evidence and evidence.recommendation
         guideRow = claim ~= nil
     end
@@ -12203,6 +12272,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         recommendationLines = guide
     end
     self.detailsOffsets.guide = contentHeight
+    self.detailsOffsets.assessment = contentHeight
     local seenLines, unique = {}, {}
     for _, line in ipairs(recommendationLines) do
         if not seenLines[line] then unique[#unique+1], seenLines[line] = line, true end
@@ -12503,6 +12573,7 @@ function UI:RefreshControls()
     end
     self.settingsBackButton:SetShown(settings)
     self.settingsButton:SetSelected(settings)
+    if self.viewMenu then self.viewMenu:SetShown(not settings) end
     self.contextBar:SetShown(not settings)
     checkpoint()
     self:LayoutContextControls()
@@ -12936,6 +13007,30 @@ function UI:CreateHeader(frame)
     self.settingsBackButton = widgets:CreateTextButton(bar, "Back to gear", 110, 28, function() self:ReturnFromSettings() end)
     self.settingsBackButton:SetPoint("RIGHT", self.settingsButton, "LEFT", -8, 0)
     self.settingsBackButton:Hide()
+    if BigBiSList.isForever then
+        local window = BigBiSList:GetAccountDB().profile.window
+        self.viewMenu = widgets:CreateDropdown("BigBiSListViewMenu", bar, 60,
+            function() return "View" end,
+            function()
+                return {
+                    {text="Compact", value="compact", checked=window.density=="compact"},
+                    {text="Comfortable", value="comfortable", checked=window.density~="compact"},
+                    {text="Lock window position", value="lock", checked=window.locked, isNotRadio=true},
+                    {text="Appearance settings", value="appearance", notCheckable=true},
+                }
+            end,
+            function(value)
+                if value == "appearance" then self:OpenSettings(value)
+                elseif value == "lock" then window.locked = not window.locked
+                elseif window.density ~= value then
+                    window.density = value
+                    self:Invalidate("presentation", "density")
+                    self:ScheduleRefresh(nil, "density")
+                end
+            end)
+        self.viewMenu:SetPoint("RIGHT", self.settingsButton, "LEFT", -6, 0)
+        self.viewMenu:Refresh()
+    end
     if not frame.CloseButton then
         local close = widgets:CreateUtilityButton(bar, "clear", 28, function() BigBiSList:CloseMainFrame() end, "Close")
         close:SetPoint("RIGHT", bar, "RIGHT", -5, 0)
@@ -13042,6 +13137,12 @@ function UI:CreatePhaseBar(frame)
         input:SetText(tostring(BigBiSList:GetSelectedLevelingLevel())); input:ClearFocus()
     end)
     self.levelInput:SetScript("OnEditFocusLost", commitLevel)
+    self.levelInput:SetScript("OnTabPressed", function(input)
+        if self.searchBox and self.searchBox:IsVisible() then
+            input:ClearFocus()
+            self.searchBox:SetFocus()
+        end
+    end)
     self.levelUpButton = widgets:CreateUtilityButton(level, "chevronRight", 28, function()
         self:SetLevelingLevel(BigBiSList:GetSelectedLevelingLevel() + 1)
     end, "Next level")
@@ -13165,6 +13266,13 @@ function UI:CreateListToolbar(parent)
         end
     end)
     input:HookScript("OnEscapePressed", clearSearch)
+    input:HookScript("OnTabPressed", function(edit)
+        if self.levelInput and self.levelInput:IsVisible() then
+            self:ApplySearchDraft(self:GetFilters())
+            edit:ClearFocus()
+            self.levelInput:SetFocus()
+        end
+    end)
     input:HookScript("OnEnterPressed", function(edit)
         self:ApplySearchDraft(self:GetFilters())
         edit:ClearFocus()
@@ -13181,6 +13289,9 @@ function UI:CreateListToolbar(parent)
     self.resultCountText = widgets:CreateLabel(toolbar, "0 results")
     self.resultCountText:SetPoint("RIGHT", self.inspectorToggleButton, "LEFT", -8, 0)
     self.resultCountText:SetWidth(72)
+    -- Keep long progress and failure messages separate from the numeric total.
+    self.resultTotal = widgets:CreateLabel(toolbar, "", "GameFontNormalSmall")
+    self.resultTotal:Hide()
     self.listToolbar = toolbar
     if BigBiSList.isForever then
         self.bisPurposeDropdown = widgets:CreateDropdown("BigBiSListPurposeDropdown", toolbar, 126,
@@ -13311,6 +13422,14 @@ function UI:LayoutPrimaryControls()
     self.upgradesViewButton:SetWidth(compact and 106 or 116)
     self.expandSections:SetWidth(compact and 78 or 84)
     self.collapseSections:SetWidth(compact and 84 or 88)
+    -- Camelot UIDropDownMenu_SetWidth adds 50 units by default. Explicit
+    -- padding keeps the text region and full click cover in the same column.
+    if BigBiSList.isForever then
+        UIDropDownMenu_SetWidth(self.groupDropdown, compact and 86 or 110, 50)
+        UIDropDownMenu_SetWidth(self.sortDropdown, compact and 98 or 110, 50)
+        UIDropDownMenu_SetWidth(self.bisPurposeDropdown, compact and 96 or 126, 50)
+        UIDropDownMenu_SetWidth(self.recommendationDropdown, compact and 122 or 156, 50)
+    end
     local x, row = 4, 0
     local function fit(control)
         if x > 4 and x + control:GetWidth() > width - (row == 0 and 36 or 4) then
@@ -13325,7 +13444,6 @@ function UI:LayoutPrimaryControls()
         local focused = self:GetFocusedBrowseSlot()
         self.slotPickerButton.label:SetText(focused or self:GetSlotDropdownText())
         self:RefreshSlotPickerSelection()
-        fit(self.slotPickerButton)
     end
     local tierFilter = self:IsRaidTier() and tab == "By Slot"
     self.upgradesViewButton:SetShown(tierFilter or availabilityFilter or switchUpgradesView)
@@ -13336,26 +13454,25 @@ function UI:LayoutPrimaryControls()
     if tierFilter or availabilityFilter or switchUpgradesView then
         if tierFilter then self.upgradesViewButton:SetSelected(self:GetViewState().newOnly == true) end
         self.upgradesViewButton.label:SetText(tierFilter and "New this tier" or showingActions and "Browse items" or "Available now")
-        fit(self.upgradesViewButton)
     end
     self.sortDropdown:SetShown(sortVisible)
-    for _, control in ipairs({ self.searchFrame, self.filterToggleButton, sortVisible and self.sortDropdown or nil }) do
-        checkpoint()
-        fit(control)
-    end
     place(self.inspectorToggleButton, width - 32, 0)
     local optional = {}
     if groupVisible then
         self.groupDropdown:SetParent(self.listToolbar)
         self.groupDropdown:Show(); self.groupDropdown:Refresh()
-        optional[#optional + 1] = self.groupDropdown
+        fit(self.groupDropdown)
+        if self:GetListGrouping(tab, self:GetViewState()) ~= "none" then
+            fit(self.expandSections)
+            fit(self.collapseSections)
+        end
     end
     if self.recommendationDropdown then
         local shown = browse and self:IsPublishedBisList() and self:GetEffectivePhaseKey() == "PR" and not dungeons
         self.recommendationDropdown:SetShown(shown)
         if shown then
             self.recommendationDropdown:Refresh()
-            optional[#optional + 1] = self.recommendationDropdown
+            fit(self.recommendationDropdown)
         end
     end
     if self.checkUpgradesButton then
@@ -13370,13 +13487,21 @@ function UI:LayoutPrimaryControls()
     if primary then
         primary:SetParent(self.listToolbar)
         primary:Show(); primary:Refresh()
-        optional[#optional + 1] = primary
+        fit(primary)
     end
+    fit(self.searchFrame)
+    if browseSlots then fit(self.slotPickerButton) end
+    if self.upgradesViewButton:IsShown() then fit(self.upgradesViewButton) end
+    fit(self.filterToggleButton)
+    if sortVisible then fit(self.sortDropdown) end
     if self.topThreeButton then
         local showTopThree = not showingActions and self.OffersTopThree ~= nil and self:OffersTopThree()
         self.topThreeButton:SetShown(showTopThree)
         if showTopThree then
-            self.topThreeButton:SetSelected(self:GetViewState().topThree == true)
+            local enabled = (search or "") == ""
+            self.topThreeButton:SetEnabled(enabled)
+            self.topThreeButton:SetSelected(enabled and self:GetViewState().topThree == true)
+            BigBiSList.Widgets:BindTooltip(self.topThreeButton, not enabled and "Clear search to use Top 3." or nil)
             optional[#optional + 1] = self.topThreeButton
         end
     end
@@ -13408,18 +13533,13 @@ function UI:LayoutPrimaryControls()
         end
     end
     self:UpdateDisclosureControls()
-    if groupVisible then
-        -- Reserve disclosure space even before the first model is published.
-        table.insert(optional, 2, self.expandSections)
-        table.insert(optional, 3, self.collapseSections)
-    end
     for _, control in ipairs(optional) do
         checkpoint()
         fit(control)
     end
-    self.resultCountText:SetWidth(compact and 98 or 116)
-    self.resultCountText:Show()
-    fit(self.resultCountText)
+    self.resultTotal:SetWidth(compact and 108 or 120)
+    fit(self.resultTotal)
+    self:LayoutResultStatus()
     self.listToolbar:SetHeight(rowHeight * (row + 1) + rowGap * row)
 
 end
@@ -14050,13 +14170,20 @@ function UI:CreateStatusBar(frame)
     resize:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
     resize:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
     resize:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    BigBiSList.Widgets:BindTooltip(resize, function()
+        return accountDB().profile.window.locked and "Unlock the window in View to resize." or "Drag to resize."
+    end)
+    local resizing
     resize:SetScript("OnMouseDown", function(_, buttonName)
         if buttonName == "LeftButton" and not accountDB().profile.window.locked then
             self:ApplyResizeBounds()
+            resizing = true
             frame:StartSizing("BOTTOMRIGHT")
         end
     end)
     resize:SetScript("OnMouseUp", function()
+        if not resizing then return end
+        resizing = false
         frame:StopMovingOrSizing()
         self:SaveWindow()
         self.bodyLayoutSignature = nil

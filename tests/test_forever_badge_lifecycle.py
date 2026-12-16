@@ -44,6 +44,50 @@ assert(widget:IsVisible() == (expectStorageBadge ~= false), "Unexpected storage 
 
 
 class BadgeLifecycleTests(unittest.TestCase):
+    def test_paper_doll_positive_cue_clears_before_work_runs(self):
+        self.run_lua(r'''
+-- A controlled, reviewed cue for the exact worn helmet. Use the real held
+-- comparison, decision subscription, PaperDoll hook and native badge painter.
+local gear = BigBiSListData.published_gear
+gear.sources["fixture/1"] = {publisher="Fixture", url="https://example.invalid/"}
+gear.profiles.Paladin.Protection.PR.Head = {{
+    id="fixture", item=901001, identity="901001", slot="Head", positions={1}, source="fixture/1",
+    situations={"multiple-targets"},
+    advice={{situation="multiple-targets", reason="Fixture value against several targets."}},
+}}
+addon:GetCharacterDB().encounterAssumptions = {targets="multiple"}
+addon:GetAccountDB().profile.gearHighlights.equipment = true
+PaperDollFrame = CreateFrame("Frame", nil, UIParent)
+local head = row(PaperDollFrame, 1, "CharacterHeadSlot")
+head:SetSize(36,36)
+local native = 0
+PaperDollItemSlotButton_Update = function(button) assert(button==head); native=native+1 end
+highlights:Initialize()
+H.settle()
+PaperDollItemSlotButton_Update(head)
+H.settle()
+local function visible()
+    local cue = assert(mark(head, 901001), "Expected a situational helmet mark")
+    assert(cue.situation=="multiple-targets")
+    for _, frame in ipairs(H.frames) do
+        if frame.parent==head and frame.corner and frame.bis and frame:IsVisible() then
+            assert(frame.corner:IsVisible())
+            return frame
+        end
+    end
+    error("No visible equipped helmet glyph")
+end
+local glyph=visible()
+H.equipped[1]=nil
+PaperDollItemSlotButton_Update(head)
+assert(not glyph:IsShown() and not highlights:GetDisplayOffer(head) and not mark(head,901001))
+H.equipped[1]=901001
+PaperDollItemSlotButton_Update(head)
+H.settle()
+visible()
+assert(native==3 and #H.errors==0,table.concat(H.errors,"\\n"))
+''')
+
     def test_native_equipment_display_controls(self):
         runtime = Path(os.environ.get("BBL_FOREVER_RUNTIME_ROOT", acquisition.ADDON_DIR))
         result = subprocess.run(

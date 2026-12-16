@@ -308,7 +308,7 @@ UIParent:SetSize(1920, 1080)
 GameFontHighlight = {}
 UISpecialFrames = {}
 UIDROPDOWNMENU_MAXLEVELS = 2
-UIDropDownMenu_SetWidth = function(frame, width) frame:SetWidth(width + 40) end
+UIDropDownMenu_SetWidth = function(frame, width, padding) frame:SetWidth(width + (padding or 40)) end
 UIDropDownMenu_SetText = function(frame, text) frame.dropdownText = text end
 UIDropDownMenu_Initialize = function(frame, callback, displayMode, level, menuList)
     frame.initialize, frame.displayMode, frame.menuList = callback, displayMode, menuList

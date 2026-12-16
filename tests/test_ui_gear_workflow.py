@@ -213,7 +213,7 @@ assert(ui:OpenSlotComparison(shoulder, "gear", true)); H.settle()
 local comparison = ui.slotComparison
 local first, second, fallback, conditional = unpack(comparison.rows, 1, 4)
 for _, row in ipairs(comparison.rows) do row.stat_swap = nil end
-first.stat_swap = {basis = "active", delta = 2, definition = {label = "Shoulder"}, replacements = {{name = "Worn item", slot = "Shoulder"}},
+first.stat_swap = {basis = "active", purpose = {id="damage"}, delta = 2, definition = {label = "Shoulder"}, replacements = {{name = "Worn item", slot = "Shoulder"}},
     effects = {"Champion of the Light (+0.42)", "3-piece Lightforge Armor bonus gained"}}
 second.stat_swap = {basis = "active", delta = 1}
 fallback.stat_swap = {basis = "reference", delta = 120}
@@ -422,6 +422,12 @@ assert(gear.summary.itemName:GetText() == "Runed Band of the Eagle")
         self.run_lua(r'''
 UnitRace = function() return "Human", "Human" end
 H.equipped[1], H.equipped[2], H.equipped[3], H.equipped[5] = 16731, 990012, 16733, 990013
+-- Exercise the compact history fallback without a published profile overriding these fixture uses.
+local published = BigBiSList.GetPublishedGear
+function BigBiSList:GetPublishedGear(class, spec, phase)
+    if class == "Paladin" and spec == "Protection" and phase == "PR" then return nil end
+    return published(self, class, spec, phase)
+end
 local originalUses = BigBiSList.GetItemUses
 function BigBiSList:GetItemUses(id, phase)
     local uses = originalUses(self, id, phase)
@@ -767,7 +773,7 @@ assert(#ui.slotComparison.rows > 1)
 for _, item in ipairs(ui.slotComparison.rows) do assert(item.stat_rank.item.armor_type == "Shield") end
 ''', full_guide=True)
 
-    def test_find_upgrades_and_slot_picker_use_existing_filters(self):
+    def test_browse_slot_clears_search_and_preserves_other_filters(self):
         self.run_lua(r'''
 H.equipped[11], H.equipped[12], H.equipped[13], H.equipped[14] = 990001, 990001, 990003, 990003
 local readLink = GetInventoryItemLink
@@ -784,7 +790,7 @@ ui.gearFrame.summary.findButton:Click(); H.settle()
 assert(ui:GetSelection().tab == "By Slot" and ui:GetWorkspaceLabel() == "BiS List")
 assert(not ui:GetViewState().availableNow)
 local filters = ui:GetFilters()
-assert(filters.slots.Rings and filters.search == "existing search" and filters.ownedState == "missing")
+assert(filters.slots.Rings and filters.search == "" and filters.ownedState == "missing")
 ui:SetTab("Equipped"); H.settle()
 assert(ui.gearFrame.slots.Finger1.selected)
 ui:SetContentMode("leveling"); H.settle()

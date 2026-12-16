@@ -93,7 +93,17 @@ return function(H, ui, addon, rating)
     ui:SetFilter("search", ""); H.settle()
     ui:SelectGrouping("raids"); H.settle()
     assert(#ui.renderModel.entries == 4, "raid overview")
-    ui:SelectGrouping("expand"); H.settle()
+    local nested
+    for _, entry in ipairs(ui.renderModel.sourceModel.entries) do
+        if entry.parentSection and entry.disclosable then nested=entry; break end
+    end
+    assert(nested, "Missing nested raid groups")
+    ui:SelectGrouping("jump:"..nested.sectionKey); H.settle()
+    assert(not ui.renderModel.hiddenSections[nested.sectionKey] and not ui.renderModel.hiddenSections[nested.parentSection])
+    ui.collapseSections:Click(); H.settle()
+    assert(not ui.collapseSections:IsEnabled())
+    ui.expandSections:Click(); H.settle()
+    assert(not ui.expandSections:IsEnabled())
     local count = 0
     for _, entry in ipairs(ui.renderModel.entries) do
         local row = entry.data

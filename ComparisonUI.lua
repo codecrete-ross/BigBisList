@@ -722,6 +722,31 @@ function UI:GetComparisonColumns(width)
     return columns
 end
 
+local function currentComparison(row)
+    return row:IsVisible() and row.comparisonData and UI.slotComparison
+        and row.comparisonGeneration == UI.slotComparison.generation
+end
+
+local function comparisonCell(row, destination)
+    local target = CreateFrame("Button", nil, row)
+    target:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    target:SetScript("OnClick", function(button, mouse)
+        if button:IsVisible() and currentComparison(row) then
+            UI:HandleEntityGesture(row.comparisonData, "comparison", mouse, button, destination)
+        end
+    end)
+    target:SetScript("OnEnter", function()
+        if not currentComparison(row) then return end
+        row:SetHovered(true)
+        widgets:ShowBoundTooltip(destination and row or row.iconButton)
+    end)
+    target:SetScript("OnLeave", function()
+        row:SetHovered(false)
+        widgets:HideTooltipFor(row)
+    end)
+    return target
+end
+
 function UI:CreateComparisonRow(parent)
     local row = widgets:CreateItemRow(parent, 56)
     row.nameText, row.metaText, row.evidenceText, row.sourceText, row.ownedText, row.sectionText = label(row), label(row), label(row), label(row), label(row), label(row)
@@ -729,15 +754,22 @@ function UI:CreateComparisonRow(parent)
     row.iconButton = widgets:CreateIconButton(row, 32)
     row.iconButton:HookScript("OnEnter", function() row:SetHovered(true) end)
     row.iconButton:HookScript("OnLeave", function() row:SetHovered(false) end)
+    row.targets = {item=comparisonCell(row), rank=comparisonCell(row, "guide"),
+        evidence=comparisonCell(row, "assessment"), owned=comparisonCell(row, "ownership")}
     row.sourceTarget = CreateFrame("Button", nil, row)
     row.sourceTarget:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     function row.sourceTarget:SetHovered(hovered) self:GetParent():SetHovered(hovered) end
-    row.sourceTarget:SetScript("OnClick", function(button, mouse) UI:HandleEntityGesture(button:GetParent().comparisonData, "comparison", mouse, button) end)
+    row.sourceTarget:SetScript("OnClick", function(button, mouse)
+        if button:IsVisible() and currentComparison(row) then
+            UI:HandleEntityGesture(row.comparisonData, "comparison", mouse, button, "route")
+        end
+    end)
     row.phaseCells, row.phaseMarks, row.phaseLiveMarks = {}, {}, {}
     row.referenceButton = widgets:CreateTextButton(row, COMPARE_ACTION, 122, 28, function(button)
-        if button.reference then UI:SetComparisonReference(button.reference) end
+        if button.reference and currentComparison(row) then UI:SetComparisonReference(button.reference) end
     end)
     row.star = widgets:CreateUtilityButton(row, "starOutline", 28, function(button)
+        if not currentComparison(row) then return end
         local data = button:GetParent().comparisonData
         if not data or not data.item_id then return end
         UI:ToggleWishlist(data)
@@ -766,6 +798,7 @@ function UI:BindComparisonRow(row, entry, pinned)
     for _, cell in ipairs(row.phaseCells) do cell:Hide() end
     for _, mark in ipairs(row.phaseMarks) do mark:Hide() end
     for _, mark in ipairs(row.phaseLiveMarks) do mark:Hide() end
+    for _, target in pairs(row.targets) do target:Hide() end
     row.iconButton:Hide(); row.star:Hide(); row.referenceButton:Hide(); row.sourceTarget:Hide()
     local selected = entry.data and entry.data.item_id == referenceId(state.reference)
     if state.statRank and entry.data then
@@ -786,6 +819,16 @@ function UI:BindComparisonRow(row, entry, pinned)
         return
     end
     local _, iconSize, lines = self:GetDensityMetrics()
+    for key, target in pairs(row.targets) do
+        local column = columns[key]
+        if column and data.item_id then
+            local inset = key=="item" and iconSize+12 or 0
+            target:ClearAllPoints()
+            target:SetPoint("LEFT", row, "LEFT", column.x+inset, 0)
+            target:SetSize(math.max(1, column.width-inset), entry.height)
+            target:Show()
+        end
+    end
     row.iconButton:SetSize(iconSize, iconSize); row.iconButton:ClearAllPoints()
     row.iconButton:SetPoint("LEFT", row, "LEFT", 4, 0); row.iconButton:Show()
     local display = data.acquisition_display or {}
@@ -914,7 +957,11 @@ function UI:BindComparisonRow(row, entry, pinned)
             target = CreateFrame("Button", nil, row); target.text = label(target); row.phaseCells[index] = target
             function target:SetHovered(hovered) self:GetParent():SetHovered(hovered) end
             target:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-            target:SetScript("OnClick", function(button, mouse) UI:HandleEntityGesture(button:GetParent().comparisonData, "comparison", mouse, button) end)
+            target:SetScript("OnClick", function(button, mouse)
+                if button:IsVisible() and currentComparison(row) then
+                    UI:HandleEntityGesture(row.comparisonData, "comparison", mouse, button, "guide")
+                end
+            end)
         end
         target:ClearAllPoints(); target:SetPoint("LEFT", row, "LEFT", column.x, 0); target:SetSize(column.width, entry.height)
         local cell = data.history and data.history.phases and data.history.phases[column.phase]

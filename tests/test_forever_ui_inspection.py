@@ -1,0 +1,82 @@
+"""Interaction checks, mutation controls and simulated toolbar previews."""
+import html
+import json
+import subprocess
+import unittest
+from pathlib import Path
+
+from tests.test_addon_runtime_lua import find_lua51
+from tests.test_forever_guide_performance import SETUP
+from tools.project import ADDON_DIR
+
+
+def inspect(fault=""):
+    lua = find_lua51()
+    if not lua:
+        raise unittest.SkipTest("Lua 5.1 required")
+    code = SETUP + """
+level=60
+dofile("tests/replay_forever_ui_inspection.lua")(H,ui,addon,rating,selection,%r)
+""" % fault
+    return subprocess.run([lua, "-"], input=code, cwd=ADDON_DIR, text=True, capture_output=True, timeout=150)
+
+
+def preview(destination: Path, run=None):
+    run = run or inspect()
+    if run.returncode:
+        raise RuntimeError(run.stderr)
+    panels = {}
+    for line in run.stdout.splitlines():
+        if line.startswith("rect\t"):
+            _, view, name, x, y, width, height, label = line.split("\t")
+            panels.setdefault(view, []).append(
+                f'<div style="left:{float(x)}px;top:{float(y)}px;width:{float(width)}px;height:{float(height)}px">'
+                f'{html.escape(label or name)}</div>')
+    destination.write_text('<meta charset="utf-8"><title>Offline inspection</title><style>'
+                           'body{background:#171719;color:#eee;font:13px sans-serif}section{position:relative;height:150px}'
+                           'div{position:absolute;border:1px solid #b99b58;box-sizing:border-box;text-align:center}</style>'
+                           '<h1>Simulated toolbar geometry</h1>Font metrics and game rendering require player review.' +
+                           ''.join(f'<h2>{html.escape(view)}</h2><section>{"".join(rows)}</section>'
+                                   for view, rows in panels.items()), encoding="utf-8")
+
+
+FAULTS = ("overlap", "missing", "wrong-click", "inactive", "selection", "filter",
+          "contradiction", "stale-hover")
+
+
+def record(destination: Path):
+    """Create a private inventory and keep failures distinguishable from missing runs."""
+    destination.mkdir(mode=0o700, parents=True, exist_ok=False)
+    outcomes = {}
+    for fault in ("", *FAULTS):
+        run = inspect(fault)
+        key = fault or "controls"
+        (destination / (key + ".log")).write_text(run.stdout + run.stderr, encoding="utf-8")
+        matches = (run.returncode != 0 and "inspection/" + fault in run.stderr if fault else
+                   run.returncode == 0 and "inspection-passed" in run.stdout)
+        outcomes[key] = {"exit": run.returncode, "expected": matches}
+        if not fault and matches:
+            preview(destination / "toolbar.html", run)
+            rows = [line for line in run.stdout.splitlines() if line.startswith("control"+chr(9))]
+            (destination / "inventory.tsv").write_text(chr(10).join(rows) + chr(10), encoding="utf-8")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ADDON_DIR, text=True).strip()
+    dirty = subprocess.check_output(["git", "status", "--porcelain"], cwd=ADDON_DIR, text=True)
+    report = {"schema": "forever-ui-inspection-v1", "commit": commit, "dirty": bool(dirty),
+              "simulated": True, "outcomes": outcomes}
+    (destination / "inspection.json").write_text(json.dumps(report, indent=2)+chr(10), encoding="utf-8")
+    if not all(row["expected"] for row in outcomes.values()):
+        raise AssertionError(outcomes)
+
+
+class InspectionTests(unittest.TestCase):
+    def test_controls(self):
+        run = inspect()
+        self.assertEqual(run.returncode, 0, run.stderr + run.stdout[-1000:])
+        self.assertIn("inspection-passed", run.stdout)
+
+    def test_faults(self):
+        for fault in FAULTS:
+            with self.subTest(fault=fault):
+                run = inspect(fault)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn("inspection/" + fault, run.stderr)

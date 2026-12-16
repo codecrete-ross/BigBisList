@@ -234,16 +234,19 @@ if case=="specs" then
                         local claim=row.published_pick
                         if claim.guide_rank=="BiS" then
                             local history=ui:GetRowRecommendationHistory(row)
+                            local identity = row.variant_id or row.stat_identity or tostring(row.item_id)
                             local found=false
                             for _,use in ipairs(history.selected.uses) do
-                                if use.published_pick==claim then found=true end
+                                local source=use.published_pick
+                                if source and source.id==claim.id and source.source==claim.source
+                                    and source.identity==identity and source.slot==row.slot then found=true end
                             end
-                            assert(found, class.."/"..spec.." "..claim.identity.." lost its published Guide source")
+                            assert(found, class.."/"..spec.." "..identity.." lost its published Guide source")
                             if claim.condition then
-                                assert(not addon:IsConfirmedGearBiS(history,"PR",row.item_id,claim.identity))
+                                assert(not addon:IsConfirmedGearBiS(history,"PR",row.item_id,identity))
                             end
-                            local summary=addon:GetWishlistExpansionSummary(row.item_id,class,spec,"PR",row.variant_id)
-                            assert(summary.selected_spec_relevant and summary.class_relevant,claim.identity)
+                            local summary=addon:GetWishlistExpansionSummary(row.item_id,class,spec,"PR",identity)
+                            assert(summary.selected_spec_relevant and summary.class_relevant,identity)
                             published=published+1
                         end
                     end
