@@ -137,6 +137,16 @@ end
 
 local playerSlots = { "Head", "Neck", "Shoulder", "Back", "Chest", "Shirt", "Tabard", "Wrist",
     "Hands", "Waist", "Legs", "Feet", "Finger0", "Finger1", "Trinket0", "Trinket1", "MainHand", "SecondaryHand", "Ranged" }
+-- Camelot PaperDollFrame.lua:2177 passes the actual button, including
+-- non-gear buttons. Only collect the character slot that owns this ID.
+local playerSlotNames = {"Head","Neck","Shoulder","Shirt","Chest","Waist","Legs","Feet","Wrist","Hands",
+    "Finger0","Finger1","Trinket0","Trinket1","Back","MainHand","SecondaryHand","Ranged","Tabard"}
+function displays:PlayerSlot(row)
+    local slot = row and read(call(row.GetID, row), "number")
+    local name = playerSlotNames[slot]
+    if name and _G["Character" .. name .. "Slot"] == row then return slot end
+end
+
 local actionBars = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarRightButton",
     "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button" }
 
@@ -305,17 +315,23 @@ function displays:CreateCollectors(api)
         if not shown(panel) or not unit then return end
         local names = inspecting and INSPECTPAPERDOLLFRAME_SLOTS or playerSlots
         local guid = inspecting and read(call(UnitGUID, unit), "string")
-        for index, name in ipairs(names or {}) do
-            local row = _G[inspecting and name or "Character" .. name .. "Slot"]
-            if shown(row) and (not only or only.row == row) then
-                local slot = read(call(row.GetID, row), "number")
-                if slot and slot > 0 then
-                    local id, link = inventory(unit, slot)
-                    local detail = {sourceId = (guid or unit) .. ":" .. slot, index = index,
-                        copy = inspecting and "preview" or "held", equippedKey = not inspecting and equipmentKey(slot) or nil}
-                    emit(items, only, kind, panel, row, detail, id, link)
-                end
+        local function visit(row, index, slot)
+            if not shown(row) or only and only.row ~= row then return end
+            slot = slot or read(call(row.GetID, row), "number")
+            if slot and slot > 0 then
+                local id, link = inventory(unit, slot)
+                local detail = {sourceId = (guid or unit) .. ":" .. slot, index = index,
+                    copy = inspecting and "preview" or "held", equippedKey = not inspecting and equipmentKey(slot) or nil}
+                emit(items, only, kind, panel, row, detail, id, link)
             end
+        end
+        if only and not inspecting then
+            local slot = displays:PlayerSlot(only.row)
+            if slot then visit(only.row, slot, slot) end
+            return
+        end
+        for index, name in ipairs(names or {}) do
+            visit(_G[inspecting and name or "Character" .. name .. "Slot"], index)
         end
     end
 
@@ -525,7 +541,6 @@ end
 function displays:AttachHooks(global, method, update)
     global("TradeFrame_UpdatePlayerItem", update("tradeOutgoing", "tradeEnchant"))
     global("SendMailFrame_Update", update("mailOutgoing"))
-    global("PaperDollItemSlotButton_Update", update("equipment"))
     global("InspectPaperDollItemSlotButton_Update", update("inspect"))
     global("InspectPaperDollFrame_Update", update("inspect"))
     global("EquipmentFlyout_UpdateItems", update("flyouts"))

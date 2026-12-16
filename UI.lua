@@ -14846,6 +14846,9 @@ function UI:QueueOwnershipCheck(reason, slot, bag)
             result = nil
         end
         if updating and (not result or not result.gearChanged) then self:RestoreOwnershipAdvice() end
+        -- Interrupted swaps can restore the original inventory without
+        -- triggering OwnershipChanged. Revisit only displaced buttons.
+        if highlights and highlights.pendingEquipment then highlights:FlushEquipmentRows() end
         if not result then
             if updating then self:ScheduleRefresh(nil, "inventory confirmed") end
             if self.openingGuide then

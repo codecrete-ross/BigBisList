@@ -3,6 +3,7 @@
 return function(evidence, hover, redraw, writeLedger)
     local addon, H, fps = BigBiSList, evidence.harness, evidence.fps
     local ui, rating = addon.UI, addon.ForeverGearRating
+    dofile("tests/replay_forever_set_selection.lua")(evidence)
     local slots = {1,3,5,6,7,8}
     local counters = {}
     local function instrument(object, method)
@@ -57,6 +58,10 @@ return function(evidence, hover, redraw, writeLedger)
         event("EQUIPMENT_SWAP_FINISHED",true,index)
         sample()
         evidence.drain(fps,sample)
+        -- The final paint can resize the tooltip after this frame's
+        -- geometry pass. Charge its OnSizeChanged to the swap before idle.
+        tick()
+        sample()
         local after = evidence.read()
         local function count(key) return counters[key] or 0 end
         print(("swap=%d host=%s fps=%d intermediate_scans=%d scans=%d invalidations=%d warm=%d scores=%d " ..
