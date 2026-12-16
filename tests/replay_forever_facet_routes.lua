@@ -38,6 +38,8 @@ local ui = H.loadForeverPackage(root)
 local addon = BigBiSList
 H.usePaladinReferenceTalents("Retribution")
 H.fireEvent("ADDON_LOADED", "BigBiSList")
+-- This archived route includes packaged alternatives.
+addon:GetCharacterDB().recommendationSources = {PR="combined"}
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
 local window = addon:GetAccountDB().profile.window

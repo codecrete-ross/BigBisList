@@ -111,6 +111,10 @@ function rating:GetSavedPreparedPage(...)
     return page, inputs, record
 end
 local control = os.getenv("BBL_HOVER_CONTROL")
+if control == "band-workflow" or control == "adaptive-band" then
+    -- These are captured histories prepared with packaged alternatives.
+    addon:GetCharacterDB().recommendationSources = {PR="combined"}
+end
 if control == "band-workflow" or control == "band-relevant" or control == "storage-settings"
     or control == "adaptive-band" or control == "band-redraw-reentrant"
     or control == "band-pending-bag-event" or control == "band-pending-data" or control == "band-native-pending-data"

@@ -181,7 +181,7 @@ return function(scene, start, directOnly)
             results.rows[#results.rows + 1] = itemToken(data)
             results.rowEntries[#results.rowEntries + 1] = entry
         elseif entry.kind == "section" and state.pane == "S" then
-            local worn = entry.title and entry.title:find(" · Worn ", 1, true) ~= nil
+            local worn = entry.title and (entry.displayTitle or entry.title):find(" · Worn ", 1, true) ~= nil
             assert(not worn or state.topThree or state.mode == "endgame", label .. " mixed heading modes")
             results.worn = results.worn or worn
         elseif entry.kind == "note" and state.pane == "R" then

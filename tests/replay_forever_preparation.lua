@@ -204,7 +204,7 @@ end
 -- SavedVariables are present before ADDON_LOADED on both entry paths.
 -- The historical table oracle includes packaged alternatives. Restore
 -- that source explicitly in this replay, leaving the player's saves untouched.
-if captureWorkflow then character.recommendationSources = {PR = "combined"} end
+if captureWorkflow or viewportTimingOnly or privateCharacter and os.getenv("BBL_REPLAY_NATIVE_CHAT")=="1" then character.recommendationSources = {PR = "combined"} end
 BigBiSListCharDB={forever=character}
 BigBiSListDB=fixture.account or BigBiSListDB
 local replayBags
@@ -940,7 +940,7 @@ elseif model then
     for index=1,entry.count do entries[#entries+1]=snapshotRow(entry.get(index)) end
    elseif entry.data then entries[#entries+1]={snapshotRow(entry.data),entry.nextAction and entry.nextAction.reason}
    elseif captureWorkflow and entry.kind=='section' and entry.compareSlot then
-    local title=assert(entry.title:match('^(.-) · Worn .+$'), 'Missing captured equipment heading')
+    local title=assert(entry.displayTitle:match('^(.-) · Worn .+$'), 'Missing captured equipment heading')
     assert('phase:'..title==entry.sectionKey, 'Worn equipment assigned to the wrong slot')
     entries[#entries+1]={entry.kind,title,entry.text,entry.detail,entry.count}
    elseif entry.kind~='gap' then entries[#entries+1]={entry.kind,entry.title,entry.text,entry.detail,entry.count} end

@@ -2736,7 +2736,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
     if search ~= "" then
         -- A catalog search temporarily leaves the filtered guide. Keep
         -- the stored filters untouched so clearing it restores the list.
-        filters = {search=search, shortlist=filters.shortlist, class=filters.class, race=filters.race,
+        filters = {search=search, slots=filters.slots, shortlist=filters.shortlist, class=filters.class, race=filters.race,
             level=filters.level, faction=filters.faction, ownedItems=filters.ownedItems,
             endgamePhase=filters.endgamePhase, purpose=filters.purpose,
             sourceTypes=filters.sourceTypes, zones=filters.zones, vendors=filters.vendors,
@@ -2906,7 +2906,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             opportunities = opportunities, displayOnly = true, guideOrder = search == "", slotHeadings = headings,
             owned = target.owned, level = target.level, phase = target.phase, availableActions = available}
         local coldNotice = available and data.packagedRowsOnly and #rows == 0 and status
-        local model = self:BuildGroupedModel(rows, "phase", search ~= "" and "catalog" or state.groupBy or "slot", "BiS List",
+        local model = self:BuildGroupedModel(rows, "phase", search ~= "" and #rows > 0 and "catalog" or state.groupBy or "slot", "BiS List",
             coldNotice and {coldNotice} or nil, presentation, checkpoint, data.visited)
         model.columnMode, model.resultText = "phase", status
         model.revealAvailableRow = available ~= nil

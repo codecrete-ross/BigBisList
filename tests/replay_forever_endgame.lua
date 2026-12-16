@@ -50,6 +50,8 @@ local function choose(dropdown, wanted)
     settle()
 end
 local state = addon:GetCharacterDB().selection
+-- This archived route includes packaged alternatives.
+addon:GetCharacterDB().recommendationSources = {PR="combined"}
 state.class, state.spec, state.phase, state.tab, state.mode = "Paladin", "Retribution", "PR", "By Slot", "endgame"
 ui:GetFilters("By Slot").slots = {Head = true}
 ui:Open()

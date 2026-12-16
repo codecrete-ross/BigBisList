@@ -12,6 +12,8 @@ local ui = H.loadForeverPackage(root)
 local addon = BigBiSList
 H.usePaladinReferenceTalents("Retribution")
 H.fireEvent("ADDON_LOADED", "BigBiSList")
+-- This archived route includes packaged alternatives.
+addon:GetCharacterDB().recommendationSources = {PR="combined"}
 addon:SetContentMode("leveling")
 addon:SetSelection("Paladin", "Retribution", "LEVELING", "Gear Guide")
 local account, character = addon:GetAccountDB(), addon:GetCharacterDB()

@@ -1505,7 +1505,7 @@ class AddonUIStaticTests(unittest.TestCase):
             "local RANK_FILTER_LABELS",
             "local LEVELING_RANK_FILTER_LABELS",
             'bis = "BiS only"',
-            'ranked = BigBiSList.isForever and "Alternatives" or "Alts only"',
+            'ranked = BigBiSList.isForever and "Guide alternatives" or "Alts only"',
             'situational = "Sidegrades"',
             'option = "Optional"',
             'leveling_recommended = "Recommended"',

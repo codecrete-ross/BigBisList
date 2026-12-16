@@ -1085,7 +1085,9 @@ assert(#availableRows() == 4 and ui:GetViewState().availableNow)
 rows = {upcoming, unknown}
 function BigBiSList.ForeverGearRating:GetSavedPreparedPage() end
 ui:Invalidate("query", "unavailable-actions"); ui:Refresh(); H.settle()
-assert(ui.renderModel.columnMode == "phase" and ui.upgradesViewButton:IsVisible() and #availableRows() == 0)
+assert(ui.renderModel.columnMode == "phase" and ui.upgradesViewButton:IsVisible())
+assert(#availableRows()==#tableRows and ui.renderModel.resultText:find("unresolved",1,true),
+    "Unassessed items disappeared or appeared to be confirmed upgrades")
 ''')
 
     def test_leveling_activity_counts_routes_and_previews_filtered_levels(self):

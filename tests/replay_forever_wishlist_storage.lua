@@ -25,6 +25,8 @@ local ui = H.loadForeverPackage(root)
 local addon = BigBiSList
 H.usePaladinReferenceTalents("Protection")
 H.fireEvent("ADDON_LOADED", "BigBiSList")
+-- This archived route includes packaged alternatives.
+addon:GetCharacterDB().recommendationSources = {PR="combined"}
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin", "Protection", "PR", "By Slot")
 ui:GetFilters("By Slot").slots = { Rings = true }

@@ -28,6 +28,7 @@ function C_Traits.GetNodeInfo(config, id)
     return info
 end
 H.fireEvent("ADDON_LOADED", "BigBiSList")
+addon:GetCharacterDB().recommendationSources = {PR="combined"}
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
 H.fireEvent("PLAYER_LOGIN")

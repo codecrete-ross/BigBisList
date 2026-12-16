@@ -15,6 +15,8 @@ local painweaver, martyr = 13098, 17045
 local sectionKey = "item:13098:phase-matrix"
 H.usePaladinReferenceTalents("Protection")
 H.fireEvent("ADDON_LOADED", "BigBiSList")
+-- This archived route includes packaged alternatives.
+addon:GetCharacterDB().recommendationSources = {PR="combined"}
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin", "Protection", "PR", "By Slot")
 local window = addon:GetAccountDB().profile.window

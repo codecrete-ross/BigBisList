@@ -50,6 +50,7 @@ local ui = H.loadForeverPackage(runtime)
 local addon = BigBiSList
 H.usePaladinReferenceTalents("Protection")
 H.fireEvent("ADDON_LOADED", "BigBiSList")
+addon:GetCharacterDB().recommendationSources = {PR="combined"}
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin", "Protection", "PR", "By Slot")
 local filters = ui:GetFilters("By Slot")

@@ -10,6 +10,8 @@ local expectedRows = {
 return function(evidence, item, owner, enter, leave, start)
     local H, addon, tooltip = evidence.harness, BigBiSList, GameTooltip
     local ui, native = addon.UI, evidence.native
+    -- This archived route includes packaged alternatives.
+    addon:GetCharacterDB().recommendationSources = {PR="combined"}
     local profile = addon:GetAccountDB().profile.tooltips
     local settingsFor, returnTo = {L = "S", G = "T", C = "U", W = "V"}, {S = "L", T = "G", U = "C", V = "W"}
     local tabs = {L = "By Slot", G = "Equipped", W = "Wishlist"}

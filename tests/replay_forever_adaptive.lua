@@ -39,6 +39,7 @@ local function savedViewport(evidence, item, witness)
     local ui, rating = addon.UI, addon.ForeverGearRating
     local finishWitness = witness and watchPendingHostBinding(ui, item)
     local character = addon:GetCharacterDB()
+    character.recommendationSources = {PR="combined"} -- Match the archived viewport.
     local saved = assert(character.guideComparisons)
     local known = {}
     for scope, records in pairs(saved.comparisons) do

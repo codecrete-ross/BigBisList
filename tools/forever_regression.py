@@ -5348,7 +5348,8 @@ def native_recipe_controls(out, lua, runtime, inputs, fixtures, build):
          '    if false and searchState == "pending" and published and published.catalog and published.search == search'),
     ])
     headings = mutation_copy(runtime, out, "add-nonmatching-search-headings", "UI.lua", [
-        (SELECTED_SLOT_HEADERS, "        if shortlist then"),
+        ('                if slot then section.compareSlot, section.openComparison = slot, true end',
+         '                section.compareSlot, section.openComparison = "Head", true'),
     ])
     details_start = "    local versions = self.domainVersions or {}\n    local calculationKey ="
     late = mutation_copy(runtime, out, "delay-learned-recipe-draw", "UI.lua", [(details_start, """\
@@ -5379,7 +5380,7 @@ def native_recipe_controls(out, lua, runtime, inputs, fixtures, build):
         ("native-recipe", runtime, "list", None),
         ("native-recipe-settings", runtime, "settings", None),
         ("use-recipe-compatibility-only", legacy, "list", "The learned recipe never updated"),
-        ("publish-unfinished-catalog", empty, "list", "The same search lost its Libram row"),
+        ("publish-unfinished-catalog", empty, "list", "The same search lost its selected Libram"),
         ("add-nonmatching-search-headings", headings, "list", "The exact Libram search added unrelated slot headings"),
         ("delay-learned-recipe-list", late, "list", late_fault),
         ("delay-learned-recipe-settings", late, "settings", late_fault),

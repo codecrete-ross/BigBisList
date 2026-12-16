@@ -40,7 +40,7 @@ H.fireEvent("ADDON_LOADED", "BigBiSList")
 H.fireEvent("PLAYER_LOGIN")
 addon:SetContentMode(mode)
 addon:SetSelection("Paladin", "Protection", "PR", mode == "leveling" and "Gear Guide" or "By Slot")
-if displayFixture or testCase == "save-available" then
+if displayFixture or testCase == "save-available" or testCase == "save-row-advice" then
     addon:GetCharacterDB().recommendationSources = {PR = "combined"}
 end
 if coldAvailableOpen then
@@ -465,7 +465,7 @@ elseif testCase == "reload-top-three" then
     assert(ui:GetViewState().topThree and ui.topThreeButton:IsVisible(), "Top 3 preference was lost across processes")
     local retained
     ui:VisitListEntries(ui.renderModel, 0, math.huge, function(entry)
-        if entry.kind == "section" and entry.title:find("Worn", 1, true) then retained = true end
+        if entry.kind == "section" and (entry.displayTitle or entry.title):find("Worn", 1, true) then retained = true end
     end)
     assert(retained, "Restored Top 3 did not draw its worn headings")
     local otherMode = mode == "leveling" and ui.endgameModeButton or ui.levelingModeButton
@@ -704,7 +704,7 @@ local function slots()
     local result = {}
     ui:VisitListEntries(model, 0, math.huge, function(entry)
         if entry.kind == "section" then
-            result[entry.sectionKey] = {title = entry.title, entry = entry, picks = {}, seen = {}}
+            result[entry.sectionKey] = {title = entry.displayTitle or entry.title, entry = entry, picks = {}, seen = {}}
         elseif entry.kind == "row" then
             local slot = assert(result[entry.sectionKey], "Pick lost its slot heading")
             local row = entry.data

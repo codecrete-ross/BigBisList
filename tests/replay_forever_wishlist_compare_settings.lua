@@ -22,6 +22,8 @@ local ui = H.loadForeverPackage(runtime)
 local addon = BigBiSList
 H.usePaladinReferenceTalents("Retribution")
 H.fireEvent("ADDON_LOADED", "BigBiSList")
+-- This archived route includes packaged alternatives.
+addon:GetCharacterDB().recommendationSources = {PR="combined"}
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
 ui:GetFilters("By Slot").slots = {Head = true}
@@ -83,7 +85,8 @@ local compareLabels = {X = "Back to Wishlist", Y = "Back to Details", Z = "Back 
 local settingsLabels = {WS = "Back to Wishlist", DS = "Back to Details",
     XS = "Back to comparison", YS = "Back to comparison", ZS = "Back to comparison"}
 local expectedComparisonRows = "12587,22411,12640,13404,279253,284086,22267,250599"
-local expectedComparisonOffset = 318
+-- Guide picks omit two addon alternatives above the focused helm.
+local expectedComparisonOffset = 206
 
 local function visibleComparisonRows()
     local ids, selectedItem = {}, nil
@@ -233,12 +236,12 @@ elseif origin == "slider" then
     H.settle()
     observe("X")
     local scroll = ui.comparisonScroll
-    scroll.ScrollBar:SetValue(265)
-    assert(scroll:GetVerticalScroll() == 265, "The pinned scrollbar did not deliver the written viewport")
-    expectedComparisonOffset, expectedComparisonRows = 265, visibleComparisonRows()
+    scroll.ScrollBar:SetValue(153)
+    assert(scroll:GetVerticalScroll() == 153, "The pinned scrollbar did not deliver the written viewport")
+    expectedComparisonOffset, expectedComparisonRows = 153, visibleComparisonRows()
     perform("X", "settings", nil, true)
     local hiddenRange = scroll:GetVerticalScrollRange()
-    assert(hiddenRange < 265 and scroll:GetVerticalScroll() == hiddenRange,
+    assert(hiddenRange < 153 and scroll:GetVerticalScroll() == hiddenRange,
         "The native range event did not clamp the hidden comparison viewport")
     perform("XS", "back", nil, true)
     print("manual-wishlist-comparison-scroll\tpass")

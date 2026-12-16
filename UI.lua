@@ -7729,7 +7729,12 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
         end
         for index, title in ipairs({"Guide recommendations", "Other equipment", "Provisional discoveries"}) do
             if #groups[index] > 0 then
-                self:AddListSection(model, title, mode, false, "catalog/"..index)
+                local section = self:AddListSection(model, title, mode, false, "catalog/"..index)
+                local slot = groups[index][1].slot
+                for _, row in ipairs(groups[index]) do
+                    if row.slot ~= slot then slot = nil; break end
+                end
+                if slot then section.compareSlot, section.openComparison = slot, true end
                 for _, row in ipairs(self:SortDisplayRows(groups[index], mode, target, opportunities)) do
                     if checkpoint then checkpoint() end
                     self:AddListRow(model, row, mode, target.density)
@@ -7799,7 +7804,8 @@ function UI:BuildGroupedModel(rows, mode, groupBy, defaultTitle, notes, target, 
             if checkpoint then checkpoint() end
             local displayed = groupBy == "priority" and BigBiSList.isForever and FOREVER_PLANNER_SECTION_TITLES[title] or title
             local heading = groupBy == "slot" and target and target.slotHeadings and target.slotHeadings[title]
-            local section = self:AddListSection(model, heading and heading.title or displayed, mode, nil, title)
+            local section = self:AddListSection(model, heading and heading.tied and heading.title or displayed, mode, nil, title)
+            if heading then section.displayTitle = heading.title end
             if heading then section.tieSlot, section.tieCount, section.tiesExpanded = title, heading.tied, heading.expanded end
             if shortlist and filters.guideOnly and trim(filters.search) == "" then
                 section.alternativeSlot = title
@@ -8049,7 +8055,7 @@ function UI:BindListEntry(parent, entry, frame, layout, identityOnly, cachedOnly
     elseif entry.kind == "row" then
         return self:CreateDataRow(parent, -entry.top, entry.data, entry.mode, frame, entry.rowHeight,
             false, layout, identityOnly, cachedOnly, entry.availableAction)
-    elseif entry.kind == "section" then return self:CreateVirtualSectionHeader(parent, -entry.top, entry.title, frame, entry)
+    elseif entry.kind == "section" then return self:CreateVirtualSectionHeader(parent, -entry.top, entry.displayTitle or entry.title, frame, entry)
     elseif entry.kind == "note" then return self:CreateVirtualNote(parent, -entry.top, entry.text, frame, entry.height, entry.tooltip)
     elseif entry.kind == "action" or entry.kind == "item-action" then return self:CreateVirtualListAction(parent, -entry.top, entry, frame, cachedOnly) end
 end

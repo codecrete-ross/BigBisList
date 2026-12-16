@@ -156,6 +156,8 @@ function rating:GetSavedPreparedPage(owned, key, checkpoint, options, kind)
 end
 
 H.fireEvent("ADDON_LOADED", "BigBiSList")
+-- This archived route includes packaged alternatives.
+addon:GetCharacterDB().recommendationSources = {PR="combined"}
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin", spec, "PR", "By Slot")
 ui:GetFilters().ownedState, ui:GetFilters().hideWorseThanOwned = "missing", true
