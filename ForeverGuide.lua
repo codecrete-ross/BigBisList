@@ -1385,6 +1385,9 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Plan 34 native restriction and variant retries preserve both packed bodies.
+    ["0d55704e0337a93ca627e5380f9634c5812718c1aada930fbe40e226a76c6633"] =
+        "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474",
     -- Plan 37 regenerated both indexes after changing recommendation history.
     -- Only headers and generation guards differ from 8cd72ff1.
     ["1479de33c10fd0b6a41ba1ab9ebc7d22a54d3340bb56d46b73bcfb2f8aac6706"] =
