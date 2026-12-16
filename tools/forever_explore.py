@@ -162,19 +162,22 @@ def read_probe(log):
     adaptive = [metrics(line) for line in lines if line.startswith("adaptive-band ")]
     cadence = re.match(r"^(?:inline-)?(20|60|144)-",log.stem) or re.search(r"-(20|60|144)$",log.stem)
     for number,line in enumerate(lines,1):
-        if line.startswith("swap="):
+        if line.startswith(("selection=","recovery=")):
+            from tools.forever_selection import selection
+            info, issues = selection(line)
+        elif line.startswith("swap="):
             info = metrics(line)
             issues = [issue for _,issue in watch([dict(type="swap",**info)])]
             if info.get("event_peak_ms",0)>10:
                 issues.append("slow-event")
             if info["swap"]>1 and info.get("scores"):
                 issues.append("return-scores")
-        elif line.startswith("stationary-after-swaps/"):
+        elif line.startswith(("stationary-after-swaps/","stationary-after-selection/")):
             info = metrics(line)
             required = ("frames","timers","resumes","scans","checks","reads","scores","redraws")
             issues = [] if all(k in info for k in required) else ["missing-idle-counters"]
             if any(info.values()):
-                issues.append("post-swap-activity")
+                issues.append("post-selection-activity" if "after-selection/" in line else "post-swap-activity")
         elif line.startswith("badge-clock "):
             info = dict(field.split("=",1) for field in line.split()[1:] if "=" in field)
             info.update(metrics(line))
