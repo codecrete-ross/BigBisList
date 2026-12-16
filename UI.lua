@@ -5545,8 +5545,11 @@ function UI:CompleteItemPresentation(itemId, pending, sequence, itemObject, reco
     local unrelatedToGear = rating and owned and UI:GetViewKey() == "myGear"
         and (not owned[itemId] or not rating:IsPotentialGear(itemId, loadedLink))
     local statsChanged, observed
+    local priorState = self.statLoadStates and self.statLoadStates[itemId]
+    local wasPending = completed.statRating and priorState and not priorState.ready and not priorState.exhausted
     if rating and rating.RecheckSavedNative then rating:RecheckSavedNative(itemId) end
     if completed.statRating then statsChanged, observed = self:CheckItemStats(itemId, loadedLink) end
+    local resolved = wasPending and priorState.ready
     if statsChanged and (not unrelatedToGear or self.HasIndexedGear and self:HasIndexedGear()) then
         self:PublishItemStatChanges(itemId, statsChanged, "gear-stats", observed)
     end
@@ -5568,13 +5571,13 @@ function UI:CompleteItemPresentation(itemId, pending, sequence, itemObject, reco
             end
         end
     end
-    if completed and (statsChanged or metadataChanged or completed.ownedMetadata) and BigBiSList.isForever
+    if completed and (statsChanged or resolved or metadataChanged or completed.ownedMetadata) and BigBiSList.isForever
         and BigBiSList.ScheduleItemTooltipRefresh then
         BigBiSList:ScheduleItemTooltipRefresh(itemId)
     end
     local highlights = BigBiSList.AcquisitionHighlights
     if highlights then
-        if statsChanged or metadataChanged or completed.ownedMetadata then highlights:InvalidateStorage(itemId, statsChanged, observed)
+        if statsChanged or resolved or metadataChanged or completed.ownedMetadata then highlights:InvalidateStorage(itemId, statsChanged, observed)
         else
             if highlights.ResumeOwnedAdvice then highlights:ResumeOwnedAdvice(itemId) end
             highlights:QuestItemReady(itemId)

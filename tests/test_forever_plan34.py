@@ -3,6 +3,7 @@
 import os
 import subprocess
 import unittest
+from tempfile import TemporaryDirectory
 
 from tests.test_addon_runtime_lua import find_lua51
 from tests.test_forever_tooltips import FIXTURE
@@ -17,6 +18,19 @@ class ForeverEquipmentAdviceTests(unittest.TestCase):
             "\nassert(#H.errors==0, table.concat(H.errors,'\\n'))",
         )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_unchanged_owned_variant_preserves_scoring_through_relog(self):
+        with TemporaryDirectory() as directory:
+            path = os.path.join(directory, "owned.lua")
+            for mode in ("seed", "reload", "relog"):
+                result = subprocess.run(
+                    [find_lua51(), "tests/replay_forever_preparation.lua", "60", "By Slot",
+                     "-" if mode == "seed" else path, path if mode == "seed" else "-", "-", "180",
+                     "71427", "-", "default", mode, os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ADDON_DIR),
+                     "variant-retry"],
+                    cwd=ADDON_DIR, timeout=180, capture_output=True, encoding="utf-8",
+                )
+                self.assertEqual(result.returncode, 0, mode + result.stderr + result.stdout[-600:])
 
     def test_spell_event_order_keeps_automatic_and_manual_selections(self):
         root = os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ADDON_DIR)

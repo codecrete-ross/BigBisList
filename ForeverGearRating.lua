@@ -5462,6 +5462,18 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
         if armor == nil then
             local state = addon.UI and addon.UI.statLoadStates and addon.UI.statLoadStates[item.id]
             local waiting = not (state and (state.ready or state.exhausted))
+            -- A metadata callback carries the base ID. Validate the same
+            -- variant and only retire comparisons when its facts change.
+            local native = item.nativeFacts or item.native and item
+            if waiting and native and native.key and native.statLink then
+                rating.pendingStatLinks = rating.pendingStatLinks or {}
+                local links = rating.pendingStatLinks[item.id] or {}
+                rating.pendingStatLinks[item.id] = links
+                if not links[native.key] then
+                    links[native.key] = native.statLink
+                    addon.UI:RememberItemStatFacts(item.id, {[native.key] = native}, true)
+                end
+            end
             return { placement = { status = waiting and "loading" or "unavailable" },
                 pending = waiting and {[item.id] = true} or nil }
         end
@@ -5528,7 +5540,7 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
     local scorer = addon.ForeverScoring
     local revision = scorer and scorer.revision
     local last = context.lastTooltip
-    if last and last.candidate == candidate and last.useWorn == useWorn and last.wornSlot == wornSlot
+    if last and not last.result.pending and last.candidate == candidate and last.useWorn == useWorn and last.wornSlot == wornSlot
         and last.extraCopy == extraCopy and last.revision == revision and last.live == scope.live
         and last.physical == scope.physical and last.slot == scope.slot
         and last.skipPlacement == scope.skipPlacement
@@ -5586,7 +5598,7 @@ function rating:GetHeldComparison(context, instance, badgeOnly)
         -- items above the character's level.
         result = self:CompareTooltipItem(context, instance, false, nil, false,
             { live = true, lookahead = true, ownedCopy = instance, badgeOnly = badgeOnly, skipPlacement = badgeOnly })
-        if not badgeOnly then context.heldComparisons[instance] = result end
+        if not badgeOnly and not result.pending then context.heldComparisons[instance] = result end
     end
     return result
 end

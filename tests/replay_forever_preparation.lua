@@ -359,6 +359,23 @@ if readProjection then
  end
 end
 local scans, scores=0,0
+local variantRetry
+if arg[13] == "variant-retry" then
+ assert(not privateCharacter and not recordedRet and view == "By Slot")
+ variantRetry = {invalidations=0, reads=0}
+ local invalidate, read = rating.InvalidateItem, rating.ReadNative
+ function rating:InvalidateItem(id,...)
+  if id == 6256 then variantRetry.invalidations = variantRetry.invalidations + 1 end
+  return invalidate(self,id,...)
+ end
+ function rating:ReadNative(id,key,link,...)
+  if id == 6256 and ui.statLoadStates and ui.statLoadStates[id] then
+   assert(key == "6256:0:0:14", "Variant retry lost its exact key")
+   variantRetry.reads = variantRetry.reads + 1
+  end
+  return read(self,id,key,link,...)
+ end
+end
 local scoreWork = {}
 local exactScores, missReasons, repeatedScores = {}, {}, 0
 if privateCharacter then
@@ -956,6 +973,13 @@ for key,value in pairs(counters) do
 end
 table.sort(comparisons)
 print('comparison_totals '..table.concat(comparisons,' '))
+if variantRetry then
+ assert(variantRetry.invalidations == 0, 'Unchanged variant invalidated owned comparisons')
+ if mode == 'seed' then
+  assert(variantRetry.reads > 0 and ui.statLoadStates[6256].ready, 'Missing variant recovery')
+  assert(counters.comparisonSaved > 0, 'No comparison results persisted')
+ end
+end
 local effectMigration = rating.savedResults and rating.savedResults.effectStats
 if effectMigration then
  local function describe(counts)
