@@ -36,7 +36,7 @@ class Investigation(unittest.TestCase):
             (src/"inspection.json").write_text(json.dumps(info))
             row = "control\topen\t1\tmenu\tbar\t0\t0\t40\t28\ttrue\tfalse\tOnClick\n"
             rect = "rect\topen\tmenu\t0\t0\t40\t28\tA & B\n"
-            (src/"inventory.tsv").write_text(row)
+            (src/"inventory.tsv").write_bytes(row.encode())
             (src/"controls.log").write_text(row+rect+"inspection-passed\n")
             (src/"toolbar.html").write_text('<h2>open</h2><section><div style="left:0.0px;top:0.0px;'
                                             'width:40.0px;height:28.0px">A &amp; B</div></section>')
@@ -53,13 +53,13 @@ class Investigation(unittest.TestCase):
                 ("inspection.json",json.dumps(dict(info,commit="c"*40))),
                 ("child.log","lua: inspection/inactive "),
                 ("controls.log",row+rect+rect+"inspection-passed"),
-                ("inventory.tsv",""),("toolbar.html","stale")]:
+                ("inventory.tsv",row.replace("\n","\r\n")),("inventory.tsv",""),("toolbar.html","stale")]:
                 path = src/name
-                previous = path.read_text()
-                path.write_text(value)
+                previous = path.read_bytes()
+                path.write_bytes(value.encode())
                 with self.assertRaises(ValueError):
                     check()
-                path.write_text(previous)
+                path.write_bytes(previous)
             (src/"missing.log").rename(src/"missing.old")
             with self.assertRaises(ValueError):
                 check()

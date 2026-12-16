@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 
 from tests.test_addon_runtime_lua import find_lua51
 from tests.test_forever_tooltips import FIXTURE
+from tools.forever_regression import TimingThresholdMiss
 from tools.project import ADDON_DIR
 
 
@@ -23,14 +24,23 @@ class ForeverEquipmentAdviceTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = os.path.join(directory, "owned.lua")
             for mode in ("seed", "reload", "relog"):
-                result = subprocess.run(
-                    [find_lua51(), "tests/replay_forever_preparation.lua", "60", "By Slot",
-                     "-" if mode == "seed" else path, path if mode == "seed" else "-", "-", "180",
-                     "71427", "-", "default", mode, os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ADDON_DIR),
-                     "variant-retry"],
-                    cwd=ADDON_DIR, timeout=180, capture_output=True, encoding="utf-8",
-                )
-                self.assertEqual(result.returncode, 0, mode + result.stderr + result.stdout[-600:])
+                with self.subTest(mode=mode):
+                    result = subprocess.run(
+                        [find_lua51(), "tests/replay_forever_preparation.lua", "60", "By Slot",
+                         "-" if mode == "seed" else path, path if mode == "seed" else "-", "-", "180",
+                         "71427", "-", "default", mode, os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ADDON_DIR),
+                         "variant-retry"],
+                        env={**os.environ, "BBL_SAVED_VIEWPORT_REPORT_ONLY": "1"},
+                        cwd=ADDON_DIR, timeout=180, capture_output=True, encoding="utf-8",
+                    )
+                    self.assertEqual(result.returncode, 0, mode + result.stderr + result.stdout[-600:])
+                    if mode != "seed":
+                        self.assertIn("candidate_scans=0 score_calls=0", result.stdout)
+                        self.assertRegex(result.stdout, r"cached_viewport_target_met=(true|false)")
+                        if "cached_viewport_target_met=false" in result.stdout:
+                            timings = [line for line in result.stdout.splitlines()
+                                       if "validated_cached_viewport_ms=" in line or line.startswith("active_addon_p95_ms=")]
+                            raise TimingThresholdMiss("Cached BiS List missed the 100 ms viewport target. " + " ".join(timings))
 
     def test_spell_event_order_keeps_automatic_and_manual_selections(self):
         root = os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ADDON_DIR)
