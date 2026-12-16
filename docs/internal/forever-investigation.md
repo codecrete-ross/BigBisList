@@ -113,3 +113,16 @@ The cold enumeration fault needs both the Lua failure and measured excess reads.
 A zero badge count leaves positive glyph publication unverified. The short
 selection idle sample does not establish ten-minute idle behavior. Historical
 34A-only runs retain their original coverage.
+
+## UI inspection receipts
+
+Daily recovery and the completed qualification reader consume existing
+`37ui/inspection.json` receipts. A source-only sequence may finish while
+Windows delivery remains pending. Check the commit, source outcome and
+after-Mac exit in the private `37ui/<digest>/review.json`. The review records
+simulated observations by state, compares the TSV with the control log,
+checks toolbar rectangles and preview markup, and requires each injected
+failure to match its named assertion. The separate synthetic positive cue
+does not imply a visible glyph in the equipment matrix. Historical runs
+without this inspection retain their previous scope. Real mouse routing,
+text rendering and player acceptance remain separate.
