@@ -17,7 +17,7 @@ return function(H, ui, addon, rating)
     addon:SetSelection(nil, nil, nil, "Enhance")
     assert(selection.tab == "By Slot")
     ui:SetFilter("search", "279035"); H.settle()
-    assert(ui.renderModel.rowCount == 1, "Token without loot was hidden")
+    assert(ui.renderModel.rowCount == 1, "All-tier search lost the selected token")
     ui:SetFilter("search", ""); H.settle()
     ui.upgradesViewButton:Click(); H.settle()
     assert(ui:GetViewState().newOnly)
@@ -120,50 +120,80 @@ return function(H, ui, addon, rating)
     ui:SetPhase("PR"); H.settle()
     ui:SetPhase("raid-1"); H.settle()
     assert(ui.contentScroll:GetVerticalScroll() == 120, "Lost phase scroll")
-    ui:SelectGrouping("sets"); H.settle()
-    local tokens = 0
-    for _, entry in ipairs(ui.renderModel.sourceModel.entries) do
-        if entry.data and BigBiSListData.runtime_indexes.raid.tokens[entry.data.stat_identity] then
-            tokens = tokens + 1
-            assert(entry.data.discoveryPending)
-        end
-    end
-    assert(tokens == 4, "New-only included tokens with no recorded tier route: " .. tokens)
-    ui.upgradesViewButton:Click(); H.settle()
-    local allTokens = 0
-    for _, entry in ipairs(ui.renderModel.sourceModel.entries) do
-        if entry.data and BigBiSListData.runtime_indexes.raid.tokens[entry.data.stat_identity] then
-            allTokens = allTokens + 1
-        end
-    end
-    assert(allTokens == 6, "All-tier view lost unresolved tokens")
-    ui.upgradesViewButton:Click(); H.settle()
     local indexes = BigBiSListData.runtime_indexes
     local tier = indexes.raid
-    local originalRoutes = tier.routes["279025"]
-    tier.routes["279025"] = {{new = false, activity = "Earlier"}, {new = true, activity = "Alternate"}}
+    -- Build the expected identities from the package facts, independently of
+    -- the view's filtering, grouping and choice of the first matching route.
+    local allTokens, newTokens = {}, {}
+    for key, token in pairs(tier.tokens) do
+        for _, class in ipairs(token.classes) do
+            if class == "Paladin" then
+                allTokens[key] = true
+                for _, route in ipairs(tier.routes[key] or {}) do
+                    if route.new then newTokens[key] = true end
+                end
+            end
+        end
+    end
+    local function checkTokens(expected, newOnly)
+        assert(ui:GetViewState().newOnly == newOnly)
+        if ui.expandSections:IsEnabled() then ui.expandSections:Click(); H.settle() end
+        local seen = {}
+        for _, entry in ipairs(ui.renderModel.entries) do
+            local row = entry.data
+            if row and tier.tokens[row.stat_identity] then
+                local key = row.stat_identity
+                assert(expected[key], "Unexpected tier token " .. key)
+                assert(not seen[key], "Duplicate tier token " .. key)
+                assert(row.discoveryPending and not row.rank and not row.published_pick and not row.planner_swap)
+                assert(not newOnly or row.raidRoute and row.raidRoute.new, "Missing new route for " .. key)
+                seen[key] = true
+            end
+        end
+        for key in pairs(expected) do assert(seen[key], "Missing tier token " .. key) end
+    end
+    ui:SelectGrouping("sets"); H.settle()
+    checkTokens(newTokens, true)
+    ui.upgradesViewButton:Click(); H.settle()
+    checkTokens(allTokens, false)
+    ui.upgradesViewButton:Click(); H.settle()
+
+    -- Keep these faults independent of future collector additions.
+    local savedTokens, savedRoutes, savedSets = tier.tokens, tier.routes, tier.sets
+    tier.sets = {}
+    tier.tokens = {
+        ["279025"] = {classes = {"Paladin"}, quest = "Alternate"},
+        ["279038"] = {classes = {"Paladin"}, quest = "Unknown"},
+        ["279034"] = {classes = {"Rogue"}, quest = "Other class"},
+    }
+    tier.routes = {
+        ["279025"] = {{new = false, activity = "Earlier"}, {new = true, activity = "Alternate"},
+                      {new = true, activity = "Alternate"}},
+        ["279034"] = {{new = true, activity = "Wrong class"}},
+    }
+    ui:RenderRaidTier(selection, ui:BuildFilterPayload())
+    checkTokens({["279025"] = true}, true)
+    ui.upgradesViewButton:Click(); H.settle()
+    checkTokens({["279025"] = true, ["279038"] = true}, false)
+    ui.upgradesViewButton:Click(); H.settle()
+    tier.tokens, tier.routes, tier.sets = savedTokens, savedRoutes, savedSets
     local pending = {name = "Test group", classes = {"Rogue"}, pieces = {}, provisional = {"17064"}, bonuses = {}}
     table.insert(tier.sets, pending)
     local function pendingMatches()
         ui:RenderRaidTier(selection, ui:BuildFilterPayload())
-        local alternate, member = 0, 0
+        local member = 0
         for _, entry in ipairs(ui.renderModel.sourceModel.entries) do
             local row = entry.data
-            if row and row.stat_identity == "279025" then
-                assert(row.discoveryPending and row.raidRoute.activity == "Alternate")
-                alternate = alternate + 1
-            elseif row and row.stat_identity == "17064" then
+            if row and row.stat_identity == "17064" then
                 member = member + 1
             end
         end
-        assert(alternate == 1, "Alternate source was lost or counted twice")
         return member
     end
     local excluded = pendingMatches()
     pending.classes = {"Paladin"}
     assert(pendingMatches() == excluded + 1, "Provisional set ignored its class restriction")
     table.remove(tier.sets)
-    tier.routes["279025"] = originalRoutes
     local key = "17064"
     local owned = {variants = {[key] = "equipped", ["279025"] = "equipped"}}
     local group = {classes = {"Paladin"}, pieces = {{key = key, status = "verified"},
