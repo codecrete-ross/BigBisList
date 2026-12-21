@@ -1858,10 +1858,10 @@ assert(records[key] and records[key] ~= damaged, 'The unreadable saved page was 
         build = ADDON_DIR / "build"
         build.mkdir(exist_ok=True)
         with TemporaryDirectory(dir=build) as directory:
-            def replay(view, source, target, variant="default", mode="seed", fps=60, delay_search=False):
+            def replay(view, source, target, variant="default", mode="seed", fps=60, delay_search=False, control="-"):
                 result = subprocess.run(
                     [self.lua, "tests/replay_forever_preparation.lua", str(fps), view,
-                     str(source), str(target), "-", "300", "71139", "-", variant, mode],
+                     str(source), str(target), "-", "300", "71139", "-", variant, mode, "-", "-", control],
                     cwd=ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
                     env={**os.environ, "BBL_REMEMBER_SCROLL": "1", "BBL_SAVED_VIEWPORT_REPORT_ONLY": "1",
                          "BBL_DELAY_EXACT_SEARCH": "1" if delay_search else "0"},
@@ -1890,6 +1890,9 @@ assert(records[key] and records[key] ~= damaged, 'The unreadable saved page was 
                         delayed = replay(view, cache, "-", variant, "relog", delay_search=True)
                         self.assertIn("delayed_exact_search=true", delayed)
                         self.assertIn("candidate_scans=0 score_calls=0", delayed)
+                        held = replay(view, cache, "-", variant, "relog", control="guide-before-exact")
+                        self.assertIn("held_lazy_exact=true", held)
+                        self.assertIn("candidate_scans=0 score_calls=0 view_hits=2", held)
                     if view == "Gear Guide" and variant == "default":
                         replay(view, cache, "-", variant, "reload", fps=20)
                         for change in ("gear", "bank", "native", "character", "damaged"):
