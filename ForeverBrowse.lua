@@ -4256,6 +4256,8 @@ local function projectGuideBuckets(ui, query, filters, target, catalog, exact)
                 if added[identity] then return end
                 local searched = lookup[identity]
                 if searched then
+                    -- pairs skips __index on a saved exact row that still holds only identity fields.
+                    if not rating:HydrateSavedRow(searched) then return end
                     local matched = {}
                     for key, value in pairs(searched) do matched[key] = value end
                     matched.acquisition_display = row.acquisition_display

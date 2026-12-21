@@ -218,8 +218,9 @@ if bagReplay then
 end
 local guideRestoreOrder = arg[13] == 'guide-restore-inventory'
 local releaseStartupInventory, inventoryLedRestore
-if guideRestoreOrder then
- assert(view == 'Gear Guide' and mode == 'reload')
+local holdExact = arg[13] == 'guide-before-exact'
+if guideRestoreOrder or holdExact then
+ assert(view == 'Gear Guide' and (mode == 'reload' or holdExact and variant == 'search' and mode == 'relog'))
  local resolveInventory = rating.ResolveOwnedInventory
  function rating:ResolveOwnedInventory(owned)
   local job = self.work
@@ -327,6 +328,19 @@ function rating:GetSavedPreparedPage(owned,key,checkpoint,options,purpose)
   print("guide-inventory-before-validation", inventoryLedRestore, "query-current", options.current())
  end
  local result,dependencies,savedRecord=page(self,owned,key,checkpoint,options,purpose)
+ if holdExact and kind == 'bis-list-search' then
+  releaseStartupInventory = true
+  local row = assert(result and result.exact[1], 'Exact search was not restored')
+  assert(getmetatable(row) and not rawget(row, 'stat_rank'), 'Expected a lazy exact result')
+  local job, start = assert(self.work), GetTime()
+  -- Let the Guide publish its matching bucket before returning the validated exact page.
+  while not (ui.activePackedGuide and ui.activePackedGuide.done) do
+   assert(GetTime()-start < 5, 'Guide did not finish before exact lookup')
+   job.notBeforeFrame = GetTime()
+   coroutine.yield()
+  end
+  print('held_lazy_exact=true')
+ end
  pageReads=pageReads+1
  if result then
   pageHits=pageHits+1
@@ -800,6 +814,9 @@ for frame=1,fps*replaySeconds do
   visibleListEntries(function(entry)
    if view=='Gear Guide' and variant=='search' and not privateCharacter and not recordedRet then
     assert(model.exactSearch and entry.data.item_link=='item:12021', 'Guide published a generic row before exact lookup')
+    assert(entry.data.guide_route_level == 56 and entry.data.targetVerdict and entry.data.targetVerdict.kind == 'reference'
+     and entry.data.stat_rank and entry.data.stat_rank.rank == 21 and entry.data.stat_rank.score,
+     'Exact Guide row lost its level, verdict, rank or score')
    end
    viewportVisible=true
    if not firstViewport then firstViewport=frame end
