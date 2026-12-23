@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import random
+import subprocess
 from pathlib import Path
 
 from tools import forever_wishlist_ring_model as model
@@ -40,11 +41,22 @@ def validate(lines, steps):
         raise ValueError("Incomplete or reordered Ring walk")
 
 
+def candidate_inputs(commit):
+    # Supply and history use their own historical build. Ring exercises native
+    # callers and the exact table headers expected by the candidate's replay.
+    def blob(path):
+        return subprocess.check_output(["git", "show", f"{commit}:{path}"], cwd=ROOT)
+
+    live = json.loads(blob("docs/internal/forever-api-builds.json"))["live"]
+    source = "tests/replay_forever_wishlist_ring.lua"
+    if blob(source).replace(b"\r\n", b"\n") != (ROOT/source).read_bytes().replace(b"\r\n", b"\n"):
+        raise ValueError(f"Refresh the resident Ring replay for {commit} before classifying UI failures")
+    return live
+
+
 def run(folder, runtime, lua, base, seed, weekly):
     pin = ROOT/"vendor/reference/forever-ui-source"
-    live = json.loads((ROOT/"docs/internal/forever-api-builds.json").read_text())["live"]
-    if live["build"] != base["client"]:
-        raise ValueError("Recheck the Ring session on the new client")
+    live = candidate_inputs(base["commit"])
     previous = os.environ.get("BBL_FOREVER_UI_SOURCE")
     try:
         os.environ["BBL_FOREVER_UI_SOURCE"] = str(pin)
