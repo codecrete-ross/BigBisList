@@ -629,8 +629,11 @@ def submit(root: Path, state: Path, baseline: str, today: str, author: str, *, r
         if (row["number"] != pr["number"] and not row["isCrossRepository"]
                 and author_login(row["author"]["login"]) == author and row["headRefName"].startswith(DATA_BRANCH + version + "-")):
             command(root, "gh", "pr", "close", str(row["number"]))
+    submitted = {**result, "status": "submitted", "commit": commit, "pr": pr["url"], "number": pr["number"]}
+    if not reprepare:
+        json_file(receipt_path, submitted)
     command(root, "gh", "pr", "merge", str(pr["number"]), "--auto", "--squash", "--match-head-commit", commit)
-    return {**result, "status": "submitted", "commit": commit, "pr": pr["url"], "number": pr["number"]}
+    return submitted
 
 
 def checked_sha(value: str) -> str:

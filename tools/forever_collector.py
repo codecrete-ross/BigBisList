@@ -12,6 +12,7 @@ import tempfile
 from zoneinfo import ZoneInfo
 
 from tools import forever_weekly as weekly, forever_release as release
+from tools import forever_guide_updates as updates
 from tools.forever_discovery import CATALOG, collect, save
 from tools.forever_qualify import SOURCE_HOOKS, local_path
 from tools.forever_refresh_http import workspace_lock
@@ -102,7 +103,8 @@ def candidate(root, state, run, base, catalog):
     old = load_json(root / CATALOG)
     patch = run / "verified.patch"
     apply_patch = patch.exists() and base == load_json(run / "started.json")["base"]
-    if not apply_patch and catalog_facts(old) == catalog_facts(catalog):
+    changes = updates.read_delta(run, base)
+    if not changes and not apply_patch and catalog_facts(old) == catalog_facts(catalog):
         return {"status": "unchanged", "base": base}
     hooks = state / "hooks"
     if not all((hooks / (name + ".sh")).is_file() for name in SOURCE_HOOKS):
@@ -112,13 +114,19 @@ def candidate(root, state, run, base, catalog):
     if apply_patch:
         release.git(path, "apply", "--index", str(patch))
     save(path / CATALOG, catalog)
+    updates.apply(path, changes, log)
     for args in (("tools.generate_lua", "--flavor", "forever"),
                  ("tools.generate_lua", "--flavor", "forever", "--check"),
                  ("unittest", "tests.test_forever_discovery")):
         weekly.command(path, sys.executable, "-B", "-m", *args, log=log)
     if not release.git(path, "diff", "--name-only", "HEAD", "--").strip():
         return {"status": "unchanged", "base": base}
-    release.git(path, "add", "--", CATALOG, *sorted(release.PAYLOADS))
+    produced = set(changes)
+    if updates.ENHANCE in changes:
+        produced.add(release.CANONICAL + "enhancements.json")
+    if updates.PRE in changes:
+        produced.add(release.CANONICAL + "guide_routes.json")
+    release.git(path, "add", "--", CATALOG, *sorted(release.PAYLOADS | produced))
     # Recover the exact commit after an interrupted push or qualification. Never
     # borrow a receipt for another parent or even a one-byte change to the tree.
     tree = weekly.git_text(path, "write-tree")
@@ -163,6 +171,9 @@ def candidate(root, state, run, base, catalog):
     if destination(root) != base:
         return {"status": "advanced", "candidate": commit}
     qualification.check_returncode()
+    from tools.forever_publication import freeze_cycle
+    freeze_cycle(path, state/"publication", base, commit, changes,
+                 load_json(run/"availability.json") if apply_patch else None)
     # Ordinary fast-forward push also rejects a race after the remote check.
     try:
         release.git(path, "push", "origin", commit + ":" + REF)
@@ -182,9 +193,11 @@ def integrate(state, run, base, catalog, day):
                 raise ValueError("Non-descendant integration tip")
             root = weekly.checkout(ROOT, run, tip)
             # Do not interpret evidence with a stale collector.
-            if release.changed_paths(root, base, tip, "tools/forever_collector.py", "tools/forever_discovery.py"):
+            if release.changed_paths(root, base, tip, "tools/forever_collector.py", "tools/forever_discovery.py",
+                                     "tools/forever_acquisition.py", "tools/forever_raid_guides.py",
+                                     "tools/forever_guide_updates.py"):
                 return {"status": "collector changed, repin required"}
-            if (run / "verified.patch").exists() or release.changed_paths(
+            if (run / "verified.patch").exists() or (run / "guide-delta.json").exists() or release.changed_paths(
                     root, base, tip, "docs/internal/forever-api-builds.json",
                     "data/canonical/forever/scrape_manifest.json"):
                 return {"status": "inputs changed, repin required"}
@@ -238,6 +251,9 @@ def execute(args):
         raid = stages.get("raid_guides", {})
         report["review"].update(raid_changes=len(raid.get("changed", [])),
                                 raid_unavailable=len(raid.get("unavailable", [])))
+        report["guide_projection"] = stage(run, "guide-projection", lambda: updates.stage(ROOT, state, run, stages, base))
+        if report["guide_projection"].get("failed"):
+            report["failures"].append("guide-projection")
         catalog, evidence = collect(ROOT, state, day, args.online, args.item, 1500 if full else 380)
         save(run / "discovery.json", evidence)
         save(run / "catalog.json", catalog)
@@ -267,17 +283,12 @@ def execute(args):
                 from tools.forever_publication import run as publish
                 # Use only the exact qualified development projection, including after a rebase.
                 revision = result.get("commit", result["base"])
-                checked = json.loads(release.blob(ROOT, revision, CATALOG))
-                facts = None
-                if (result["status"] == "integrated" and result["base"] == base
-                        and report.get("facts", {}).get("verified_patch")):
-                    facts = state / "cache"
-                    save(facts / "integration.json", availability)
-                report["publication"] = stage(run, "publication", lambda: publish(ROOT, state, checked, day, facts))
+                report["publication"] = stage(run, "publication", lambda: publish(ROOT, state, day, revision=revision))
                 if report["publication"].get("failed"):
                     report["failures"].append("publication")
             report["retry"] = (result["status"] not in ("integrated", "unchanged") or report["audit_due"]
-                               or bool(report["failures"]))
+                               or bool(report["failures"]) or report.get("publication",{}).get("status")
+                               in ("ready","submitted","verified","published","followup"))
         save(run / "result.json", report)
         if scheduled:
             save(marker, report)
