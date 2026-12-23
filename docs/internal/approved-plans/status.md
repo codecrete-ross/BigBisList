@@ -22,6 +22,10 @@ The Windows owner verified the previous 3a8c6f9e inventory, rehearsed installati
 
 Gameplay acceptance is pending for artifact `d61543808e4c19a489b89b7f66a3080c07b092d4e88be4c5cf09c4937b1ce964`. Public timing, connected coverage, leveling, current build review and unresolved source facts remain open, including 13 unreadable export rows. The player has not approved the first public launch. No public release or automatic publication activation occurred.
 
+**Player UI review, December 23.** The player’s in-game review of c3973976 failed the redesign criteria. The screen retained duplicated My Gear navigation, separate mode and tier controls, old labels and a clipped Expand action. The equipment pane showed icons around an empty center with no visible worn grades. The cause of the missing character model in game remains unverified.
+
+A fresh Protection Paladin Tier 1 replay against the 32 installed file hashes reproduced the Wowhead slot list at scroll zero. All eight visible items were unranked acquisition records, including a backpack labeled Token. The first ranked item was Sapphiron Drape at position nine. The crowded-layout test still passed when the simulated model refused all 24 unit bindings. The existing Plan 39 owner retains the follow-up. Review the complete default view, equipment grades, model and fallback, controls and first useful rows before requesting another player review. Gameplay acceptance and launch approval remain open.
+
 ## Forever raid BiS recommendations
 
 **December 22, 2026.** Planning sent the full [Plan 38](38-forever-raid-bis-recommendations.md) to [one implementation owner](thread://01a2a089-0d33-7d62-bf69-21ff248fedcc?hostId=local) using GPT‑6.3 Astra with extra-high reasoning. The project is `/Users/kehlankrumme/Documents/Big BiS List`. The starting commit for `codex/forever-plan38` is `ff7fd7debdc69d4232b056484a6225c2fbf6491f` on `codex/forever-integration`.
