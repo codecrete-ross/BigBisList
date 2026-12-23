@@ -1002,7 +1002,19 @@ function BigBiSList:GetTooltipPlayerContext()
         phase = level == cap and "PR" or LEVELING_PHASE_KEY }
     cached.guidePhase = externalGuidePhase(self, character.selection, cached.phase)
     if cached.guidePhase and self.GetRaidPublisher then
-        cached.raidPresentation = self:GetRaidPublisher() .. "/" .. tostring(character.raidPresentationRevision or 0)
+        local publisher = self:GetRaidPublisher()
+        local view = character.raidViews and character.raidViews.bisList
+        local purposes = view and type(view.purposes) == "table" and view.purposes or {}
+        local outfits = type(character.raidOutfits) == "table" and character.raidOutfits or {}
+        local indexes = BigBiSListData.runtime_indexes
+        local parts = {"raid-1", publisher, indexes and indexes.discovery_revision or ""}
+        for _, spec in ipairs(specs) do
+            local profile = class .. "/" .. spec.name
+            parts[#parts + 1] = profile
+            parts[#parts + 1] = tostring(purposes[profile] or "")
+            parts[#parts + 1] = tostring(outfits[profile .. "/" .. publisher] or "")
+        end
+        cached.raidPresentation = table.concat(parts, "\031")
     end
     self.tooltipPlayerContext = cached
     return cached
@@ -1291,7 +1303,11 @@ function BigBiSList:GetViewState(viewName)
             char.raidViews[viewKey] = {}
             applyDefaults(char.raidViews[viewKey], self.defaults.char.viewState[viewKey] or {})
         end
-        return char.raidViews[viewKey]
+        local view = char.raidViews[viewKey]
+        if viewKey == "bisList" and view.sort == "rank" then
+            view.sort, view.sortDirection = "stat_rank", "asc"
+        end
+        return view
     end
     return viewKey and char.viewState[viewKey] or nil
 end

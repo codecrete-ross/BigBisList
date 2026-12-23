@@ -33,6 +33,10 @@ class RaidGuideEvidence(unittest.TestCase):
         for publisher in ("Icy Veins", "Method"):
             self.assertTrue(any(r["item"] == 280928 and r["kind"] == "outfit" for r in pal[publisher]["claims"]))
             self.assertFalse(any(r["item"] == 279025 for r in pal[publisher]["claims"]))
+        bad = copy.deepcopy(evidence)
+        bad["items"]["280941"]["native_check"] = {"armor": 1}
+        with self.assertRaises(ValueError):
+            compile_guides(bad)
         for field, value in (("phase", "PR"), ("publisher", "Method"), ("grade", "BiS"),
                              ("conditions", []), ("item", 279025), ("order", -1)):
             with self.subTest(field=field):
@@ -142,6 +146,86 @@ end
 ui.checkUpgradesButton:Click(); H.settle()
 assert(not scope.job)
 """, setup)
+
+    def test_resume_partial_results_in_a_fresh_process(self):
+        run = preparation.ForeverPreparationTests.lua_run
+        setup = guide.SETUP.replace("level, worn = 49", "level, worn = 60")
+        start = """
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin","Protection","raid-1","By Slot")
+ui:Open(); H.settle()
+local scope = assert(ui.currentWorkspaceTarget.request.upgradeScope)
+"""
+        saved = run(self, start + """
+local clock, elapsed = debugprofilestop, 0
+debugprofilestop = function() elapsed = elapsed + .002; return elapsed end
+ui.checkUpgradesButton:Click()
+for n=1,300 do
+    H.now=H.now+1/60; H.tick()
+    if next(scope.results) then break end
+end
+assert(scope.job and next(scope.results) and scope.done < #scope.rows)
+ui.checkUpgradesButton:Click()
+debugprofilestop = clock
+H.settle()
+assert(not scope.job and addon:GetCharacterDB().guideComparisons.views[scope.key])
+""" + preparation.SERIALIZE, setup)
+        run(self, "addon:GetCharacterDB().guideComparisons = " + saved + "\n" + start + """
+local done, resumed = {}, 0
+for key in pairs(scope.results) do done[key]=true end
+assert(next(done), "partial scores missing at first restored publication")
+local compare = rating.CompareTooltipItem
+rating.CompareTooltipItem = function(self, context, item, ...)
+    assert(not done[item.key], "repeated a retained score")
+    resumed = resumed + 1
+    return compare(self, context, item, ...)
+end
+ui.checkUpgradesButton:Click(); H.settle()
+assert(resumed>0 and not scope.job and scope.done==#scope.rows)
+""", setup)
+
+    def test_live_stat_agreement_required(self):
+        self.lua_run(r"""
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin","Protection","raid-1","By Slot")
+local tier = BigBiSListData.runtime_indexes.raid
+local checked = tier.guides.native
+assert(not checked["280941"] and not checked["280928"] and not checked["279025"])
+assert(checked["278500"] and checked["278500"].armor==846)
+local current, unique = "71427", false
+GetBuildInfo = function() return "1.60.1", current end
+local attributes = {ITEM_MOD_STRENGTH_SHORT=26, ITEM_MOD_STAMINA_SHORT=23, ITEM_MOD_INTELLECT_SHORT=16,
+    ITEM_MOD_ARMOR_SHORT=846, ITEM_MOD_EXPERTISE_RATING_SHORT=12, ITEM_MOD_HOLY_DAMAGE_DONE_SHORT=24}
+C_Item = {
+    GetItemInfo = function() return "Convergence Plate", "item:278500", 4, 75, 60 end,
+    GetItemInfoInstant = function() return 278500, "Armor", "Plate", "INVTYPE_CHEST", 1, 4, 4 end,
+    GetItemStats = function() return attributes end,
+    GetItemUniquenessByID = function() return unique end,
+}
+C_TooltipInfo = {GetHyperlink=function() return {lines={}} end}
+local function observe()
+    rating.native = {}
+    return addon.ForeverItemDisplays:ReviewedComparisonFacts(278500, "item:278500")
+end
+local facts = assert(observe(), "complete native stats rejected")
+assert(facts.native and facts.stats.strength==26 and facts.stats.armor==846)
+local row = {class="Paladin",spec="Protection",slot="Chest",item_id=278500,stat_identity="278500",
+    item_link="item:278500",phase="raid-1"}
+local swap = assert(ui:RaidSwap(row,ui:GetOwnedSnapshot(),true), "legal native swap omitted")
+assert(type(swap.delta)=="number")
+attributes.ITEM_MOD_HOLY_DAMAGE_DONE_SHORT=nil
+assert(not observe(), "partial stats reached the scorer")
+attributes.ITEM_MOD_HOLY_DAMAGE_DONE_SHORT=24
+current="71542"
+assert(not observe(), "unsupported export accepted")
+current="71427"
+unique=nil
+local waiting, status=observe()
+assert(not waiting and status=="loading")
+unique=false
+C_TooltipInfo.GetHyperlink=function() return {lines={{leftText="Use: Unknown power"}}} end
+assert(not observe(), "an unknown effect reached the scorer")
+""", guide.SETUP.replace("level, worn = 49", "level, worn = 60"))
 
     def test_raid_guide_controls(self):
         self.lua_run('dofile("tests/replay_forever_raid_guides.lua")(H, ui, addon, rating)',

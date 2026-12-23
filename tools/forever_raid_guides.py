@@ -219,6 +219,9 @@ def parse_html(page, raw, tokens, slots):
                        section=section, grade=grade, kind=kind, tabs=labels, order=order,
                        outfit=number if outfit else None, route=route, token=costs,
                        qualifier=" ".join(details) if details else None)
+    if wow:
+        page["attributes"] = {str(r["item"]): equipment.get(r["item"], {}).get("jsonequip", {})
+                              for r in page["claims"] if r["identity"] == str(r["item"])}
     if wow and not any(r["kind"] == "ranked" for r in page["claims"]):
         raise ValueError("No verified ranked table")
 
@@ -337,8 +340,35 @@ def intake(cache, icy=None, *, root=ROOT, day=None):
             except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
                 page.update(claims=[], outfits=[], unavailable=True, gap="Capture unavailable", issues=[str(exc)])
             page["sections"] = section_manifest(page)
+            if "attributes" in page:
+                page["sections"]["published item attributes"] = digest(page["attributes"])
             pages[publisher] = page
     return result
+
+
+# Match source attributes to the client's existing stat reader. No numbers in
+# this table are used for scoring. They guard against a partial native read.
+ATTRIBUTES = {
+    "str": "strength", "agi": "agility", "int": "intellect", "sta": "stamina", "spi": "spirit",
+    "armor": "armor", "hitrtng": "hit_rating", "critstrkrtng": "crit_rating", "splpwr": "spell_power",
+    "defrtng": "defense", "exprtng": "expertise_rating", "dodgertng": "dodge_rating",
+    "splheal": "healing_power", "natres": "nature_resistance", "holsplpwr": "holy_damage",
+    "firsplpwr": "fire_damage", "shasplpwr": "shadow_damage", "atkpwr": "attack_power",
+    "blockamount": "block_value", "healthrgn": "hp5",
+}
+METADATA = {"appearances", "displayid", "dura", "itemSquishEraId", "reqlevel", "sellprice", "slotbak"}
+
+
+def checked_native_stats(record, client, fields):
+    if (not client or any(client.get(k) for k in ("set", "effects", "bonus_bindings"))
+            or client.get("class") != 4 or client.get("classes") != -1 or client.get("races") != "[-1,-1]"
+            or fields.get("reqlevel") != record["level"] or fields.get("slotbak") != client["inventory_type"]
+            or fields.keys() - METADATA - ATTRIBUTES.keys()):
+        return None
+    stats = {ATTRIBUTES[k]: v for k, v in fields.items() if k in ATTRIBUTES}
+    if stats and all(isinstance(v, (int, float)) and v > 0 for v in stats.values()):
+        return stats
+    return None
 
 
 def project_items(snapshot, capture, *, root=ROOT):
@@ -364,6 +394,17 @@ def project_items(snapshot, capture, *, root=ROOT):
                 name, slot, quality, group, level = record
                 facts[str(key)] = compact(dict(name=name, slot=INVENTORY_SLOTS[slot], quality=quality,
                                                set_id=group or None, level=level))
+    # Require agreement across every linked publisher attribute observation,
+    # exact item identity, build and hotfix declarations. Sets always need
+    # their own reviewed threshold model before admitting these new items.
+    observations = defaultdict(list)
+    for pages in snapshot["profiles"].values():
+        for key, fields in pages["Wowhead"].pop("attributes", {}).items():
+            if key in facts and facts[key]["level"] == 60:
+                observations[key].append(checked_native_stats(facts[key], index["items"].get(int(key)), fields))
+    for key, checks in observations.items():
+        if checks[0] and all(value == checks[0] for value in checks):
+            facts[key]["native_check"] = checks[0]
     quarantine = load_json(root / CANONICAL / "raid_progression.json")["quarantine"]
     # Missing export rows can be shown as publisher-only references if
     # linked names and positions agree. Never feed these into scoring or sets.
@@ -403,6 +444,7 @@ def project_items(snapshot, capture, *, root=ROOT):
             if not valid:
                 page.setdefault("gap", "No matching client identities")
             page["review"] = digest(page)
+    snapshot["item_review"] = digest([snapshot["client"], facts])
     return snapshot
 
 
@@ -450,9 +492,12 @@ ORDINARY_GRADE = re.compile(
 def compile_guides(evidence, root=ROOT):
     roster = sources(root)
     review = load_json(root / CANONICAL / "raid_progression.json")
-    if evidence["phase"] != TIER or evidence["client"] != review["client"] or evidence["profiles"].keys() != roster.keys():
+    if (evidence["phase"] != TIER or evidence["client"] != review["client"]
+            or evidence["profiles"].keys() != roster.keys()
+            or evidence.get("item_review") != digest([evidence["client"], evidence["items"]])):
         raise ValueError("Stale raid evidence")
-    result = {"profiles": {}, "items": {}, "routes": earlier_routes(evidence, root)}
+    result = {"profiles": {}, "items": {}, "routes": earlier_routes(evidence, root),
+              "build": review["client"]["build"].rsplit(".", 1)[-1], "native": {}}
     for profile, pages in evidence["profiles"].items():
         if pages.keys() != roster[profile].keys():
             raise ValueError("Missing publisher disposition")
@@ -482,6 +527,8 @@ def compile_guides(evidence, root=ROOT):
                         or claim["identity"].split(":")[0] != key):
                     raise ValueError(f"Invalid raid identity or phase {claim}")
                 item = evidence["items"][key]
+                if item.get("native_check") and not item.get("set_id") and not item.get("reference") and claim["identity"] == key:
+                    result["native"][key] = item["native_check"]
                 slot = claim["slot"]
                 if coverage.get(slot) != "ranked":
                     coverage[slot] = claim["kind"]
@@ -560,7 +607,10 @@ def audit_cycle(root, state, run, day, full, *, browser=None):
                               for profile, pages in compiled["profiles"].items()}
     from tools.forever_discovery import save
     save(run / "raid-candidate.json", incoming)
-    save(state / "raid-guide-links.json", report["links"])
+    queue = state / "raid-guide-links.json"
+    if queue.is_file() and report["unavailable"]:
+        report["links"] = sorted(set(load_json(queue)) | set(report["links"]))
+    save(queue, report["links"])
     return report
 
 

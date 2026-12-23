@@ -1430,8 +1430,6 @@ function UI:SetBisPurpose(id)
     state.purposes = state.purposes or {}
     state.purposes[selection.class .. "/" .. selection.spec] = purpose
     if self:IsRaidTier() then
-        local char = BigBiSList:GetCharacterDB()
-        char.raidPresentationRevision = (tonumber(char.raidPresentationRevision) or 0) + 1
         BigBiSList:RefreshTooltipPlayerContext()
         if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
     end
@@ -3464,7 +3462,6 @@ function UI:ChooseRaidGuide(publisher, outfit)
         char.raidOutfits = type(char.raidOutfits) == "table" and char.raidOutfits or {}
         char.raidOutfits[key] = outfit ~= "slots" and outfit or nil
     end
-    char.raidPresentationRevision = (tonumber(char.raidPresentationRevision) or 0) + 1
     self:MarkBrowseDisplayChanged()
     BigBiSList:RefreshTooltipPlayerContext()
     if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
@@ -13569,6 +13566,30 @@ function UI:LayoutPrimaryControls()
         UIDropDownMenu_SetWidth(self.bisPurposeDropdown, tight and 86 or compact and 96 or 126, 50)
         UIDropDownMenu_SetWidth(self.recommendationDropdown, tight and 94 or compact and 122 or 156, 50)
     end
+    local raidCompact = self:IsRaidTier() and tab == "By Slot" and width < 1200
+    self.expandSections.label:SetText(raidCompact and "Expand" or "Expand all")
+    self.collapseSections.label:SetText(raidCompact and "Collapse" or "Collapse all")
+    if raidCompact then
+        -- Keep both rows within the 808-unit workspace, including dropdown padding.
+        local extra = math.min(36, math.floor(math.max(0, width - 808) / 6))
+        self.searchFrame:SetWidth(84 + extra)
+        self.slotPickerButton:SetWidth(76 + extra)
+        self.filterToggleButton:SetWidth(54)
+        self.upgradesViewButton:SetWidth(94)
+        self.topThreeButton:SetWidth(46)
+        self.checkUpgradesButton:SetWidth(110 + extra)
+        self.expandSections:SetWidth(54)
+        self.collapseSections:SetWidth(64)
+        UIDropDownMenu_SetWidth(self.raidPublisher, 60 + extra, 50)
+        UIDropDownMenu_SetWidth(self.raidOutfit, 118 + extra, 50)
+        UIDropDownMenu_SetWidth(self.groupDropdown, 62 + extra, 50)
+        UIDropDownMenu_SetWidth(self.sortDropdown, 46 + extra, 50)
+        UIDropDownMenu_SetWidth(self.bisPurposeDropdown, 66 + extra, 50)
+        UIDropDownMenu_SetWidth(self.recommendationDropdown, 74 + extra, 50)
+    elseif self.raidPublisher then
+        UIDropDownMenu_SetWidth(self.raidPublisher, 102, 50)
+        UIDropDownMenu_SetWidth(self.raidOutfit, 158, 50)
+    end
     local x, row = 4, 0
     local function fit(control)
         if x > 4 and x + control:GetWidth() > width - (row == 0 and 36 or 4) then
@@ -13606,6 +13627,8 @@ function UI:LayoutPrimaryControls()
             fit(self.collapseSections)
         end
     end
+    local checkVisible = browse and self:IsPublishedBisList() and (tierFilter or self:GetEffectivePhaseKey() == "PR")
+        and not dungeons and (search or "") == "" and (not tierFilter or self:GetViewState().groupBy ~= "sets")
     if self.recommendationDropdown then
         for _, control in ipairs({self.raidPublisher, self.raidOutfit, self.raidAvailable}) do
             control:SetShown(tierFilter)
@@ -13614,7 +13637,14 @@ function UI:LayoutPrimaryControls()
                 fit(control)
             end
         end
-        if tierFilter then self.raidAvailable:SetSelected(self:GetViewState().availableNow == true) end
+        if tierFilter then
+            self.raidAvailable:SetShown(self:GetViewState().groupBy ~= "sets")
+            self.raidAvailable:SetSelected(self:GetViewState().availableNow == true)
+        end
+        if raidCompact then
+            if checkVisible then fit(self.checkUpgradesButton) end
+            if row == 0 then x, row = 4, 1 end
+        end
         local shown = browse and self:IsPublishedBisList() and (tierFilter or self:GetEffectivePhaseKey() == "PR") and not dungeons
         self.recommendationDropdown:SetShown(shown)
         if shown then
@@ -13623,12 +13653,10 @@ function UI:LayoutPrimaryControls()
         end
     end
     if self.checkUpgradesButton then
-        local showCheck = browse and self:IsPublishedBisList() and (tierFilter or self:GetEffectivePhaseKey() == "PR")
-            and not dungeons and (search or "") == "" and (not tierFilter or self:GetViewState().groupBy ~= "sets")
-        self.checkUpgradesButton:SetShown(showCheck)
-        if showCheck then
+        self.checkUpgradesButton:SetShown(checkVisible)
+        if checkVisible then
             self:UpdateUpgradeCheck()
-            optional[#optional + 1] = self.checkUpgradesButton
+            if not raidCompact then optional[#optional + 1] = self.checkUpgradesButton end
         end
     end
     if primary then
@@ -13685,7 +13713,7 @@ function UI:LayoutPrimaryControls()
         checkpoint()
         fit(control)
     end
-    self.resultTotal:SetWidth(tight and 74 or compact and 108 or 120)
+    self.resultTotal:SetWidth(raidCompact and math.min(120, 74 + math.floor(math.max(0, width - 808)/6)) or tight and 74 or compact and 108 or 120)
     fit(self.resultTotal)
     self:LayoutResultStatus()
     self.listToolbar:SetHeight(rowHeight * (row + 1) + rowGap * row)

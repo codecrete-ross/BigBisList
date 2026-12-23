@@ -436,12 +436,32 @@ end
 
 function displays:ReviewedComparisonFacts(itemId, link)
     local rating = addon.ForeverGearRating
-    local key = rating:NormalizeLink(itemId, link)
+    local key, statLink = rating:NormalizeLink(itemId, link)
     local data = BigBiSListData.stat_rank
     local facts = key and data and data.items[key] and rating:GetCatalog(data).items[key]
     if facts and facts.level and facts.stats and next(facts.stats) and not facts.stats_unavailable
         and not facts.has_random_stats and not rating:IsArmorMissing(facts)
         and not facts.unreadable_effects and not next(facts.missing_effects or {}) then return facts end
+    if facts or not key or key ~= tostring(itemId) or not statLink then return end
+    local tier = BigBiSListData.runtime_indexes and BigBiSListData.runtime_indexes.raid
+    local guides = tier and tier.guides
+    local check = guides and guides.native and guides.native[key]
+    if not check or not C_Item or not C_Item.GetItemUniquenessByID
+        or addon:GetEffectivePhaseKey(addon:GetCharacterDB().selection) ~= "raid-1" then return end
+    -- ReadNative owns nil, secret and pending handling. The signed-off export
+    -- excludes sets and spell bindings. The publisher can detect a partial
+    -- native read but never supplies stats to the comparison service.
+    local native, status = rating:ReadNative(itemId, key, statLink)
+    if status or not native then return nil, status end
+    local item = guides.items[key]
+    if tostring(rating.nativeBuild) ~= guides.build or native.name ~= item[1] or native.slot ~= item[2]
+        or native.level ~= 60 or not native.native or native.unreadable_effects or next(native.effects or {})
+        or next(native.missing_effects or {}) or rating:IsArmorMissing(native) then return end
+    local expected = addon.ForeverScoring.NormalizeStats(check)
+    for stat, value in pairs(expected) do if native.stats[stat] ~= value then return end end
+    for stat, value in pairs(native.stats) do if expected[stat] ~= value then return end end
+    rating:TrackSavedNative({}, statLink, native)
+    return native
 end
 
 function displays:PendingDiscoverySlot(itemId, link)

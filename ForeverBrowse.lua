@@ -4876,8 +4876,11 @@ function UI:RaidSwap(row, owned, evaluate)
         cache = {owned = owned, revision = revision, player = player}
         self.raidSwaps = cache
     end
-    if not evaluate or not addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link) then return end
-    local candidate = rating:GetTooltipItem(row.item_id, row.item_link)
+    if not evaluate then return end
+    local facts, status = addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link)
+    if not facts then return nil, status == "loading" and {[row.item_id]=true} or nil end
+    local candidate = facts.native and {key=facts.key, facts=facts, entry={item_id=row.item_id, item_link=row.item_link},
+        item_link=row.item_link} or rating:GetTooltipItem(row.item_id, row.item_link)
     if not candidate or candidate.key ~= row.stat_identity or not candidate.facts then return end
     -- The level-60 personal model supplies deltas only, never a PR placement.
     local context = rating:ForPurpose(rating:GetContext(row.class, row.spec, "PR", 60, owned), purpose, player)
