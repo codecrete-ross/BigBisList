@@ -175,18 +175,32 @@ check(GameTooltip, nil, "Earlier pick")
 excludes(GameTooltip, "Guide rank")
 showNative(ItemRefTooltip, "item:272409"); H.settle()
 check(ItemRefTooltip, nil, "Earlier pick")
-profile["raid-1"] = claim("Tier pick")
+-- The approved raid guide is stored separately from the legacy Pre-Raid table.
+local page = addon:GetRaidPage("Paladin", "Protection", "Wowhead")
+local exact = assert(addon:RaidGuideClaims("Paladin","Protection","Wowhead")["272409"])[1]
+assert(exact.grade == "BIS" and exact.kind == "ranked")
+local publishedLabel = "Wowhead · BIS · Acquisition unconfirmed"
 for _, phase in ipairs({"PR", "raid-1", "PR"}) do
     addon:SetSelection(nil, nil, phase); H.settle()
     for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do
-        check(tooltip, phase == "PR" and "Earlier pick" or "Tier pick",
-            phase == "PR" and "Tier pick" or "Earlier pick")
+        check(tooltip, phase == "PR" and "Earlier pick" or publishedLabel,
+            phase == "PR" and publishedLabel or "Earlier pick")
     end
 end
 BigBiSListData.runtime_indexes.discovery["272409"] = {"Ring of Awareness", "Ring", "rare", true}
 addon:SetSelection(nil, nil, "raid-1"); H.settle()
-check(GameTooltip, "Provisional", "Tier pick")
+check(GameTooltip, "Provisional", "Earlier pick")
+includes(GameTooltip, publishedLabel)
 excludes(GameTooltip, "Guide rank")
+local ui = addon.UI
+ui:ChooseRaidGuide("Method"); H.settle()
+for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do
+    check(tooltip, nil, publishedLabel)
+end
+ui:ChooseRaidGuide("Wowhead"); H.settle()
+for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do
+    check(tooltip, publishedLabel, "Earlier pick")
+end
 ''', full_catalog=True)
 
     def test_alt_names_the_displaced_ring_without_wide_columns(self):
@@ -297,6 +311,31 @@ assert(calls==0 and text(GameTooltip)==shown and not GameTooltip.__bigBisSection
 assert((GameTooltip.rebuilds or 0)==0)
 GameTooltip:Hide()
 assert(not GameTooltip.__bigBisListState and not GameTooltip.__bigBisSection:IsShown())
+''')
+
+    def test_compact_rehover_in_busy_frame_keeps_the_current_native_section(self):
+        self.lua_run(r'''
+addon:GetAccountDB().profile.tooltips.compact = true
+H.equipped[11], H.equipped[12] = 900001, 900002
+addon:RefreshTooltipPlayerContext()
+showNative(GameTooltip, "item:900003"); H.settle()
+local ready = GameTooltip.__bigBisListState
+local expected = assert(ready.normalAdvice).signature
+local spent = rating.GetFrameSpent
+function rating:GetFrameSpent() return self:GetFrameBudget() - .08 end
+showNative(GameTooltip, "item:900004")
+showNative(GameTooltip, "item:900003")
+rating.GetFrameSpent = spent
+local plain = GameTooltip.__bigBisTextSection
+assert(plain and plain.signature == expected and plain.identity == ready.sectionKey, "Busy rehover relaid out a styled section")
+oneSection(GameTooltip)
+includes(GameTooltip, "Native enchant")
+H.settle()
+oneSection(GameTooltip)
+assert(GameTooltip.__bigBisListState == ready and ready.normalAdvice.signature == expected)
+showNative(GameTooltip, "item:900004"); H.settle()
+assert(GameTooltip.__bigBisListState.itemId == 900004)
+oneSection(GameTooltip)
 ''')
 
     def test_same_link_bag_replacement_waits_for_its_physical_copy(self):

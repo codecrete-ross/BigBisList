@@ -420,6 +420,82 @@ function UI:GetAcquisitionQuestProgress(source)
     return nextQuest, progress
 end
 
+-- Only the compiler knows which qualifier belongs to this occurrence.
+-- Leave the stored lines unchanged for other characters and list filters.
+function UI:AcquisitionLines(tier, key)
+    local lines = tier and tier.sourceFacts and tier.sourceFacts[key]
+    local preference = tier and tier.sourcePreference and tier.sourcePreference[key]
+    local first = preference and preference[addon:GetPlayerFactionName()]
+    if not first or not lines or not lines[first] then return lines end
+    local ordered = {lines[first]}
+    for i,line in ipairs(lines) do
+        if i ~= first then ordered[#ordered+1] = line end
+    end
+    return ordered
+end
+
+-- This is display evidence only. Never infer completion from ownership, an
+-- identically named item, a publisher grade or a missing quest-log result.
+function UI:AcquisitionBrief(itemId, link, compact)
+    local indexes = BigBiSListData.runtime_indexes
+    local tier = indexes and indexes.raid
+    if not tier or not addon.ForeverGearRating then return end
+    local items = tier.acquisitions
+    local key = tostring(itemId)
+    if link then key = addon.ForeverGearRating:NormalizeLink(itemId, link) end
+    if not key or tier.quarantine[tostring(itemId)] then return end
+    local item = items and items[key]
+    local lines = self:AcquisitionLines(tier, key)
+    if not item or not item.turn_in and not item.held then
+        if not lines or not lines[1] then return end
+        local result = "Wowhead · " .. lines[1]
+        if compact then
+            for i=2,#lines do
+                if lines[i]:find("^Conflicting ") then return result .. "\n" .. lines[i] end
+            end
+            return result
+        end
+        for i=2,#lines do result = result .. "\n" .. lines[i] end
+        return result, true
+    end
+    if item.held then return item.held .. " · Item " .. key .. " · Set " .. item.set_id end
+    local turn = item.turn_in
+    if not turn then return end
+    local source
+    for _, path in ipairs(tier.guides.routes[key] or {}) do
+        local grant = path.source and path.source.primary_source
+        if path.verified and grant and grant.quest_id == turn.quest then source = grant; break end
+    end
+    if not source then return end
+    local rules = source.eligibility
+    local requirement = rules.side .. " · " .. table.concat(rules.classes, ", ") .. " · Level " .. rules.min_level
+        .. "+ · After " .. rules.prerequisite_quest.name
+    local place = turn.npc .. " in " .. turn.zone .. " (" .. turn.x .. ", " .. turn.y .. ")"
+    local cost = table.concat(turn.consumes, " and ")
+    -- Portable tooltip presentations can outlive a quest state. Only put
+    -- unconditional requirements in them. Details observes the live step.
+    if compact then return source.entity_name .. " · " .. requirement .. "\n" .. place .. " · Consumes " .. cost end
+    local player = addon:GetTooltipPlayerContext()
+    local eligible = player and type(player.level) == "number" and player.level >= rules.min_level and addon:GetPlayerFactionName() == rules.side
+    local classMatch = false
+    for _, name in ipairs(rules.classes) do if player and player.class == name then classMatch = true end end
+    local lead = requirement
+    if eligible and classMatch then
+        local nextQuest = self:GetAcquisitionQuestProgress(source)
+        if not nextQuest then
+            lead = source.entity_name .. " · Completed"
+        elseif nextQuest.step.quest_id == turn.quest and nextQuest.turnIn then
+            lead = "Take " .. cost .. " to " .. place .. ". Both pieces will be consumed."
+        elseif nextQuest.state ~= "Unknown" then
+            lead = self:GetQuestStepText(nextQuest)
+        end
+    end
+    local lines = {lead}
+    if not lead:find(place, 1, true) then lines[#lines+1] = place .. " · Consumes " .. cost end
+    lines[#lines+1] = source.entity_name .. " · Rewards " .. table.concat(turn.rewards, " and ")
+    return table.concat(lines, "\n")
+end
+
 function UI:GetQuestStepText(quest)
     if not quest then return nil end
     if quest.turnIn then return "Turn in " .. quest.step.name end

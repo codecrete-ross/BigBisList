@@ -1314,9 +1314,8 @@ function rating:SavedEffectKey(facts, link, temporary)
     if id and id > 0 and scorer and GetBuildInfo then
         local _, build = GetBuildInfo()
         local adjusted = addon.IsReadableValue(build) and scorer:GetFlatEnchantTuning(id, tonumber(build))
-        local catalog = BigBiSListData.foreverEnhancements
-        local supplement = catalog and addon.IsReadableValue(build) and tostring(build) == catalog.client_build:match("(%d+)$")
-            and catalog.flat[tostring(id)]
+        local catalog = scorer:PermanentEnchantCatalog(build)
+        local supplement = catalog and catalog.flat[tostring(id)]
         if supplement and not adjusted and not (model.enchants[id] or model.enchants[tostring(id)]) then
             reviewed = reviewed or {}
             reviewed[#reviewed + 1] = self:SavedInputKey("enchant", id, supplement)
@@ -1385,6 +1384,13 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Plan 39 changes the raid route lookup in DataIndex. Both packed bodies
+    -- are byte-identical to 3a8c6f9e after the header and generation guard.
+    ["acf1c8d077237cf6afab422a7a164168d11ffadd1b2bfd45aef38121523e5e0e"] =
+        "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a",
+    -- Plan 38 changes raid presentation only. Both packed bodies match 0d55704e.
+    ["4110593d1c272a4b3cc73ae2e27c0608ed3553961d849d6a3bab5f00923fcfc5"] =
+        "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474",
     -- Plan 34 native restriction and variant retries preserve both packed bodies.
     ["0d55704e0337a93ca627e5380f9634c5812718c1aada930fbe40e226a76c6633"] =
         "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474",
@@ -1475,12 +1481,23 @@ local function generation(saved)
     if UnitGUID and (not addon.IsReadableValue(guid) or type(guid) ~= "string" or guid == "") then return end
     if GetBuildInfo and (not addon.IsReadableValue(build) or not tonumber(build)) then return end
     local compilerGeneration = bundle and bundle.generation
-    local published = BigBiSListData.published_gear and BigBiSListData.published_gear.signature
+    local page = BigBiSListData.published_gear
+    local published = page and page.signature
+    local previous = type(saved)=="table" and saved.publication
+    local numerical = page and page.comparison_signature
+    local function fingerprint(value)
+        return type(value)=="string" and #value==64 and value:match("^[a-f0-9]+$")
+    end
+    if not fingerprint(previous) or not fingerprint(published) or not fingerprint(numerical)
+        or saved.comparisonSignature~=numerical then
+        previous = nil
+    end
     local revision = addon.ForeverScoring.adviceModelRevision
     local memo = rating.savedGeneration
     if memo and memo.signature == source.guide_signature and memo.compiler == compilerGeneration
         and memo.version == scoring.version and memo.scoringBuild == scoring.build
-        and memo.published == published and memo.revision == revision and memo.build == build and memo.guid == guid then
+        and memo.published == published and memo.previous == previous and memo.revision == revision
+        and memo.build == build and memo.guid == guid then
         return memo.key, priorGeneration(memo.key, memo.compatible, saved), memo.effectBaselines, memo.priorPublication
     end
     local function identity(signature, compiler, publication)
@@ -1490,6 +1507,16 @@ local function generation(saved)
     local cacheSource = source.guide_signature
     local cacheCompiler = compatibleCacheGenerations[compilerGeneration] or compilerGeneration
     local buildNumber = tonumber(build)
+    -- The 71619 update adds build-specific inputs. Both packed Guide bodies
+    -- match 4110593d, and Shahram's fixed modeled outcomes are unchanged.
+    -- Never import an older generation into the newly qualified client.
+    if (buildNumber == 71139 or buildNumber == 71309 or buildNumber == 71346 or buildNumber == 71427)
+        and cacheSource == "a7af5ca2782249929ca2758442741fbf25ba97e75e276023a8cbd1fd1527111d"
+        and (cacheCompiler == "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a"
+            or cacheCompiler == "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474") then
+        cacheSource = "254a31db4b54cda91e6306688f9cacd871109d015e7991970ad20369f0750b3f"
+        cacheCompiler = "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474"
+    end
     -- The 71427 rebuild has identical packed catalog and ranks. Only the
     -- three older clients retain the previous profile and effect identities.
     if (buildNumber == 71139 or buildNumber == 71309 or buildNumber == 71346)
@@ -1506,9 +1533,18 @@ local function generation(saved)
     -- The two Ironfeather route corrections only affect publication data.
     -- Require the same character, scoring revision, client and Guide model.
     local priorPublication
-    if buildNumber == 71427 and published == "b073df148ac415a4ec1c6eaf75b3959e793f9c3c0ef810a8b227512336a0a5ab"
-        and cacheCompiler == "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474" then
-        priorPublication = identity(cacheSource, cacheCompiler, "e9e4716ca49a1c7fd9e5fbbd55e1e40a92334693f4b5d07658fc28e1983d2b8a")
+    if previous and previous ~= published then
+        -- Only sources changed. Match the complete preceding generation, including
+        -- the compiler, scoring version, build and player, before reusing numbers.
+        priorPublication = identity(cacheSource, cacheCompiler, previous)
+    elseif published == "2855d5a6c399e1d9198193f872e88636ab029cee20bca7f27731275d920cff2d" then
+        -- The Plan 38 publication predates comparison_signature. The two packages
+        -- have byte-identical profiles, situations, set bonuses and Guide packs.
+        priorPublication = identity(cacheSource, cacheCompiler, "b073df148ac415a4ec1c6eaf75b3959e793f9c3c0ef810a8b227512336a0a5ab")
+        if buildNumber == 71427 and cacheCompiler == "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474"
+            and type(saved)=="table" and saved.generation~=priorPublication then
+            priorPublication = identity(cacheSource, cacheCompiler, "e9e4716ca49a1c7fd9e5fbbd55e1e40a92334693f4b5d07658fc28e1983d2b8a")
+        end
     end
     local compatible, effectBaselines
     -- A 71309 context changes the scoring inputs used by earlier packages' fallback.
@@ -1523,7 +1559,7 @@ local function generation(saved)
         end
     end
     rating.savedGeneration = {signature = source.guide_signature, compiler = compilerGeneration,
-        version = scoring.version, scoringBuild = scoring.build, published = published,
+        version = scoring.version, scoringBuild = scoring.build, published = published, previous = previous,
         revision = revision, build = build, guid = guid, key = key, compatible = compatible,
         effectBaselines = effectBaselines, priorPublication = priorPublication}
     return key, priorGeneration(key, compatible, saved), effectBaselines, priorPublication
@@ -1753,6 +1789,11 @@ local function savedCache(section)
         elseif type(saved) ~= "table" or saved.version ~= CACHE_VERSION or saved.generation ~= current then
             saved = {version = CACHE_VERSION, generation = current, views = {}, comparisons = {}}
             db.guideComparisons = saved
+        end
+        local publication = BigBiSListData.published_gear
+        if publication then
+            saved.publication = publication.signature
+            saved.comparisonSignature = publication.comparison_signature
         end
         if type(saved.views) ~= "table" then saved.views = {} end
         if type(saved.comparisons) ~= "table" then saved.comparisons = {} end
@@ -2048,9 +2089,10 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
         nodes[id], indexes[value] = {row and "row" or "table", fields}, code
         if not compactView then bytes = bytes + 80 end
         local sourceFields = value
-        if value == rootValue and type(value.entries) == "table" then
-            -- Publishing a prepared list adds navigation fields. Keep its
-            -- fields stable across the encoder's yields.
+        if value == rootValue and type(value.entries) == "table"
+            or comparison and rawget(value,"before") and rawget(value,"after") then
+            -- Navigation adds fields on publication. A held Alt tooltip can
+            -- also populate a trace while the comparison writer is yielding.
             sourceFields = {}
             for field, data in pairs(value) do sourceFields[field] = data end
         end
@@ -2257,7 +2299,7 @@ function rating:RestoreSavedAction(row, restore)
     else restore(row) end
 end
 
-local function unpackFields(packed, strings, checkpoint, delta, routeTokens)
+local function unpackFields(packed, strings, checkpoint, delta)
     local fields, key, position = {}, nil, 2
     local tokens = 0
     while position <= #packed do
@@ -2265,40 +2307,29 @@ local function unpackFields(packed, strings, checkpoint, delta, routeTokens)
         -- so stepping through a saved route does not query the clock per token.
         if checkpoint and tokens % 16 == 0 then checkpoint() end
         tokens = tokens + 1
-        -- Saved zone filters visit the same field names across many paths.
-        -- Reuse only validated scalar tokens from this record's dictionary.
-        local tokenKey, after, value
-        if routeTokens then
-            tokenKey, after = packed:match("^([sn]%d+;)()", position)
-            if tokenKey then value = routeTokens[tokenKey] end
-        end
-        if value ~= nil then
-            position = after
+        local value
+        local tag = packed:sub(position, position)
+        position = position + 1
+        if tag == "d" then
+            if not (delta and delta > -math.huge and delta < math.huge) then return end
+            value = delta
+        elseif tag == "t" or tag == "f" then
+            value = tag == "t"
         else
-            local tag = packed:sub(position, position)
-            position = position + 1
-            if tag == "d" then
-                if not (delta and delta > -math.huge and delta < math.huge) then return end
-                value = delta
-            elseif tag == "t" or tag == "f" then
-                value = tag == "t"
-            else
-                local last = packed:find(";", position, true)
-                if not last then return end
-                local token = packed:sub(position, last - 1)
-                if tag == "n" then
-                    value = tonumber(token)
-                    if not (value and value > -math.huge and value < math.huge) then return end
-                elseif tag == "s" then
-                    value = strings[tonumber(token) or 0]
-                    if type(value) ~= "string" then return end
-                elseif tag == "r" then
-                    if token ~= "+" and token ~= "-" and not token:match("^%d+$") then return end
-                    value = reference .. token
-                else return end
-                if tokenKey then routeTokens[tokenKey] = value end
-                position = last + 1
-            end
+            local last = packed:find(";", position, true)
+            if not last then return end
+            local token = packed:sub(position, last - 1)
+            if tag == "n" then
+                value = tonumber(token)
+                if not (value and value > -math.huge and value < math.huge) then return end
+            elseif tag == "s" then
+                value = strings[tonumber(token) or 0]
+                if type(value) ~= "string" then return end
+            elseif tag == "r" then
+                if token ~= "+" and token ~= "-" and not token:match("^%d+$") then return end
+                value = reference .. token
+            else return end
+            position = last + 1
         end
         if key == nil then key = value
         elseif fields[key] == nil then fields[key], key = value, nil
@@ -2311,34 +2342,97 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
     if type(record.nodeCount) ~= "number" or #record.nodes ~= record.nodeCount or type(record.root) ~= "string" then return end
     local nodes, decoded, bad = record.nodes, {}, false
     local delta = type(record.deltaText) == "string" and tonumber(record.deltaText)
-    local routeTokens
-    local function packedTable(code, checkpoint)
-        local id = type(code) == "string" and code:sub(1, 1) == reference and tonumber(code:sub(2))
-        local node = id and nodes[id]
-        if type(node) == "string" then return unpackFields(node, record.strings, checkpoint, nil, routeTokens) end
+    -- Older pages have no filter projection. Walk just the references linking
+    -- a row to its paths, without decoding seller, item and recipe subtrees.
+    -- A match still runs the normal character and single-path filters.
+    local tokens,indexed
+    local function fieldToken(field,step)
+        if not tokens then
+            tokens={access_options=false,_path_context=false,phase=false,paths=false,
+                candidate=false,zone=false,zones=false}
+            indexed=0
+        end
+        if tokens[field] then return tokens[field] end
+        while indexed < #record.strings do
+            if step and indexed%32==0 then step() end
+            indexed = indexed+1
+            local text = record.strings[indexed]
+            if type(text)~="string" then return end
+            if tokens[text]==false then
+                tokens[text]="s"..indexed..";"
+                if text==field then return tokens[field] end
+            end
+        end
     end
-    local function matchesPreparedZone(fields, zone, zones, phase, checkpoint)
-        if not fields then return end
-        local options = packedTable(fields.access_options, checkpoint)
-        if not options then return end
-        for _, option in pairs(options) do
-            local value = packedTable(option, checkpoint)
-            local context = value and packedTable(value._path_context, checkpoint)
-            local paths = context and context.phase == phase and packedTable(context.paths, checkpoint)
-            if not paths then return end
-            for _, path in pairs(paths) do
-                local prepared = packedTable(path, checkpoint)
-                local candidate = prepared and packedTable(prepared.candidate, checkpoint)
+    local function validPairs(body)
+        -- Strip whole pairs in native string code. No table allocation or
+        -- dictionary resolution for the hundreds of unrelated row fields.
+        return body:gsub("s%d+;[tf]",""):gsub("s%d+;[nsr][%+%-%d%.eE]+;","")==""
+    end
+    local function fieldValue(node,field,kind,step)
+        local token = fieldToken(field,step)
+        if not token then return end
+        local first,last = node:find(token,2,true)
+        if not first or node:find(token,last+1,true) then return end
+        local code,after = node:match("^"..kind.."(%d+);()",last+1)
+        if not code or not validPairs(node:sub(2,first-1)) or not validPairs(node:sub(after)) then return end
+        return tonumber(code)
+    end
+    local function packedTable(index)
+        local node = nodes[index]
+        if type(node)=="string" and node:sub(1,1)=="t" then return node end
+    end
+    local function matchesPreparedZone(node, zone, zones, phase, step)
+        -- A string token may also appear as a value. Parse complete key/value
+        -- pairs and let the normal matcher handle gaps or damaged references.
+        if type(node) ~= "string" or type(record.strings) ~= "table" then return end
+        local options = packedTable(fieldValue(node,"access_options","r",step))
+        if not options or #options < 2 then return end
+        local offset, ordinal = 2, 0
+        while offset <= #options do
+            ordinal = ordinal + 1
+            local n, index, after = options:match("^n(%d+);r(%d+);()", offset)
+            local option = index and nodes[tonumber(index)]
+            if tonumber(n) ~= ordinal or type(option) ~= "string" or option:sub(1,1)~="t" then return end
+            offset = after
+            local context = packedTable(fieldValue(option,"_path_context","r",step))
+            if not context or fieldValue(context,"phase","n",step) ~= phase then return end
+            local paths = packedTable(fieldValue(context,"paths","r",step))
+            if not paths or #paths < 2 then return end
+            local pos, count = 2, 0
+            while pos <= #paths do
+                count = count + 1
+                local j, id, nextPos = paths:match("^n(%d+);r(%d+);()", pos)
+                local path = id and nodes[tonumber(id)]
+                if tonumber(j) ~= count or type(path) ~= "string" or path:sub(1,1)~="t" then return end
+                pos = nextPos
+                local candidate = packedTable(fieldValue(path,"candidate","r",step))
                 if not candidate then return end
-                local single = not zone or candidate.zone == zone
-                local multiple = not zones or candidate.zone ~= nil and zones[candidate.zone]
-                if candidate.zones then
-                    local list = packedTable(candidate.zones, checkpoint)
-                    if not list then return end
-                    for _, area in pairs(list) do
-                        single = single or area == zone
-                        multiple = multiple or zones and zones[area]
-                    end
+                local zonesToken = fieldToken("zones",step)
+                local zoneToken = fieldToken("zone",step)
+                local areas,name
+                if zonesToken and candidate:find(zonesToken,2,true) then
+                    areas = packedTable(fieldValue(candidate,"zones","r",step))
+                    if not areas then return end
+                end
+                if zoneToken and candidate:find(zoneToken,2,true) then
+                    name = record.strings[fieldValue(candidate,"zone","s",step)]
+                    if type(name)~="string" then return end
+                end
+                -- A decoded empty zone array is a definite nonmatch for
+                -- this path. Absent or damaged fields still need the matcher.
+                if not name and not areas then return end
+                local single = not zone or name == zone
+                local multiple = not zones or name and zones[name]
+                local cursor, size = 2, 0
+                while areas and cursor <= #areas do
+                    size = size + 1
+                    local k,value,nextArea = areas:match("^n(%d+);s(%d+);()", cursor)
+                    local area = value and record.strings[tonumber(value)]
+                    if tonumber(k) ~= size or type(area) ~= "string" then return end
+                    cursor = nextArea
+                    single = single or area == zone
+                    multiple = multiple or zones and zones[area]
                 end
                 if single and multiple then return true end
             end
@@ -2354,11 +2448,19 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
             condition = decode(values.condition), situations = decode(values.situations)}
     end
     local function fill(value, fields, checkpoint)
+        local count = 0
         for key, field in pairs(fields) do
-            if checkpoint then checkpoint() end
+            -- Nested tables checkpoint on entry. Batch scalar reads inside
+            -- one saved row to avoid consulting the clock for each string.
+            if checkpoint and (not endgame or count % 8 == 0) then checkpoint() end
+            count = count + 1
             local resolved = decode(key, checkpoint)
+            -- Rebuild the derived path cache from its sources when needed.
+            -- It repeats the full option graph, including every recipe path.
             if resolved == nil then bad = true
-            else value[resolved] = decode(field, checkpoint) end
+            elseif not endgame or resolved ~= "_path_context" then
+                value[resolved] = decode(field, checkpoint)
+            end
         end
     end
     function decode(value, checkpoint)
@@ -2414,9 +2516,7 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                     -- The saved path context came from the same access matcher.
                     -- Use it only to reject rows that cannot match the zone.
                     function meta.matchZone(zone, zones, phase, step)
-                        routeTokens = routeTokens or {}
-                        fields = fields or unpackFields(node, record.strings, step, nil, routeTokens)
-                        return matchesPreparedZone(fields, zone, zones, phase, step)
+                        return matchesPreparedZone(node, zone, zones, phase, step)
                     end
                 end
                 local unreadable
@@ -2467,7 +2567,7 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                 local actions = fields.actions
                 local lazy = {actions = actions, gains = fields.gains}
                 fields.actions, fields.gains = nil, nil
-                local encodedRows = type(record.browseProjection) == "table" and fields.rows
+                local encodedRows = fields.rows
                 if type(encodedRows) == "string" then
                     local rowNode = nodes[tonumber(encodedRows:sub(2)) or 0]
                     local rowFields = type(rowNode) == "string" and unpackFields(rowNode, record.strings, checkpoint)
@@ -2475,6 +2575,24 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                     fields.rows = nil
                     function out.readPreparedRow(index, step)
                         return decode(rowFields[index], step)
+                    end
+                    function out.readZoneRows(zone,zones,phase,step)
+                        local matches, ordinals = {}, {}
+                        for i=1,#rowFields do
+                            if step then step() end
+                            local code = rowFields[i]
+                            local id = type(code)=="string" and code:match("^" .. reference .. "(%d+)$")
+                            local node = id and nodes[tonumber(id)]
+                            if not node then return end
+                            local view = record.viewport and record.viewport[tonumber(id)]
+                            if type(view)~="table" or view.catalogOnly
+                                or matchesPreparedZone(node,zone,zones,phase,step) ~= false then
+                                local row = decode(code,step)
+                                if not row then return end
+                                matches[#matches+1], ordinals[#matches+1] = row,i
+                            end
+                        end
+                        return matches,ordinals
                     end
                     lazy.rows = encodedRows
                 end
@@ -2701,7 +2819,7 @@ function rating:BuildBadgeInputs(owned, player)
     local checkpoint = self:GetWorkCheckpoint()
     local observed = inventory.catalog.observedVersion
     local global, wornGroups, groups, waiting, positions = {}, {}, {}, {}, {}
-    local ownedGroups, ownedObservations = {}, {}
+    local ownedGroups, ownedObservations, originalObservations = {}, {}, {}
     local ordinals, copyCounts, equippedCopyKeys = {}, {}, {}
     local missingEffectGroups = {}
     if owned.rangedContainersUnavailable then waiting.Quiver, waiting.Ranged = true, true end
@@ -2788,6 +2906,7 @@ function rating:BuildBadgeInputs(owned, player)
     if owned.bagsIncomplete and #inventory.unresolvedCopies == 0 then waiting.all = true end
     for key, item in pairs(inventory.catalog.observed) do
         if checkpoint then checkpoint() end
+        originalObservations[key] = item
         local group = self:GetComparisonGroup(item)
         if group then
             local raw = item.nativeFacts or item
@@ -2818,16 +2937,17 @@ function rating:BuildBadgeInputs(owned, player)
     table.sort(ownedObservations)
     local scorer = addon.ForeverScoring
     local encounter = addon:GetEncounterSignature()
-    local characterKey = self:SavedInputKey(groups["*"], waiting.all, player.class, player.spec, player.guidePhase or player.phase, player.level,
+    local characterKey = self:SavedInputKey(groups["*"], waiting.all, player.class, player.spec, (player.raidPresentation or player.guidePhase or player.phase), player.level,
         player.specs, scorer.talentSignature, scorer.adviceModelRevision, addon.UI:GetDefenseSignature(), addon:GetPlayerRaceName(),
         addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand, encounter)
     -- Keep the exact persisted namespace readable across upgrades. Runtime
     -- reconciliation can also transfer decisions proved invariant in a group.
-    local common = self:SavedInputKey(global, groups["*"], waiting.all, player.class, player.spec, player.guidePhase or player.phase, player.level,
+    local common = self:SavedInputKey(global, groups["*"], waiting.all, player.class, player.spec, (player.raidPresentation or player.guidePhase or player.phase), player.level,
         player.specs, scorer.talentSignature, addon.UI:GetDefenseSignature(), addon:GetPlayerRaceName(),
         addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand)
     local inputs = {owned = owned, player = player, legacyCommon = common, characterKey = characterKey, groups = groups, waiting = waiting, positions = positions,
         worn = global, wornGroups = wornGroups, changedGroups = {}, copyCounts = copyCounts, missingEffectGroups = missingEffectGroups,
+        originalObservations = originalObservations,
         ownedGroups = ownedGroups, ownedObservationKey = table.concat(ownedObservations, "\030"),
         scopes = {}, inventory = inventory,
         observed = observed, talents = scorer.talentSignature,
@@ -2838,7 +2958,7 @@ function rating:BuildBadgeInputs(owned, player)
         local prior = {worn = previousWorn, groups = previousGroups, wornGroups = wornGroups,
             waiting = waiting, player = player, inventory = inventory, scopes = {}}
         prior.characterKey = self:SavedInputKey(previousGroups["*"], waiting.all, player.class, player.spec,
-            player.guidePhase or player.phase, player.level, player.specs, scorer.talentSignature, scorer.adviceModelRevision, addon.UI:GetDefenseSignature(),
+            (player.raidPresentation or player.guidePhase or player.phase), player.level, player.specs, scorer.talentSignature, scorer.adviceModelRevision, addon.UI:GetDefenseSignature(),
             addon:GetPlayerRaceName(), addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase),
             owned.equippedTwoHand, encounter)
         addon.BadgeDependencies:WornProjection(prior, previousWornFacts)
@@ -3486,14 +3606,14 @@ function rating:AdviceScope(owned, player, entry, priorFormat)
     local talents, defense = addon.ForeverScoring.talentSignature, addon.UI:GetDefenseSignature()
     local tooltips, locale = addon:GetAccountDB().profile.tooltips, GetLocale and GetLocale()
     local encounter, version = addon:GetEncounterSignature(), priorFormat or self.adviceFormatVersion
-    local inputs = self:SavedInputKey(version, player.class, player.level, player.specs, player.guidePhase or player.phase,
+    local inputs = self:SavedInputKey(version, player.class, player.level, player.specs, (player.raidPresentation or player.guidePhase or player.phase),
         race, faction, phase, talents, defense, tooltips, locale, encounter)
     local field = priorFormat and "previousAdviceScope" or "adviceScope"
     local previous = inventory[field]
     if previous and previous.inputs == inputs then return previous.scope end
     if not inventory.adviceSignature then inventory.adviceSignature = self:SavedInputKey(inventory.nativeInputs or {}) end
     local scope = "advice/" .. self:SavedInputKey(version, inventory.adviceSignature, self:SavedGearKey(owned), player.class,
-        player.level, player.specs, player.guidePhase or player.phase, race, faction, phase, talents, defense, tooltips, locale, encounter,
+        player.level, player.specs, (player.raidPresentation or player.guidePhase or player.phase), race, faction, phase, talents, defense, tooltips, locale, encounter,
         ownedEffectKey(owned, self:GetWorkCheckpoint()))
     inventory[field] = {inputs = inputs, scope = scope}
     return scope
@@ -3952,7 +4072,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
             -- Publish the completed answer before encoding so a logout or a
             -- replacement consumer can finish the same write.
             local write, queued = queueComparisonWrite(self, recordKey, inventory, result, save, fresh and debugprofilestop ~= nil)
-            if not (self.work and self.work.visibleBadge) then
+            if not (self.work and (self.work.visibleBadge or self.work.badgePhase == "hover")) then
                 if job and fresh then
                     request.phase = "save"
                     coroutine.yield()

@@ -1,26 +1,37 @@
 {
-  "build": "1.60.1.71427",
+  "build": "1.60.1.71619",
+  "partial_export_review": {
+    "source_sha256": "c735ee56265866a0c451e9a92c17bd17a6f9f074f51dd77e1228f52282beb2e0",
+    "scope_sha256": "c6727ecdbf27effb4d194930fc23cef3811b9c9441b4e236d601a4423a0584fa"
+  },
   "compatible_builds": {
     "1.60.1.71139": {
-      "scope_sha256": "8ba10ed655cd4be4bc4a3e1a4e812b322316edde1b4134b43e52b5212994fe44",
+      "scope_sha256": "c6727ecdbf27effb4d194930fc23cef3811b9c9441b4e236d601a4423a0584fa",
       "source_export_revision": "b843e38cf07b9b669c9e11362855cbaab39a65f4",
       "source_push_list_sha256": "5d8779a8a5054d01109c3506fb93f35c74cdd956cba4e69ed5e274281003c838",
-      "target_export_revision": "c6dce0cb936f17792a468ef878fc1de63424b3ce",
-      "target_push_list_sha256": "e16bd1a25e1a1e0ff2843ab897c6e12b81a933730df4f78db3e9aa6c06067cf9"
+      "target_export_revision": "f88a7dd3d4ba76499be84172be27359454b1c7b7",
+      "target_push_list_sha256": "91b82249ac6f2979e322f7956c9fcc8eca17a58d680a2832cd0013d8c4797758"
     },
     "1.60.1.71309": {
-      "scope_sha256": "8ba10ed655cd4be4bc4a3e1a4e812b322316edde1b4134b43e52b5212994fe44",
+      "scope_sha256": "c6727ecdbf27effb4d194930fc23cef3811b9c9441b4e236d601a4423a0584fa",
       "source_export_revision": "96e67e5e08546bd67e2470cf91f95dadcb0c816b",
       "source_push_list_sha256": "303d1399e614ccbca2f046f78e368a47bf1c7a27949853fce717ea94b37e432c",
-      "target_export_revision": "c6dce0cb936f17792a468ef878fc1de63424b3ce",
-      "target_push_list_sha256": "e16bd1a25e1a1e0ff2843ab897c6e12b81a933730df4f78db3e9aa6c06067cf9"
+      "target_export_revision": "f88a7dd3d4ba76499be84172be27359454b1c7b7",
+      "target_push_list_sha256": "91b82249ac6f2979e322f7956c9fcc8eca17a58d680a2832cd0013d8c4797758"
     },
     "1.60.1.71346": {
       "source_export_revision": "354686b7f1664bdde798dba5ad56e8f61d22a5ba",
       "source_push_list_sha256": "8fc442b25109901a07d2b84254b6587db285f69f2120870c23aa675fc223d260",
-      "scope_sha256": "8ba10ed655cd4be4bc4a3e1a4e812b322316edde1b4134b43e52b5212994fe44",
-      "target_export_revision": "c6dce0cb936f17792a468ef878fc1de63424b3ce",
-      "target_push_list_sha256": "e16bd1a25e1a1e0ff2843ab897c6e12b81a933730df4f78db3e9aa6c06067cf9"
+      "scope_sha256": "c6727ecdbf27effb4d194930fc23cef3811b9c9441b4e236d601a4423a0584fa",
+      "target_export_revision": "f88a7dd3d4ba76499be84172be27359454b1c7b7",
+      "target_push_list_sha256": "91b82249ac6f2979e322f7956c9fcc8eca17a58d680a2832cd0013d8c4797758"
+    },
+    "1.60.1.71427": {
+      "scope_sha256": "c6727ecdbf27effb4d194930fc23cef3811b9c9441b4e236d601a4423a0584fa",
+      "source_export_revision": "c6dce0cb936f17792a468ef878fc1de63424b3ce",
+      "source_push_list_sha256": "e16bd1a25e1a1e0ff2843ab897c6e12b81a933730df4f78db3e9aa6c06067cf9",
+      "target_export_revision": "f88a7dd3d4ba76499be84172be27359454b1c7b7",
+      "target_push_list_sha256": "91b82249ac6f2979e322f7956c9fcc8eca17a58d680a2832cd0013d8c4797758"
     }
   },
   "enchants": {
@@ -264,7 +275,13 @@
       ],
       "verified_applications": [
         680530
-      ]
+      ],
+      "build_overrides": {
+        "1.60.1.71619": {
+          "client_digest": "35cd94a187f6283227f5de30c6741037e682af1b5617c76c1db0fded9ddaa98c",
+          "spell_power_coefficient": 0
+        }
+      }
     },
     "26": {
       "client_digest": "2057d255a61906af22381fbee2e8a2cc8543645572954eb9071c897434445712",
@@ -313,7 +330,13 @@
       ],
       "situational_effect_rows": [
         879399
-      ]
+      ],
+      "build_overrides": {
+        "1.60.1.71619": {
+          "client_digest": "4424e1e0ae041a2b848e65a414ef5489e48b149da0430841d50b4078b2f8e076",
+          "spell_power_coefficient": 0
+        }
+      }
     },
     "1643": {
       "client_digest": "fcc9a924f14a51d409ea9f39933263916f5a520f7fd04d5efe92192fc98d1646",
@@ -1860,35 +1883,107 @@
       "verified_effect_rows": [691426, 680619]
     },
     "12592": {
-      "client_digest": "d951a15ff9321c1528689993949f06efcf8ba946a6d9e8be23f5ea730993629e",
-      "evidence": ["client", "shahram-log", "shahram-simulator"],
+      "client_digest": "470d7a3654324382badcba30f1656f517b79cfef9bf181bdc308deb59236ec21",
+      "evidence": [
+        "client",
+        "shahram-log",
+        "shahram-simulator"
+      ],
       "item_effect_id": 99559,
-      "notes": ["EV-0125 Rate uses the Nov 13–24 count, 1.008 [0.953, 1.060] when same-swing summons are counted separately. The sample reaches 71037, and the Fist test crosses hotfix 114378. The 3,689 recorded picks support weights 7:5:2:2:2:2. Will stacks independently. Blessing reaches up to five players. The Fist model uses one 30% speed benefit when windows overlap because the logs could not resolve stacking. The reference price uses encounter damage mitigation for Flames and records stun, slow and ally resource demand separately."],
-      "rate_evidence": {"kind": "combat_log", "product": "wowf", "source": "shahram-log"},
+      "notes": [
+        "EV-0125 Rate uses the Nov 13–24 count, 1.008 [0.953, 1.060] when same-swing summons are counted separately. The sample reaches 71037, and the Fist test crosses hotfix 114378. The 3,689 recorded picks support weights 7:5:2:2:2:2. Will stacks independently. Blessing reaches up to five players. The Fist model uses one 30% speed benefit when windows overlap because the logs could not resolve stacking. The reference price uses encounter damage mitigation for Flames and records stun, slow and ally resource demand separately.",
+        "71619 removes both Blessing spell power coefficients. The reviewed fixed ticks and outcome weights are unchanged."
+      ],
+      "rate_evidence": {
+        "kind": "combat_log",
+        "product": "wowf",
+        "source": "shahram-log"
+      },
       "rule": {
         "kind": "summon",
         "label": "Chance on hit: Summons the infernal spirit of Shahram.",
         "spell_id": 16602,
         "spell_name": "Shahram",
-        "guardian_spells": [16596, 16597, 16598, 16599, 16600, 16601],
+        "guardian_spells": [
+          16596,
+          16597,
+          16598,
+          16599,
+          16600,
+          16601
+        ],
         "rate_model": "normalized_weapon",
         "trigger": "weapon_hit",
         "ppm": 1,
-        "ppm_range": [0.919, 1.06],
+        "ppm_range": [
+          0.919,
+          1.06
+        ],
         "cast_delay": 2.42,
         "situational_clause": "Blessing can aid mana- or health-limited party members. The stun and slow depend on whether the enemies are susceptible.",
         "outcomes": [
-          {"spell_id": 16596, "share": 0.35, "damage": 125},
-          {"spell_id": 16598, "share": 0.25, "duration": 20, "stats": {"strength": 50, "agility": 50, "stamina": 50, "intellect": 50, "spirit": 50}, "stacks": true},
-          {"spell_id": 16600, "share": 0.1, "duration": 5, "stun": true},
-          {"spell_id": 16599, "share": 0.1, "amount_each_tick": 50, "tick_count": 4, "tick_period": 5, "max_party": 5},
-          {"spell_id": 16601, "share": 0.1, "duration": 8, "stats": {"melee_haste_percent": 30}},
-          {"spell_id": 16597, "share": 0.1, "duration": 10, "movement_slow_percent": 50, "attack_speed_slow_percent": 25}
+          {
+            "spell_id": 16596,
+            "share": 0.35,
+            "damage": 125
+          },
+          {
+            "spell_id": 16598,
+            "share": 0.25,
+            "duration": 20,
+            "stats": {
+              "strength": 50,
+              "agility": 50,
+              "stamina": 50,
+              "intellect": 50,
+              "spirit": 50
+            },
+            "stacks": true
+          },
+          {
+            "spell_id": 16600,
+            "share": 0.1,
+            "duration": 5,
+            "stun": true
+          },
+          {
+            "spell_id": 16599,
+            "share": 0.1,
+            "amount_each_tick": 50,
+            "tick_count": 4,
+            "tick_period": 5,
+            "max_party": 5
+          },
+          {
+            "spell_id": 16601,
+            "share": 0.1,
+            "duration": 8,
+            "stats": {
+              "melee_haste_percent": 30
+            }
+          },
+          {
+            "spell_id": 16597,
+            "share": 0.1,
+            "duration": 10,
+            "movement_slow_percent": 50,
+            "attack_speed_slow_percent": 25
+          }
         ]
       },
       "status": "bounded",
       "trigger_type": 2,
-      "verified_effect_rows": [691643, 692766, 693034, 693035, 691847, 691775, 691776, 691610, 693406]
+      "verified_effect_rows": [
+        691643,
+        692766,
+        693034,
+        693035,
+        691847,
+        691775,
+        691776,
+        691610,
+        693406
+      ]
     },
     "13348": {
       "client_digest": "a2a7aa2ca29ad6155d7cec08996873e3e6d98b740724350e8a721dd1d593b32b",
@@ -2777,6 +2872,15 @@
             },
             "label": "Use: Heal your target for 810 to 990. (5 Min Cooldown)"
           }
+        },
+        "1.60.1.71619": {
+          "client_digest": "8fc4443f78b2cd44483e986282f902f0a824b3632bfa4a82d6dfa68930c58223",
+          "rule": {
+            "amounts": {
+              "proc_hps": 900
+            },
+            "label": "Use: Heal your target for 810 to 990. (5 Min Cooldown)"
+          }
         }
       },
       "client_digest": "1eff16a3e6cfe8fa55a2104af1bcedccfb6598724b80ac22eabfc76fb6fdcd60",
@@ -3572,7 +3676,7 @@
     "log-0177": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0177-proc-rates-of-five-weapons-and-red-whelp-gloves-from-the-11-22-sweep.md",
     "ankh-item": "https://www.wowhead.com/forever/item=1713/ankh-of-life",
     "assistant-item": "https://www.wowhead.com/forever/item=272437/adaptive-combat-assistant",
-    "client": "https://github.com/wowsims/gamedata/tree/c6dce0cb936f17792a468ef878fc1de63424b3ce",
+    "client": "https://github.com/wowsims/gamedata/tree/f88a7dd3d4ba76499be84172be27359454b1c7b7",
     "crest-item": "https://www.wowhead.com/forever/item=13375/crest-of-retribution",
     "crest-log": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0149-revelation-which-hits-roll-the-chance-and-the-charge.md",
     "crusader-rate": "https://github.com/wowsims/forever/blob/c8d9a05d12182fd242e508ae3cf77c05e05cfb4b/docs/evidence/EV-0135-crusader-procs-per-minute.md",

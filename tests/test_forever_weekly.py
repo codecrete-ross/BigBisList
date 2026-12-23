@@ -472,6 +472,11 @@ class WeeklyReleaseTests(unittest.TestCase):
             self.assertIsNone(daily.baseline(self.root, state, self.base))
             writer.assert_not_called()
             runs.return_value = [dict(headSha=self.base, headBranch="0.15.0", conclusion="success")]
+            self.assertIsNone(daily.baseline(self.root, state, self.base))
+            writer.assert_not_called()
+            daily.save(state / "first-launch.json",dict(approved=True,tag="0.15.0",commit=self.base,
+                       digest=release.artifact_digest(self.root,self.base),curseforge="BigBiSList-0.15.0.zip",
+                       ingestion_sha256="b"*64))
             self.assertEqual(daily.baseline(self.root, state, self.base), "0.15.0")
             self.assertEqual(switches[daily.SWITCH], "true")
             switches[daily.SWITCH] = "false"
@@ -513,9 +518,9 @@ class WeeklyReleaseTests(unittest.TestCase):
                            dict(status="published", version="0.15.1")]) as publish,
               patch.object(daily.Capture, "get", return_value=(b"BigBiSList-0.15.1.zip", {"sha256": "proof"}))):
             with self.assertRaisesRegex(ValueError, "interruption"):
-                daily.run(self.root, state, {}, "2026-12-13")
+                daily.run(self.root, state, "2026-12-13")
             self.assertEqual(json.loads(active.read_text())["status"], "verified")
-            result = daily.run(self.root, state, {}, "2026-12-14")
+            result = daily.run(self.root, state, "2026-12-14")
             self.assertEqual(result["status"], "ingested")
             verify.assert_called_once()
             self.assertEqual(publish.call_count, 2)

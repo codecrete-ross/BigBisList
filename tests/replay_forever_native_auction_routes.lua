@@ -577,6 +577,7 @@ if mode == "auction-tabs-walk" or mode == "auction-tabs-direct" then
     frames:SetScript("OnShow", frames.OnShow)
     frames:SetScript("OnHide", frames.OnHide)
     frames:SetScript("OnEvent", frames.OnEvent)
+    assert(declaration:find('LiteralName = "BID_ADDED"', 1, true))
     local owners, bids = 2, 1
     C_AuctionHouse.GetNumOwnedAuctionTypes = function() return owners end
     C_AuctionHouse.GetNumBidTypes = function() return bids end
@@ -597,6 +598,10 @@ if mode == "auction-tabs-walk" or mode == "auction-tabs-direct" then
     end
     return dofile(assert(arg[6]))({
         harness = H, ui = ui, addon = addon, house = root, auctions = frames, buy = buy,
+        counts = function(owned, activeBids)
+            if owned ~= nil then owners = owned end
+            if activeBids ~= nil then bids = activeBids end
+        end,
         modeTabs = modeTabs, sell = root.ItemSellFrame, allTab = allTab, bidsTab = bidsTab, listing = listing,
         browseButton = browseButton, row = row, otherRow = otherRow, glyph = shownGlyph,
         movePointer = movePointer, range = function() return range end, receivers = function() return resets, dirty end,

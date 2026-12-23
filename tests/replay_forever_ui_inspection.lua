@@ -198,6 +198,15 @@ return function(H, ui, addon, rating, selection, fault)
         ui:SetTab(tab); settle(); geometry(tab)
     end
     ui:SetPhase("raid-1"); settle(); geometry("raid")
+    local contentWidth, barWidth = ui.contentRegion.GetWidth, ui.listToolbar.GetWidth
+    for _, w in ipairs({808,830,876,920,1000,1020,1160,1199,1200,1360}) do
+        ui.contentRegion.GetWidth=function() return w end
+        ui.listToolbar.GetWidth=function() return w end
+        ui:LayoutPrimaryControls()
+        geometry("raid-" .. w)
+    end
+    ui.contentRegion.GetWidth,ui.listToolbar.GetWidth=contentWidth,barWidth
+    ui:LayoutPrimaryControls()
     ui:SetContentMode("leveling"); settle(); geometry("leveling")
     if ui.searchBox:IsVisible() and ui.levelInput:IsVisible() then
         ui.levelInput:SetFocus()

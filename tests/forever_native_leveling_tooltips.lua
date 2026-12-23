@@ -130,7 +130,8 @@ return function(H, pin, native, buttons, owner, persona, scenario, nativeLevels,
         end
 
         local function visibleIdol(ranges)
-            return persona.itemName .. "\nBig BiS List\nDruid Feral tank\nGuide pick\nGuide: " .. ranges
+            return persona.itemName .. "\nBig BiS List\nWowhead · Quest · Aquatic Form · Guaranteed"
+                .. "\nDruid Feral tank\nGuide pick\nGuide: " .. ranges
         end
         local old = visibleIdol("Leveling 20-24, Leveling 20-39")
         local current = visibleIdol("Leveling 20-39, Leveling 25-27")

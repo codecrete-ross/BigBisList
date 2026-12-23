@@ -75,17 +75,17 @@ assert(unchanged == 26 and next(unchangedDetails) == nil)
 ''')
 
     def test_packaged_quiver_swaps(self):
-        for build in ("71139", "71309", "71346", "71427"):
+        for build in ("71139", "71309", "71346", "71427", "71619"):
             with self.subTest(build=build):
                 self.lua_run(f'arg = {{"", "{build}"}}; dofile("tests/replay_forever_quivers.lua")')
 
     def test_packaged_temporary_weapon_enchants(self):
-        for build in ("71139", "71309", "71346", "71427"):
+        for build in ("71139", "71309", "71346", "71427", "71619"):
             with self.subTest(build=build):
                 self.lua_run(f'arg = {{"", "{build}"}}; dofile("tests/replay_forever_temporary_enchants.lua")')
 
     def test_packaged_applied_weapon_stats(self):
-        for build in ("71139", "71309", "71346", "71427"):
+        for build in ("71139", "71309", "71346", "71427", "71619"):
             for spec in ("fire", "holy", "combat"):
                 with self.subTest(build=build, spec=spec):
                     self.lua_run(f'arg = {{"{spec}", "", "{build}"}}; dofile("tests/replay_forever_applied_weapon_stats.lua")')
@@ -94,6 +94,23 @@ assert(unchanged == 26 and next(unchangedDetails) == nil)
         version = load_json(ROOT / "docs/internal/forever-api-builds.json")["live"]["build"]
         build = int(version.rsplit(".", 1)[-1])
         self.lua_run(f'assert(loadfile("tests/replay_forever_client_compatibility.lua"))({build})')
+
+    def test_hidden_or_additional_locked_rows_require_a_fresh_review(self):
+        source = self.index["source"]
+        for missing in ([], source["locked_rows"] + source["locked_rows"][:1]):
+            with self.assertRaisesRegex(ValueError, "inaccessible Forever rows"):
+                validate({**self.index, "source": {**source, "locked_rows": missing}}, self.ledger, self.ledger["build"])
+
+    def test_live_oil_must_preserve_the_archived_graph_and_match_the_new_coefficient(self):
+        from copy import deepcopy
+        candidate = deepcopy(self.ledger)
+        oil = candidate["enchants"]["25"]
+        oil["build_overrides"]["1.60.1.71619"]["spell_power_coefficient"] = .56
+        with self.assertRaisesRegex(ValueError, "damage and scaling rows"):
+            validate(self.index, candidate, candidate["build"])
+        oil["rule"]["temporary_weapon"]["spell_power_coefficient"] = 0
+        with self.assertRaisesRegex(ValueError, "historical oil"):
+            validate(self.index, candidate, candidate["build"])
 
     def test_live_set_binding_cannot_be_replaced_by_historical_spell(self):
         original = self.ledger["sets"]["1667"]

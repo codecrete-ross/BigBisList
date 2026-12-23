@@ -116,6 +116,7 @@ class SearchTests(unittest.TestCase):
         ForeverTooltipTests.setUpClass()
         ForeverTooltipTests().lua_run("""
 showNative(GameTooltip, "item:279034"); H.settle()
+includes(GameTooltip, "Ravus")
 includes(GameTooltip, "Provisional"); oneSection(GameTooltip)
 includes(GameTooltip, "unconfirmed")
 showNative(GameTooltip, "item:10090"); H.settle()
@@ -155,7 +156,7 @@ assert(calls == 0, "Missing effect evidence enabled a provisional verdict")
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
 ui:Open(); H.settle()
-local function lookup(text, id)
+local function lookup(text, id, confirmed)
     local input = ui.searchBox
     input:SetFocus()
     input:SetText(text)
@@ -169,7 +170,7 @@ local function lookup(text, id)
         if row and row.item_id == id then
             assert(not result, "duplicate discovery")
             assert(row.catalogOnly and not row.published_pick and not row.stat_rank and not row.slotRank)
-            assert(row.discoveryPending, "missing provisional label")
+            assert(row.discoveryPending == (not confirmed), "wrong source state on " .. text)
             result = row
         end
     end
@@ -183,9 +184,14 @@ local records = BigBiSListData.runtime_indexes.discovery
 records["279034:1"] = {"Variant test", "Head", "rare", true, "item:279034::::::1"}
 assert(lookup("item:279034::::::1", 279034).stat_identity == "279034:1")
 records["279034:1"] = nil
-lookup("272403", 272403)
-local item = lookup("278253", 278253)
+assert(lookup("272403", 272403, true).discoveryRoute:find("Ancient of Decay", 1, true))
+local item = lookup("278253", 278253, true)
 ui:ShowInspectorFor(278253, item, "phase"); H.settle()
+local known = ui.detailsWidgetPools.text[1]
+assert(known:IsShown() and known.title:GetText()=="Acquisition")
+assert(known.body:GetText():find("Ancient of Decay",1,true))
+local pending = lookup("279025", 279025)
+ui:ShowInspectorFor(279025, pending, "phase"); H.settle()
 local block = ui.detailsWidgetPools.text[1]
 assert(block:IsShown() and block.title:GetText() == "Provisional")
 assert(block.body:GetText():find("unconfirmed", 1, true))

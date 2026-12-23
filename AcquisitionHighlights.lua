@@ -519,7 +519,7 @@ local function samePlayerContext(first, second)
     if first == second then return true end
     if not first or not second or first.character ~= second.character or first.class ~= second.class
         or first.spec ~= second.spec or first.level ~= second.level or first.phase ~= second.phase
-        or first.guidePhase ~= second.guidePhase or #first.specs ~= #second.specs then return false end
+        or first.guidePhase ~= second.guidePhase or first.raidPresentation ~= second.raidPresentation or #first.specs ~= #second.specs then return false end
     for index, spec in ipairs(first.specs) do
         local other = second.specs[index]
         if spec.name ~= other.name or spec.role ~= other.role or spec.icon ~= other.icon then return false end
@@ -1622,7 +1622,7 @@ local function isBadgeSpec(spec)
     return spec.role == "active" or spec.role == "dual"
 end
 
-local function inputsCurrent(inputs)
+local function inputContextCurrent(inputs)
     local owned = ui.currentOwned
     return inputs and not inputs.stale and owned and (inputs.owned == owned or owned.gearSnapshotKey and owned.gearSnapshotKey == inputs.owned.gearSnapshotKey
             and owned.bankRecordsKey == inputs.owned.bankRecordsKey and owned.inventoryIncomplete == inputs.owned.inventoryIncomplete)
@@ -1632,7 +1632,10 @@ local function inputsCurrent(inputs)
         and inputs.modelRevision == addon.ForeverScoring.adviceModelRevision
         and inputs.talents == addon.ForeverScoring.talentSignature and inputs.defense == ui.defenseSignature
         and samePlayerContext(inputs.player, addon:GetTooltipPlayerContext())
-        and inputs.observed == inputs.inventory.catalog.observedVersion
+end
+
+local function inputsCurrent(inputs)
+    return inputContextCurrent(inputs) and inputs.observed == inputs.inventory.catalog.observedVersion
 end
 
 local function prepareDependentBadgeInputs(inputs)
@@ -2324,6 +2327,14 @@ local function bindButton(row, state, details, immediate)
     end
     if not inputsCurrent(badgeInputs) then
         if refreshDecisionBindings then refreshDecisionBindings() end
+        -- Baganator may request the same bound copy synchronously after
+        -- learning of an unowned reference. Keep only an earned current
+        -- verdict while the input job rechecks the catalogue and bindings.
+        local mark = priorOffer and marks[row]
+        if mark and mark.currentOwnedComparison and not mark.situation and not dirty and not reconciling
+            and priorOffer.owned and priorOffer.sourceId == source and badgeInputs and badgeInputs.owned == owned
+            and state.decision and state.decision == priorOffer.decision and inputContextCurrent(badgeInputs)
+            and addon.BadgeDependencies:OnlyUnownedAdditions(badgeInputs) then return true end
         local retained = not changed and badgeInputs and not badgeInputs.stale
             and highlights.reconcilingOwned == badgeInputs.owned
             and badgeInputs.talents == addon.ForeverScoring.talentSignature and badgeInputs.defense == ui.defenseSignature

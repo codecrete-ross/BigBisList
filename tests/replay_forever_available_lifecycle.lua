@@ -51,7 +51,7 @@ return function(H, addon, ui, events, dependency, start, directOnly, overlay)
     arm()
     local pending = "Checking available upgrades…"
     local failed = "Availability could not be checked."
-    local columns = "Item|Guide rank|Where to go|Owned|"
+    local columns = "Item|Wowhead|For you|Where to go|Owned|"
     local sections = "Head|Neck|Shoulder|Back|Chest|Wrist|Hands|Waist|Legs|Feet|Ring|Trinket|Two Hand|Libram"
     local actions = {"available", "drawer", "worse", "clearWorse", "clearAll", "match", "fail", "timeout", "other", "late", "equip"}
     local states = {}

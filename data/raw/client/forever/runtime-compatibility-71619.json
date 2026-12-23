@@ -1,0 +1,2925 @@
+{
+  "class_restrictions_digest": "751b2439af9db1eecfa7989775da1be748dd5fd43c0dd54d2b843441a44605bf",
+  "client_build": "1.60.1.71619",
+  "client_item_updates": {
+    "12752": {
+      "classes": [
+        "Druid",
+        "Mage",
+        "Priest",
+        "Shaman",
+        "Warlock"
+      ],
+      "level": 0
+    },
+    "12756": {
+      "level": 0
+    },
+    "12757": {
+      "level": 0
+    },
+    "272452": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.66,
+        "stamina": 14.0,
+        "weapon_max_damage": 173,
+        "weapon_min_damage": 115,
+        "weapon_speed": 2.9
+      }
+    },
+    "272498": {
+      "stats": {
+        "armor": 155.0,
+        "crit_percent": 1.0,
+        "intellect": 15.0,
+        "spell_power": 14.0,
+        "stamina": 38.0
+      }
+    },
+    "272499": {
+      "stats": {
+        "armor": 154.0,
+        "crit_percent": 0.5,
+        "intellect": 18.0,
+        "spell_power": 19.0,
+        "stamina": 35.0
+      }
+    },
+    "272500": {
+      "stats": {
+        "armor": 177.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 13.0,
+        "spell_power": 19.0,
+        "stamina": 35.0
+      }
+    },
+    "272501": {
+      "stats": {
+        "armor": 128.0,
+        "intellect": 17.0,
+        "spell_power": 12.0,
+        "stamina": 27.0
+      }
+    },
+    "272502": {
+      "stats": {
+        "armor": 59.0,
+        "intellect": 15.0,
+        "spell_power": 14.0,
+        "stamina": 27.0
+      }
+    },
+    "272503": {
+      "stats": {
+        "armor": 46.0,
+        "intellect": 10.0,
+        "spell_power": 12.0,
+        "stamina": 21.0
+      }
+    },
+    "272504": {
+      "stats": {
+        "armor": 112.0,
+        "intellect": 15.0,
+        "spell_power": 14.0,
+        "stamina": 27.0
+      }
+    },
+    "272505": {
+      "stats": {
+        "armor": 105.0,
+        "intellect": 15.0,
+        "spell_power": 14.0,
+        "stamina": 27.0
+      }
+    },
+    "272506": {
+      "stats": {
+        "armor": 832.0,
+        "crit_percent": 1.0714285714285714,
+        "stamina": 35.0,
+        "strength": 22.0
+      }
+    },
+    "272507": {
+      "stats": {
+        "crit_percent": 1.0,
+        "stamina": 35.0,
+        "strength": 18.0
+      }
+    },
+    "272508": {
+      "stats": {
+        "agility": 14.0,
+        "armor": 733.0,
+        "stamina": 35.0,
+        "strength": 22.0
+      }
+    },
+    "272509": {
+      "stats": {
+        "armor": 578.0,
+        "crit_percent": 1.0,
+        "stamina": 27.0,
+        "strength": 14.0
+      }
+    },
+    "272510": {
+      "stats": {
+        "agility": 12.0,
+        "armor": 570.0,
+        "stamina": 29.0,
+        "strength": 13.0
+      }
+    },
+    "272511": {
+      "stats": {
+        "armor": 337.0,
+        "stamina": 22.0,
+        "strength": 13.0
+      }
+    },
+    "272512": {
+      "stats": {
+        "agility": 10.0,
+        "armor": 433.0,
+        "stamina": 27.0,
+        "strength": 17.0
+      }
+    },
+    "272513": {
+      "stats": {
+        "agility": 14.0,
+        "armor": 512.0,
+        "stamina": 27.0,
+        "strength": 14.0
+      }
+    },
+    "272514": {
+      "stats": {
+        "armor": 250.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 8.0,
+        "stamina": 39.0,
+        "strength": 13.0
+      }
+    },
+    "272515": {
+      "stats": {
+        "agility": 9.0,
+        "stamina": 38.0,
+        "strength": 19.0
+      }
+    },
+    "272516": {
+      "stats": {
+        "agility": 8.0,
+        "intellect": 6.0,
+        "stamina": 29.0,
+        "strength": 12.0
+      }
+    },
+    "272517": {
+      "stats": {
+        "agility": 11.0,
+        "armor": 214.0,
+        "dodge_percent": 1.0833333333333333,
+        "stamina": 35.0,
+        "strength": 18.0
+      }
+    },
+    "272518": {
+      "stats": {
+        "agility": 7.0,
+        "armor": 90.0,
+        "stamina": 21.0,
+        "strength": 12.0
+      }
+    },
+    "272519": {
+      "stats": {
+        "agility": 10.0,
+        "armor": 171.0,
+        "intellect": 8.0,
+        "stamina": 27.0,
+        "strength": 14.0
+      }
+    },
+    "272520": {
+      "stats": {},
+      "stats_unavailable": true
+    },
+    "272521": {
+      "stats": {
+        "agility": 10.0,
+        "armor": 115.0,
+        "intellect": 8.0,
+        "stamina": 27.0,
+        "strength": 14.0
+      }
+    },
+    "272522": {
+      "stats": {
+        "agility": 17.0,
+        "armor": 115.0,
+        "stamina": 27.0,
+        "strength": 10.0
+      }
+    },
+    "272523": {
+      "stats": {},
+      "stats_unavailable": true
+    },
+    "272524": {
+      "stats": {
+        "agility": 13.0,
+        "armor": 90.0,
+        "stamina": 22.0
+      }
+    },
+    "272525": {
+      "stats": {
+        "armor": 188.0,
+        "attack_power": 29.0,
+        "crit_percent": 1.0,
+        "stamina": 27.0
+      }
+    },
+    "272526": {
+      "stats": {
+        "armor": 217.0,
+        "attack_power": 16.0,
+        "crit_percent": 1.0,
+        "dodge_percent": 1.0,
+        "stamina": 38.0
+      }
+    },
+    "272527": {
+      "stats": {
+        "armor": 204.0,
+        "attack_power": 29.0,
+        "crit_percent": 1.0,
+        "stamina": 27.0
+      }
+    },
+    "272528": {
+      "stats": {
+        "armor": 250.0,
+        "attack_power": 33.0,
+        "crit_percent": 1.0714285714285714,
+        "stamina": 39.0
+      }
+    },
+    "272529": {
+      "stats": {
+        "agility": 18.0,
+        "armor": 234.0,
+        "dodge_percent": 1.0833333333333333,
+        "stamina": 39.0
+      }
+    },
+    "272530": {
+      "stats": {
+        "agility": 19.0,
+        "armor": 496.0,
+        "attack_power": 25.0,
+        "intellect": 13.0,
+        "stamina": 35.0
+      }
+    },
+    "272531": {
+      "stats": {
+        "agility": 18.0,
+        "armor": 403.0,
+        "attack_power": 25.0,
+        "intellect": 12.0,
+        "stamina": 35.0
+      }
+    },
+    "272532": {
+      "stats": {
+        "agility": 18.0,
+        "armor": 440.0,
+        "dodge_percent": 1.0833333333333333,
+        "intellect": 13.0,
+        "stamina": 35.0
+      }
+    },
+    "272533": {
+      "stats": {
+        "agility": 17.0,
+        "armor": 376.0,
+        "attack_power": 18.0,
+        "stamina": 27.0
+      }
+    },
+    "272534": {
+      "stats": {
+        "agility": 14.0,
+        "armor": 348.0,
+        "attack_power": 18.0,
+        "intellect": 7.0,
+        "stamina": 27.0
+      }
+    },
+    "272535": {
+      "stats": {
+        "armor": 190.0,
+        "attack_power": 12.0,
+        "intellect": 10.0,
+        "stamina": 22.0
+      }
+    },
+    "272536": {
+      "stats": {
+        "agility": 10.0,
+        "armor": 311.0,
+        "attack_power": 18.0,
+        "intellect": 10.0,
+        "stamina": 28.0
+      }
+    },
+    "272537": {
+      "stats": {
+        "agility": 17.0,
+        "armor": 244.0,
+        "intellect": 10.0,
+        "stamina": 27.0
+      }
+    },
+    "272538": {
+      "stats": {
+        "armor": 298.0,
+        "intellect": 10.0,
+        "spell_power": 12.0,
+        "stamina": 22.0,
+        "strength": 13.0
+      }
+    },
+    "272539": {
+      "stats": {
+        "armor": 341.0,
+        "intellect": 10.0,
+        "spell_power": 14.0,
+        "stamina": 27.0,
+        "strength": 11.0
+      }
+    },
+    "272540": {
+      "stats": {
+        "armor": 244.0,
+        "intellect": 12.0,
+        "stamina": 27.0,
+        "strength": 15.0
+      }
+    },
+    "272541": {
+      "stats": {
+        "armor": 190.0,
+        "intellect": 7.0,
+        "stamina": 21.0,
+        "strength": 12.0
+      }
+    },
+    "272542": {
+      "stats": {
+        "armor": 446.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 11.0,
+        "stamina": 35.0,
+        "strength": 17.0
+      }
+    },
+    "272543": {
+      "stats": {
+        "armor": 353.0,
+        "crit_percent": 1.0,
+        "intellect": 11.0,
+        "stamina": 35.0,
+        "strength": 16.0
+      }
+    },
+    "272544": {
+      "stats": {
+        "armor": 390.0,
+        "dodge_percent": 1.0833333333333333,
+        "intellect": 10.0,
+        "stamina": 35.0,
+        "strength": 19.0
+      }
+    },
+    "272545": {
+      "stats": {
+        "armor": 326.0,
+        "intellect": 8.0,
+        "spell_power": 14.0,
+        "stamina": 27.0,
+        "strength": 12.0
+      }
+    },
+    "272554": {
+      "stats": {
+        "armor": 132.0,
+        "intellect": 13.0,
+        "spell_power": 18.0,
+        "stamina": 27.0
+      }
+    },
+    "272555": {
+      "stats": {
+        "armor": 46.0,
+        "intellect": 10.0,
+        "spell_power": 12.0,
+        "stamina": 21.0
+      }
+    },
+    "272556": {
+      "stats": {
+        "armor": 65.0,
+        "intellect": 17.0,
+        "spell_power": 12.0,
+        "stamina": 27.0
+      }
+    },
+    "272557": {
+      "stats": {
+        "armor": 59.0,
+        "intellect": 17.0,
+        "spell_power": 12.0,
+        "stamina": 27.0
+      }
+    },
+    "272558": {
+      "stats": {
+        "armor": 108.0,
+        "crit_percent": 0.5,
+        "intellect": 12.0,
+        "spell_power": 14.0,
+        "stamina": 27.0
+      }
+    },
+    "272559": {
+      "stats": {},
+      "stats_unavailable": true
+    },
+    "272560": {
+      "stats": {
+        "armor": 147.0,
+        "crit_percent": 0.5,
+        "intellect": 13.0,
+        "spell_power": 24.0,
+        "stamina": 35.0
+      }
+    },
+    "272561": {
+      "stats": {
+        "armor": 134.0,
+        "intellect": 21.0,
+        "spell_power": 19.0,
+        "stamina": 35.0
+      }
+    },
+    "272570": {
+      "stats": {
+        "armor": 122.0,
+        "intellect": 13.0,
+        "spell_power": 20.0,
+        "stamina": 27.0
+      }
+    },
+    "272571": {
+      "stats": {
+        "armor": 46.0,
+        "intellect": 10.0,
+        "spell_power": 12.0,
+        "stamina": 21.0
+      }
+    },
+    "272572": {
+      "stats": {
+        "armor": 115.0,
+        "intellect": 15.0,
+        "spell_power": 14.0,
+        "stamina": 27.0
+      }
+    },
+    "272573": {
+      "stats": {
+        "armor": 59.0,
+        "intellect": 17.0,
+        "spell_power": 11.0,
+        "stamina": 27.0
+      }
+    },
+    "272574": {
+      "stats": {
+        "armor": 138.0,
+        "intellect": 14.0,
+        "spell_power": 16.0,
+        "stamina": 27.0
+      }
+    },
+    "272575": {
+      "stats": {
+        "armor": 155.0,
+        "crit_percent": 0.5,
+        "intellect": 17.0,
+        "spell_power": 19.0,
+        "stamina": 35.0
+      }
+    },
+    "272576": {
+      "stats": {
+        "intellect": 17.0,
+        "spell_power": 22.0,
+        "stamina": 35.0
+      }
+    },
+    "272577": {
+      "stats": {
+        "armor": 164.0,
+        "crit_percent": 0.5,
+        "intellect": 19.0,
+        "spell_power": 19.0,
+        "stamina": 35.0
+      }
+    },
+    "272591": {
+      "stats": {
+        "armor": 2575.0,
+        "stamina": 19.0,
+        "strength": 11.0
+      }
+    },
+    "272592": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.66,
+        "stamina": 14.0,
+        "weapon_max_damage": 173,
+        "weapon_min_damage": 115,
+        "weapon_speed": 2.9
+      }
+    },
+    "272593": {
+      "stats": {
+        "crit_percent": 1.0,
+        "dps": 64.61,
+        "stamina": 36.0,
+        "strength": 19.0,
+        "weapon_max_damage": 295,
+        "weapon_min_damage": 196,
+        "weapon_speed": 3.8
+      }
+    },
+    "272594": {
+      "stats": {
+        "attack_power": 20.0,
+        "ranged_dps": 38.61,
+        "stamina": 10.0,
+        "weapon_max_damage": 84,
+        "weapon_min_damage": 55,
+        "weapon_speed": 1.8
+      }
+    },
+    "272595": {
+      "stats": {
+        "attack_power": 20.0,
+        "ranged_dps": 38.79,
+        "stamina": 10.0,
+        "weapon_max_damage": 135,
+        "weapon_min_damage": 90,
+        "weapon_speed": 2.9
+      }
+    },
+    "272596": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.75,
+        "stamina": 14.0,
+        "weapon_max_damage": 120,
+        "weapon_min_damage": 79,
+        "weapon_speed": 2.0
+      }
+    },
+    "272597": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.66,
+        "stamina": 14.0,
+        "weapon_max_damage": 173,
+        "weapon_min_damage": 115,
+        "weapon_speed": 2.9
+      }
+    },
+    "272598": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.66,
+        "stamina": 14.0,
+        "weapon_max_damage": 173,
+        "weapon_min_damage": 115,
+        "weapon_speed": 2.9
+      }
+    },
+    "272599": {
+      "stats": {
+        "attack_power": 20.0,
+        "ranged_dps": 38.79,
+        "stamina": 10.0,
+        "weapon_max_damage": 135,
+        "weapon_min_damage": 90,
+        "weapon_speed": 2.9
+      }
+    },
+    "272600": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.66,
+        "stamina": 14.0,
+        "weapon_max_damage": 173,
+        "weapon_min_damage": 115,
+        "weapon_speed": 2.9
+      }
+    },
+    "272601": {
+      "stats": {
+        "crit_percent": 1.0,
+        "dps": 64.61,
+        "stamina": 36.0,
+        "strength": 19.0,
+        "weapon_max_damage": 295,
+        "weapon_min_damage": 196,
+        "weapon_speed": 3.8
+      }
+    },
+    "272602": {
+      "stats": {
+        "crit_percent": 1.0,
+        "dps": 64.61,
+        "stamina": 36.0,
+        "strength": 19.0,
+        "weapon_max_damage": 295,
+        "weapon_min_damage": 196,
+        "weapon_speed": 3.8
+      }
+    },
+    "272603": {
+      "effects": [],
+      "stats": {},
+      "stats_unavailable": true
+    },
+    "272604": {
+      "stats": {
+        "crit_percent": 1.0,
+        "dps": 64.61,
+        "stamina": 36.0,
+        "strength": 19.0,
+        "weapon_max_damage": 295,
+        "weapon_min_damage": 196,
+        "weapon_speed": 3.8
+      }
+    },
+    "272681": {
+      "stats": {},
+      "stats_unavailable": true
+    },
+    "272682": {
+      "stats": {
+        "dps": 64.61,
+        "intellect": 21.0,
+        "spell_power": 25.0,
+        "stamina": 26.0,
+        "strength": 14.0,
+        "weapon_max_damage": 295,
+        "weapon_min_damage": 196,
+        "weapon_speed": 3.8
+      }
+    },
+    "272683": {
+      "stats": {},
+      "stats_unavailable": true
+    },
+    "272684": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.72,
+        "stamina": 14.0,
+        "weapon_max_damage": 108,
+        "weapon_min_damage": 71,
+        "weapon_speed": 1.8
+      }
+    },
+    "272685": {
+      "stats": {
+        "intellect": 12.0,
+        "spell_power": 15.0,
+        "stamina": 19.0
+      }
+    },
+    "272686": {
+      "stats": {
+        "healing_power": 18.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "spirit": 12.0,
+        "stamina": 12.0
+      }
+    },
+    "272693": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.66,
+        "stamina": 14.0,
+        "weapon_max_damage": 173,
+        "weapon_min_damage": 115,
+        "weapon_speed": 2.9
+      }
+    },
+    "272746": {
+      "stats": {
+        "armor": 112.0,
+        "intellect": 15.0,
+        "spell_power": 14.0,
+        "stamina": 27.0
+      }
+    },
+    "272747": {
+      "stats": {
+        "armor": 46.0,
+        "intellect": 10.0,
+        "spell_power": 12.0,
+        "stamina": 21.0
+      }
+    },
+    "272748": {
+      "stats": {
+        "armor": 59.0,
+        "intellect": 15.0,
+        "spell_power": 14.0,
+        "stamina": 27.0
+      }
+    },
+    "272749": {
+      "stats": {
+        "armor": 105.0,
+        "intellect": 15.0,
+        "spell_power": 14.0,
+        "stamina": 27.0
+      }
+    },
+    "272750": {
+      "stats": {
+        "armor": 155.0,
+        "crit_percent": 1.0,
+        "intellect": 15.0,
+        "spell_power": 14.0,
+        "stamina": 38.0
+      }
+    },
+    "272751": {
+      "stats": {
+        "armor": 154.0,
+        "crit_percent": 0.5,
+        "intellect": 18.0,
+        "spell_power": 19.0,
+        "stamina": 35.0
+      }
+    },
+    "272752": {
+      "stats": {
+        "armor": 177.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 13.0,
+        "spell_power": 19.0,
+        "stamina": 35.0
+      }
+    },
+    "272753": {
+      "stats": {
+        "armor": 128.0,
+        "intellect": 17.0,
+        "spell_power": 12.0,
+        "stamina": 27.0
+      }
+    },
+    "272754": {
+      "stats": {
+        "agility": 7.0,
+        "armor": 90.0,
+        "stamina": 21.0,
+        "strength": 12.0
+      }
+    },
+    "272755": {
+      "stats": {},
+      "stats_unavailable": true
+    },
+    "272756": {
+      "stats": {
+        "agility": 10.0,
+        "armor": 115.0,
+        "intellect": 8.0,
+        "stamina": 27.0,
+        "strength": 14.0
+      }
+    },
+    "272757": {
+      "stats": {},
+      "stats_unavailable": true
+    },
+    "272758": {
+      "stats": {
+        "agility": 8.0,
+        "intellect": 6.0,
+        "stamina": 29.0,
+        "strength": 12.0
+      }
+    },
+    "272759": {
+      "stats": {
+        "agility": 11.0,
+        "armor": 214.0,
+        "dodge_percent": 1.0833333333333333,
+        "stamina": 35.0,
+        "strength": 18.0
+      }
+    },
+    "272760": {
+      "stats": {
+        "agility": 9.0,
+        "stamina": 38.0,
+        "strength": 18.0
+      }
+    },
+    "272761": {
+      "stats": {
+        "armor": 250.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 8.0,
+        "stamina": 39.0,
+        "strength": 13.0
+      }
+    },
+    "272762": {
+      "stats": {
+        "armor": 250.0,
+        "attack_power": 33.0,
+        "crit_percent": 1.0714285714285714,
+        "stamina": 39.0
+      }
+    },
+    "272763": {
+      "stats": {
+        "armor": 188.0,
+        "attack_power": 29.0,
+        "crit_percent": 1.0,
+        "stamina": 27.0
+      }
+    },
+    "272764": {
+      "stats": {
+        "armor": 217.0,
+        "attack_power": 16.0,
+        "crit_percent": 1.0,
+        "dodge_percent": 1.0,
+        "stamina": 38.0
+      }
+    },
+    "272765": {
+      "stats": {
+        "agility": 18.0,
+        "armor": 234.0,
+        "dodge_percent": 1.0833333333333333,
+        "stamina": 39.0
+      }
+    },
+    "272766": {
+      "stats": {
+        "armor": 204.0,
+        "attack_power": 29.0,
+        "crit_percent": 1.0,
+        "stamina": 27.0
+      }
+    },
+    "272767": {
+      "stats": {
+        "agility": 17.0,
+        "armor": 115.0,
+        "stamina": 27.0,
+        "strength": 10.0
+      }
+    },
+    "272768": {
+      "stats": {
+        "agility": 10.0,
+        "armor": 171.0,
+        "intellect": 8.0,
+        "stamina": 27.0,
+        "strength": 14.0
+      }
+    },
+    "272769": {
+      "stats": {
+        "agility": 13.0,
+        "armor": 90.0,
+        "stamina": 22.0
+      }
+    },
+    "272770": {
+      "stats": {
+        "armor": 190.0,
+        "attack_power": 12.0,
+        "intellect": 10.0,
+        "stamina": 22.0
+      }
+    },
+    "272771": {
+      "stats": {
+        "agility": 14.0,
+        "armor": 348.0,
+        "attack_power": 18.0,
+        "intellect": 7.0,
+        "stamina": 27.0
+      }
+    },
+    "272772": {
+      "stats": {
+        "agility": 10.0,
+        "armor": 311.0,
+        "attack_power": 18.0,
+        "intellect": 10.0,
+        "stamina": 28.0
+      }
+    },
+    "272773": {
+      "stats": {
+        "agility": 17.0,
+        "armor": 244.0,
+        "intellect": 10.0,
+        "stamina": 27.0
+      }
+    },
+    "272774": {
+      "stats": {
+        "agility": 18.0,
+        "armor": 403.0,
+        "attack_power": 25.0,
+        "intellect": 12.0,
+        "stamina": 35.0
+      }
+    },
+    "272775": {
+      "stats": {
+        "agility": 19.0,
+        "armor": 496.0,
+        "attack_power": 25.0,
+        "intellect": 13.0,
+        "stamina": 35.0
+      }
+    },
+    "272776": {
+      "stats": {
+        "agility": 18.0,
+        "armor": 440.0,
+        "dodge_percent": 1.0833333333333333,
+        "intellect": 13.0,
+        "stamina": 35.0
+      }
+    },
+    "272777": {
+      "stats": {
+        "agility": 17.0,
+        "armor": 376.0,
+        "attack_power": 18.0,
+        "stamina": 27.0
+      }
+    },
+    "272778": {
+      "stats": {
+        "armor": 337.0,
+        "intellect": 7.0,
+        "stamina": 21.0,
+        "strength": 12.0
+      }
+    },
+    "272779": {
+      "stats": {
+        "armor": 433.0,
+        "intellect": 10.0,
+        "stamina": 27.0,
+        "strength": 17.0
+      }
+    },
+    "272780": {
+      "stats": {
+        "armor": 482.0,
+        "crit_percent": 0.5,
+        "intellect": 7.0,
+        "spell_power": 7.0,
+        "stamina": 27.0,
+        "strength": 13.0
+      }
+    },
+    "272781": {
+      "stats": {
+        "armor": 530.0,
+        "intellect": 8.0,
+        "spell_power": 14.0,
+        "stamina": 27.0,
+        "strength": 12.0
+      }
+    },
+    "272782": {
+      "stats": {
+        "armor": 792.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 13.0,
+        "stamina": 35.0,
+        "strength": 16.0
+      }
+    },
+    "272783": {
+      "stats": {
+        "armor": 626.0,
+        "crit_percent": 1.0,
+        "intellect": 8.0,
+        "spell_power": 14.0,
+        "stamina": 35.0,
+        "strength": 12.0
+      }
+    },
+    "272784": {
+      "stats": {
+        "armor": 693.0,
+        "crit_percent": 1.0714285714285714,
+        "spell_power": 15.0,
+        "stamina": 35.0,
+        "strength": 16.0
+      }
+    },
+    "272785": {
+      "stats": {
+        "armor": 578.0,
+        "intellect": 8.0,
+        "spell_power": 14.0,
+        "stamina": 27.0,
+        "strength": 12.0
+      }
+    },
+    "272786": {
+      "stats": {
+        "armor": 832.0,
+        "crit_percent": 1.0714285714285714,
+        "stamina": 35.0,
+        "strength": 22.0
+      }
+    },
+    "272787": {
+      "stats": {
+        "crit_percent": 1.0,
+        "stamina": 35.0,
+        "strength": 18.0
+      }
+    },
+    "272788": {
+      "stats": {
+        "agility": 14.0,
+        "armor": 733.0,
+        "stamina": 35.0,
+        "strength": 22.0
+      }
+    },
+    "272789": {
+      "stats": {
+        "armor": 578.0,
+        "crit_percent": 1.0,
+        "stamina": 27.0,
+        "strength": 14.0
+      }
+    },
+    "272790": {
+      "stats": {
+        "armor": 337.0,
+        "stamina": 22.0,
+        "strength": 13.0
+      }
+    },
+    "272791": {
+      "stats": {
+        "agility": 10.0,
+        "armor": 433.0,
+        "stamina": 27.0,
+        "strength": 17.0
+      }
+    },
+    "272792": {
+      "stats": {
+        "agility": 12.0,
+        "armor": 570.0,
+        "stamina": 29.0,
+        "strength": 13.0
+      }
+    },
+    "272793": {
+      "stats": {
+        "agility": 14.0,
+        "armor": 512.0,
+        "stamina": 27.0,
+        "strength": 14.0
+      }
+    },
+    "272802": {
+      "stats": {},
+      "stats_unavailable": true
+    },
+    "272803": {
+      "stats": {
+        "armor": 134.0,
+        "intellect": 21.0,
+        "spell_power": 19.0,
+        "stamina": 35.0
+      }
+    },
+    "272804": {
+      "stats": {
+        "armor": 108.0,
+        "crit_percent": 0.5,
+        "intellect": 12.0,
+        "spell_power": 14.0,
+        "stamina": 27.0
+      }
+    },
+    "272805": {
+      "stats": {
+        "armor": 147.0,
+        "crit_percent": 0.5,
+        "intellect": 13.0,
+        "spell_power": 24.0,
+        "stamina": 35.0
+      }
+    },
+    "272806": {
+      "stats": {
+        "armor": 46.0,
+        "intellect": 10.0,
+        "spell_power": 12.0,
+        "stamina": 21.0
+      }
+    },
+    "272807": {
+      "stats": {
+        "armor": 132.0,
+        "intellect": 12.0,
+        "spell_power": 18.0,
+        "stamina": 27.0
+      }
+    },
+    "272808": {
+      "stats": {
+        "armor": 65.0,
+        "intellect": 17.0,
+        "spell_power": 12.0,
+        "stamina": 27.0
+      }
+    },
+    "272809": {
+      "stats": {
+        "armor": 59.0,
+        "intellect": 17.0,
+        "spell_power": 12.0,
+        "stamina": 27.0
+      }
+    },
+    "272818": {
+      "stats": {
+        "armor": 155.0,
+        "crit_percent": 0.5,
+        "intellect": 17.0,
+        "spell_power": 19.0,
+        "stamina": 35.0
+      }
+    },
+    "272819": {
+      "stats": {
+        "armor": 164.0,
+        "crit_percent": 0.5,
+        "intellect": 19.0,
+        "spell_power": 19.0,
+        "stamina": 35.0
+      }
+    },
+    "272820": {
+      "stats": {
+        "armor": 138.0,
+        "intellect": 14.0,
+        "spell_power": 16.0,
+        "stamina": 27.0
+      }
+    },
+    "272821": {
+      "stats": {
+        "intellect": 17.0,
+        "spell_power": 22.0,
+        "stamina": 35.0
+      }
+    },
+    "272822": {
+      "stats": {
+        "armor": 46.0,
+        "intellect": 10.0,
+        "spell_power": 12.0,
+        "stamina": 21.0
+      }
+    },
+    "272823": {
+      "stats": {
+        "armor": 122.0,
+        "intellect": 13.0,
+        "spell_power": 20.0,
+        "stamina": 27.0
+      }
+    },
+    "272824": {
+      "stats": {
+        "armor": 115.0,
+        "intellect": 15.0,
+        "spell_power": 14.0,
+        "stamina": 27.0
+      }
+    },
+    "272825": {
+      "stats": {
+        "armor": 59.0,
+        "intellect": 17.0,
+        "spell_power": 11.0,
+        "stamina": 27.0
+      }
+    },
+    "272838": {
+      "stats": {
+        "armor": 2575.0,
+        "stamina": 19.0,
+        "strength": 11.0
+      }
+    },
+    "272839": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.66,
+        "stamina": 14.0,
+        "weapon_max_damage": 173,
+        "weapon_min_damage": 115,
+        "weapon_speed": 2.9
+      }
+    },
+    "272840": {
+      "stats": {
+        "crit_percent": 1.0,
+        "dps": 64.61,
+        "stamina": 36.0,
+        "strength": 19.0,
+        "weapon_max_damage": 295,
+        "weapon_min_damage": 196,
+        "weapon_speed": 3.8
+      }
+    },
+    "272841": {
+      "stats": {
+        "attack_power": 20.0,
+        "ranged_dps": 38.61,
+        "stamina": 10.0,
+        "weapon_max_damage": 84,
+        "weapon_min_damage": 55,
+        "weapon_speed": 1.8
+      }
+    },
+    "272842": {
+      "stats": {
+        "attack_power": 20.0,
+        "ranged_dps": 38.79,
+        "stamina": 10.0,
+        "weapon_max_damage": 135,
+        "weapon_min_damage": 90,
+        "weapon_speed": 2.9
+      }
+    },
+    "272843": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.75,
+        "stamina": 14.0,
+        "weapon_max_damage": 120,
+        "weapon_min_damage": 79,
+        "weapon_speed": 2.0
+      }
+    },
+    "272844": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.66,
+        "stamina": 14.0,
+        "weapon_max_damage": 173,
+        "weapon_min_damage": 115,
+        "weapon_speed": 2.9
+      }
+    },
+    "272845": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.66,
+        "stamina": 14.0,
+        "weapon_max_damage": 173,
+        "weapon_min_damage": 115,
+        "weapon_speed": 2.9
+      }
+    },
+    "272846": {
+      "stats": {
+        "attack_power": 20.0,
+        "ranged_dps": 38.79,
+        "stamina": 10.0,
+        "weapon_max_damage": 135,
+        "weapon_min_damage": 90,
+        "weapon_speed": 2.9
+      }
+    },
+    "272847": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.66,
+        "stamina": 14.0,
+        "weapon_max_damage": 173,
+        "weapon_min_damage": 115,
+        "weapon_speed": 2.9
+      }
+    },
+    "272848": {
+      "stats": {
+        "crit_percent": 1.0,
+        "dps": 64.61,
+        "stamina": 36.0,
+        "strength": 19.0,
+        "weapon_max_damage": 295,
+        "weapon_min_damage": 196,
+        "weapon_speed": 3.8
+      }
+    },
+    "272849": {
+      "stats": {
+        "crit_percent": 1.0,
+        "dps": 64.61,
+        "stamina": 36.0,
+        "strength": 19.0,
+        "weapon_max_damage": 295,
+        "weapon_min_damage": 196,
+        "weapon_speed": 3.8
+      }
+    },
+    "272850": {
+      "effects": [],
+      "stats": {},
+      "stats_unavailable": true
+    },
+    "272851": {
+      "stats": {
+        "crit_percent": 1.0,
+        "dps": 64.61,
+        "stamina": 36.0,
+        "strength": 19.0,
+        "weapon_max_damage": 295,
+        "weapon_min_damage": 196,
+        "weapon_speed": 3.8
+      }
+    },
+    "272856": {
+      "stats": {},
+      "stats_unavailable": true
+    },
+    "272857": {
+      "stats": {},
+      "stats_unavailable": true
+    },
+    "272858": {
+      "stats": {
+        "dps": 64.61,
+        "intellect": 21.0,
+        "spell_power": 25.0,
+        "stamina": 26.0,
+        "strength": 14.0,
+        "weapon_max_damage": 295,
+        "weapon_min_damage": 196,
+        "weapon_speed": 3.8
+      }
+    },
+    "272859": {
+      "stats": {
+        "attack_power": 21.0,
+        "crit_percent": 0.5,
+        "dps": 49.72,
+        "stamina": 14.0,
+        "weapon_max_damage": 108,
+        "weapon_min_damage": 71,
+        "weapon_speed": 1.8
+      }
+    },
+    "273327": {
+      "stats": {
+        "armor": 337.0,
+        "healing_power": 19.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "stamina": 21.0
+      }
+    },
+    "273328": {
+      "stats": {
+        "armor": 433.0,
+        "healing_power": 25.0,
+        "intellect": 11.0,
+        "mp5": 4.0,
+        "spell_damage": 8.0,
+        "stamina": 27.0
+      }
+    },
+    "273329": {
+      "stats": {
+        "armor": 482.0,
+        "healing_power": 27.0,
+        "intellect": 12.0,
+        "spell_damage": 8.0,
+        "stamina": 29.0
+      }
+    },
+    "273330": {
+      "stats": {
+        "armor": 530.0,
+        "healing_power": 27.0,
+        "intellect": 11.0,
+        "mp5": 4.0,
+        "spell_damage": 8.0,
+        "stamina": 27.0
+      }
+    },
+    "273331": {
+      "stats": {
+        "armor": 792.0,
+        "crit_percent": 0.5,
+        "healing_power": 34.0,
+        "intellect": 14.0,
+        "mp5": 5.0,
+        "spell_damage": 11.0,
+        "stamina": 34.0
+      }
+    },
+    "273332": {
+      "stats": {
+        "armor": 626.0,
+        "healing_power": 30.0,
+        "intellect": 15.0,
+        "mp5": 5.0,
+        "spell_damage": 10.0,
+        "stamina": 35.0
+      }
+    },
+    "273333": {
+      "stats": {
+        "armor": 693.0,
+        "crit_percent": 0.5,
+        "healing_power": 34.0,
+        "intellect": 19.0,
+        "spell_damage": 11.0,
+        "stamina": 35.0
+      }
+    },
+    "273334": {
+      "stats": {
+        "armor": 578.0,
+        "healing_power": 25.0,
+        "intellect": 12.0,
+        "mp5": 4.0,
+        "spell_damage": 8.0,
+        "stamina": 27.0
+      }
+    },
+    "273336": {
+      "stats": {
+        "armor": 298.0,
+        "crit_percent": 1.0,
+        "intellect": 10.0,
+        "spell_power": 10.0,
+        "stamina": 22.0
+      }
+    },
+    "273337": {
+      "stats": {
+        "armor": 341.0,
+        "intellect": 14.0,
+        "spell_power": 17.0,
+        "stamina": 27.0
+      }
+    },
+    "273338": {
+      "stats": {
+        "armor": 244.0,
+        "intellect": 18.0,
+        "spell_power": 14.0,
+        "stamina": 29.0
+      }
+    },
+    "273339": {
+      "stats": {
+        "armor": 190.0,
+        "intellect": 10.0,
+        "spell_power": 12.0,
+        "stamina": 21.0
+      }
+    },
+    "273340": {
+      "stats": {
+        "armor": 446.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 15.0,
+        "spell_power": 17.0,
+        "stamina": 35.0
+      }
+    },
+    "273341": {
+      "stats": {
+        "armor": 353.0,
+        "crit_percent": 1.0,
+        "intellect": 14.0,
+        "spell_power": 16.0,
+        "stamina": 35.0
+      }
+    },
+    "273342": {
+      "stats": {
+        "armor": 390.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 15.0,
+        "spell_power": 17.0,
+        "stamina": 35.0
+      }
+    },
+    "273343": {
+      "stats": {
+        "armor": 326.0,
+        "intellect": 12.0,
+        "spell_power": 14.0,
+        "stamina": 29.0
+      }
+    },
+    "273344": {
+      "stats": {
+        "armor": 298.0,
+        "healing_power": 32.0,
+        "intellect": 14.0,
+        "spell_damage": 10.0,
+        "stamina": 22.0
+      }
+    },
+    "273345": {
+      "stats": {
+        "armor": 341.0,
+        "healing_power": 27.0,
+        "intellect": 10.0,
+        "spell_damage": 8.0,
+        "spirit": 11.0,
+        "stamina": 27.0
+      }
+    },
+    "273346": {
+      "stats": {
+        "armor": 244.0,
+        "healing_power": 23.0,
+        "intellect": 12.0,
+        "spell_damage": 7.0,
+        "spirit": 11.0,
+        "stamina": 27.0
+      }
+    },
+    "273347": {
+      "stats": {
+        "armor": 190.0,
+        "healing_power": 19.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "stamina": 21.0
+      }
+    },
+    "273348": {
+      "stats": {
+        "armor": 446.0,
+        "crit_percent": 1.0714285714285714,
+        "healing_power": 32.0,
+        "intellect": 15.0,
+        "spell_damage": 10.0,
+        "stamina": 35.0
+      }
+    },
+    "273349": {
+      "stats": {
+        "armor": 353.0,
+        "healing_power": 34.0,
+        "intellect": 11.0,
+        "spell_damage": 11.0,
+        "spirit": 10.0,
+        "stamina": 38.0
+      }
+    },
+    "273350": {
+      "stats": {
+        "armor": 390.0,
+        "crit_percent": 1.0714285714285714,
+        "healing_power": 32.0,
+        "intellect": 15.0,
+        "spell_damage": 10.0,
+        "stamina": 35.0
+      }
+    },
+    "273351": {
+      "stats": {
+        "armor": 326.0,
+        "healing_power": 23.0,
+        "intellect": 13.0,
+        "spell_damage": 7.0,
+        "spirit": 9.0,
+        "stamina": 27.0
+      }
+    },
+    "273389": {
+      "stats": {
+        "armor": 90.0,
+        "intellect": 10.0,
+        "spell_power": 7.0,
+        "stamina": 22.0
+      }
+    },
+    "273390": {
+      "stats": {
+        "armor": 115.0,
+        "intellect": 14.0,
+        "spell_power": 11.0,
+        "stamina": 29.0
+      }
+    },
+    "273391": {
+      "stats": {
+        "armor": 168.0,
+        "intellect": 14.0,
+        "spell_power": 12.0,
+        "stamina": 29.0
+      }
+    },
+    "273392": {
+      "stats": {
+        "intellect": 11.0,
+        "spell_power": 11.0,
+        "stamina": 29.0
+      }
+    },
+    "273393": {
+      "stats": {
+        "armor": 214.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 16.0,
+        "spell_power": 15.0,
+        "stamina": 35.0
+      }
+    },
+    "273394": {
+      "stats": {
+        "armor": 197.0,
+        "intellect": 18.0,
+        "spell_power": 13.0,
+        "stamina": 38.0
+      }
+    },
+    "273395": {
+      "stats": {
+        "armor": 250.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 16.0,
+        "spell_power": 15.0,
+        "stamina": 35.0
+      }
+    },
+    "273396": {
+      "stats": {
+        "armor": 171.0,
+        "intellect": 14.0,
+        "spell_power": 11.0,
+        "stamina": 29.0
+      }
+    },
+    "273397": {
+      "stats": {
+        "armor": 90.0,
+        "healing_power": 19.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "stamina": 21.0
+      }
+    },
+    "273398": {
+      "stats": {
+        "armor": 115.0,
+        "healing_power": 18.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "spirit": 12.0,
+        "stamina": 27.0
+      }
+    },
+    "273399": {
+      "stats": {
+        "armor": 168.0,
+        "healing_power": 23.0,
+        "intellect": 14.0,
+        "spell_damage": 7.0,
+        "spirit": 8.0,
+        "stamina": 27.0
+      }
+    },
+    "273400": {
+      "stats": {
+        "armor": 204.0,
+        "healing_power": 23.0,
+        "intellect": 10.0,
+        "spell_damage": 7.0,
+        "spirit": 7.0,
+        "stamina": 29.0
+      }
+    },
+    "273401": {
+      "stats": {
+        "armor": 214.0,
+        "healing_power": 34.0,
+        "intellect": 15.0,
+        "spell_damage": 11.0,
+        "spirit": 5.0,
+        "stamina": 39.0
+      }
+    },
+    "273402": {
+      "stats": {
+        "armor": 197.0,
+        "healing_power": 34.0,
+        "intellect": 14.0,
+        "spell_damage": 11.0,
+        "spirit": 13.0,
+        "stamina": 35.0
+      }
+    },
+    "273403": {
+      "stats": {
+        "armor": 250.0,
+        "healing_power": 46.0,
+        "intellect": 13.0,
+        "spell_damage": 16.0,
+        "spirit": 8.0,
+        "stamina": 35.0
+      }
+    },
+    "273404": {
+      "stats": {
+        "armor": 171.0,
+        "healing_power": 23.0,
+        "intellect": 14.0,
+        "spell_damage": 7.0,
+        "spirit": 8.0,
+        "stamina": 27.0
+      }
+    },
+    "273405": {
+      "stats": {
+        "armor": 250.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 16.0,
+        "spell_power": 15.0,
+        "stamina": 35.0
+      }
+    },
+    "273406": {
+      "stats": {
+        "armor": 197.0,
+        "intellect": 18.0,
+        "spell_power": 13.0,
+        "stamina": 38.0
+      }
+    },
+    "273407": {
+      "stats": {
+        "intellect": 11.0,
+        "spell_power": 11.0,
+        "stamina": 29.0
+      }
+    },
+    "273408": {
+      "stats": {
+        "armor": 214.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 16.0,
+        "spell_power": 15.0,
+        "stamina": 35.0
+      }
+    },
+    "273409": {
+      "stats": {
+        "armor": 90.0,
+        "intellect": 10.0,
+        "spell_power": 7.0,
+        "stamina": 22.0
+      }
+    },
+    "273410": {
+      "stats": {
+        "armor": 171.0,
+        "intellect": 14.0,
+        "spell_power": 11.0,
+        "stamina": 29.0
+      }
+    },
+    "273411": {
+      "stats": {
+        "armor": 168.0,
+        "intellect": 14.0,
+        "spell_power": 12.0,
+        "stamina": 29.0
+      }
+    },
+    "273412": {
+      "stats": {
+        "armor": 115.0,
+        "intellect": 14.0,
+        "spell_power": 11.0,
+        "stamina": 29.0
+      }
+    },
+    "273413": {
+      "stats": {
+        "armor": 250.0,
+        "healing_power": 46.0,
+        "intellect": 13.0,
+        "spell_damage": 16.0,
+        "spirit": 8.0,
+        "stamina": 35.0
+      }
+    },
+    "273414": {
+      "stats": {
+        "armor": 197.0,
+        "healing_power": 34.0,
+        "intellect": 14.0,
+        "spell_damage": 11.0,
+        "spirit": 13.0,
+        "stamina": 35.0
+      }
+    },
+    "273415": {
+      "stats": {
+        "armor": 204.0,
+        "healing_power": 23.0,
+        "intellect": 10.0,
+        "spell_damage": 7.0,
+        "spirit": 7.0,
+        "stamina": 29.0
+      }
+    },
+    "273416": {
+      "stats": {
+        "armor": 214.0,
+        "healing_power": 34.0,
+        "intellect": 15.0,
+        "spell_damage": 11.0,
+        "spirit": 5.0,
+        "stamina": 39.0
+      }
+    },
+    "273417": {
+      "stats": {
+        "armor": 90.0,
+        "healing_power": 19.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "stamina": 21.0
+      }
+    },
+    "273418": {
+      "stats": {
+        "armor": 171.0,
+        "healing_power": 23.0,
+        "intellect": 14.0,
+        "spell_damage": 7.0,
+        "spirit": 8.0,
+        "stamina": 27.0
+      }
+    },
+    "273419": {
+      "stats": {
+        "armor": 168.0,
+        "healing_power": 23.0,
+        "intellect": 14.0,
+        "spell_damage": 7.0,
+        "spirit": 8.0,
+        "stamina": 27.0
+      }
+    },
+    "273420": {
+      "stats": {
+        "armor": 115.0,
+        "healing_power": 18.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "spirit": 12.0,
+        "stamina": 27.0
+      }
+    },
+    "273421": {
+      "stats": {
+        "armor": 155.0,
+        "healing_power": 34.0,
+        "intellect": 14.0,
+        "spell_damage": 11.0,
+        "spirit": 13.0,
+        "stamina": 35.0
+      }
+    },
+    "273422": {
+      "stats": {
+        "armor": 164.0,
+        "healing_power": 34.0,
+        "intellect": 18.0,
+        "spell_damage": 11.0,
+        "spirit": 8.0,
+        "stamina": 35.0
+      }
+    },
+    "273423": {
+      "stats": {
+        "armor": 138.0,
+        "healing_power": 27.0,
+        "intellect": 10.0,
+        "spell_damage": 9.0,
+        "spirit": 10.0,
+        "stamina": 27.0
+      }
+    },
+    "273424": {
+      "stats": {
+        "armor": 177.0,
+        "healing_power": 42.0,
+        "intellect": 15.0,
+        "spell_damage": 14.0,
+        "spirit": 9.0,
+        "stamina": 35.0
+      }
+    },
+    "273425": {
+      "stats": {
+        "armor": 46.0,
+        "healing_power": 19.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "stamina": 21.0
+      }
+    },
+    "273426": {
+      "stats": {
+        "armor": 122.0,
+        "healing_power": 23.0,
+        "intellect": 12.0,
+        "spell_damage": 7.0,
+        "spirit": 11.0,
+        "stamina": 27.0
+      }
+    },
+    "273427": {
+      "stats": {
+        "armor": 115.0,
+        "healing_power": 27.0,
+        "intellect": 13.0,
+        "spell_damage": 9.0,
+        "stamina": 29.0
+      }
+    },
+    "273428": {
+      "stats": {
+        "armor": 59.0,
+        "healing_power": 23.0,
+        "intellect": 12.0,
+        "spell_damage": 7.0,
+        "spirit": 11.0,
+        "stamina": 27.0
+      }
+    },
+    "273429": {
+      "stats": {
+        "armor": 122.0,
+        "healing_power": 23.0,
+        "intellect": 12.0,
+        "spell_damage": 7.0,
+        "spirit": 11.0,
+        "stamina": 27.0
+      }
+    },
+    "273430": {
+      "stats": {
+        "armor": 46.0,
+        "healing_power": 19.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "stamina": 21.0
+      }
+    },
+    "273431": {
+      "stats": {
+        "armor": 115.0,
+        "healing_power": 27.0,
+        "intellect": 13.0,
+        "spell_damage": 9.0,
+        "stamina": 29.0
+      }
+    },
+    "273432": {
+      "stats": {
+        "armor": 59.0,
+        "healing_power": 23.0,
+        "intellect": 12.0,
+        "spell_damage": 7.0,
+        "spirit": 11.0,
+        "stamina": 27.0
+      }
+    },
+    "273433": {
+      "stats": {
+        "armor": 138.0,
+        "healing_power": 27.0,
+        "intellect": 10.0,
+        "spell_damage": 9.0,
+        "spirit": 10.0,
+        "stamina": 27.0
+      }
+    },
+    "273434": {
+      "stats": {
+        "armor": 155.0,
+        "healing_power": 34.0,
+        "intellect": 14.0,
+        "spell_damage": 11.0,
+        "spirit": 13.0,
+        "stamina": 35.0
+      }
+    },
+    "273435": {
+      "stats": {
+        "armor": 177.0,
+        "healing_power": 42.0,
+        "intellect": 15.0,
+        "spell_damage": 14.0,
+        "spirit": 9.0,
+        "stamina": 35.0
+      }
+    },
+    "273436": {
+      "stats": {
+        "armor": 164.0,
+        "healing_power": 34.0,
+        "intellect": 18.0,
+        "spell_damage": 11.0,
+        "spirit": 8.0,
+        "stamina": 35.0
+      }
+    },
+    "274183": {
+      "stats": {
+        "armor": 298.0,
+        "intellect": 10.0,
+        "spell_power": 12.0,
+        "stamina": 22.0,
+        "strength": 13.0
+      }
+    },
+    "274184": {
+      "stats": {
+        "armor": 341.0,
+        "intellect": 10.0,
+        "spell_power": 14.0,
+        "stamina": 27.0,
+        "strength": 11.0
+      }
+    },
+    "274185": {
+      "stats": {
+        "armor": 244.0,
+        "intellect": 12.0,
+        "stamina": 27.0,
+        "strength": 15.0
+      }
+    },
+    "274186": {
+      "stats": {
+        "armor": 190.0,
+        "intellect": 7.0,
+        "stamina": 21.0,
+        "strength": 12.0
+      }
+    },
+    "274187": {
+      "stats": {
+        "armor": 446.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 11.0,
+        "stamina": 35.0,
+        "strength": 17.0
+      }
+    },
+    "274188": {
+      "stats": {
+        "armor": 353.0,
+        "crit_percent": 1.0,
+        "intellect": 11.0,
+        "stamina": 35.0,
+        "strength": 16.0
+      }
+    },
+    "274189": {
+      "stats": {
+        "armor": 390.0,
+        "dodge_percent": 1.0833333333333333,
+        "intellect": 10.0,
+        "stamina": 35.0,
+        "strength": 19.0
+      }
+    },
+    "274190": {
+      "stats": {
+        "armor": 326.0,
+        "intellect": 8.0,
+        "spell_power": 14.0,
+        "stamina": 27.0,
+        "strength": 12.0
+      }
+    },
+    "274198": {
+      "stats": {
+        "armor": 298.0,
+        "crit_percent": 1.0,
+        "intellect": 10.0,
+        "spell_power": 10.0,
+        "stamina": 22.0
+      }
+    },
+    "274199": {
+      "stats": {
+        "armor": 341.0,
+        "intellect": 14.0,
+        "spell_power": 17.0,
+        "stamina": 27.0
+      }
+    },
+    "274200": {
+      "stats": {
+        "armor": 244.0,
+        "intellect": 18.0,
+        "spell_power": 14.0,
+        "stamina": 29.0
+      }
+    },
+    "274201": {
+      "stats": {
+        "armor": 190.0,
+        "intellect": 10.0,
+        "spell_power": 12.0,
+        "stamina": 21.0
+      }
+    },
+    "274202": {
+      "stats": {
+        "armor": 446.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 15.0,
+        "spell_power": 17.0,
+        "stamina": 35.0
+      }
+    },
+    "274203": {
+      "stats": {
+        "armor": 353.0,
+        "crit_percent": 1.0,
+        "intellect": 14.0,
+        "spell_power": 16.0,
+        "stamina": 35.0
+      }
+    },
+    "274204": {
+      "stats": {
+        "armor": 390.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 15.0,
+        "spell_power": 17.0,
+        "stamina": 35.0
+      }
+    },
+    "274205": {
+      "stats": {
+        "armor": 326.0,
+        "intellect": 12.0,
+        "spell_power": 14.0,
+        "stamina": 29.0
+      }
+    },
+    "274206": {
+      "stats": {
+        "armor": 298.0,
+        "healing_power": 32.0,
+        "intellect": 14.0,
+        "spell_damage": 10.0,
+        "stamina": 22.0
+      }
+    },
+    "274207": {
+      "stats": {
+        "armor": 341.0,
+        "healing_power": 27.0,
+        "intellect": 10.0,
+        "spell_damage": 8.0,
+        "spirit": 11.0,
+        "stamina": 27.0
+      }
+    },
+    "274208": {
+      "stats": {
+        "armor": 244.0,
+        "healing_power": 23.0,
+        "intellect": 12.0,
+        "spell_damage": 7.0,
+        "spirit": 11.0,
+        "stamina": 27.0
+      }
+    },
+    "274209": {
+      "stats": {
+        "armor": 190.0,
+        "healing_power": 19.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "stamina": 21.0
+      }
+    },
+    "274210": {
+      "stats": {
+        "armor": 446.0,
+        "crit_percent": 1.0714285714285714,
+        "healing_power": 32.0,
+        "intellect": 15.0,
+        "spell_damage": 10.0,
+        "stamina": 35.0
+      }
+    },
+    "274211": {
+      "stats": {
+        "armor": 353.0,
+        "healing_power": 34.0,
+        "intellect": 11.0,
+        "spell_damage": 11.0,
+        "spirit": 10.0,
+        "stamina": 38.0
+      }
+    },
+    "274212": {
+      "stats": {
+        "armor": 390.0,
+        "crit_percent": 1.0714285714285714,
+        "healing_power": 32.0,
+        "intellect": 15.0,
+        "spell_damage": 10.0,
+        "stamina": 35.0
+      }
+    },
+    "274213": {
+      "stats": {
+        "armor": 326.0,
+        "healing_power": 23.0,
+        "intellect": 13.0,
+        "spell_damage": 7.0,
+        "spirit": 9.0,
+        "stamina": 27.0
+      }
+    },
+    "274234": {
+      "stats": {
+        "armor": 337.0,
+        "intellect": 7.0,
+        "stamina": 21.0,
+        "strength": 12.0
+      }
+    },
+    "274235": {
+      "stats": {
+        "armor": 433.0,
+        "intellect": 10.0,
+        "stamina": 27.0,
+        "strength": 17.0
+      }
+    },
+    "274236": {
+      "stats": {
+        "armor": 482.0,
+        "crit_percent": 0.5,
+        "intellect": 7.0,
+        "spell_power": 7.0,
+        "stamina": 27.0,
+        "strength": 13.0
+      }
+    },
+    "274237": {
+      "stats": {
+        "armor": 530.0,
+        "intellect": 8.0,
+        "spell_power": 14.0,
+        "stamina": 27.0,
+        "strength": 12.0
+      }
+    },
+    "274238": {
+      "stats": {
+        "armor": 792.0,
+        "crit_percent": 1.0714285714285714,
+        "intellect": 13.0,
+        "stamina": 35.0,
+        "strength": 16.0
+      }
+    },
+    "274239": {
+      "stats": {
+        "armor": 626.0,
+        "crit_percent": 1.0,
+        "intellect": 8.0,
+        "spell_power": 14.0,
+        "stamina": 35.0,
+        "strength": 12.0
+      }
+    },
+    "274240": {
+      "stats": {
+        "armor": 693.0,
+        "crit_percent": 1.0714285714285714,
+        "spell_power": 15.0,
+        "stamina": 35.0,
+        "strength": 16.0
+      }
+    },
+    "274241": {
+      "stats": {
+        "armor": 578.0,
+        "intellect": 8.0,
+        "spell_power": 14.0,
+        "stamina": 27.0,
+        "strength": 12.0
+      }
+    },
+    "274248": {
+      "stats": {
+        "armor": 337.0,
+        "healing_power": 19.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "stamina": 21.0
+      }
+    },
+    "274249": {
+      "stats": {
+        "armor": 433.0,
+        "healing_power": 25.0,
+        "intellect": 11.0,
+        "mp5": 4.0,
+        "spell_damage": 8.0,
+        "stamina": 27.0
+      }
+    },
+    "274250": {
+      "stats": {
+        "armor": 482.0,
+        "healing_power": 27.0,
+        "intellect": 12.0,
+        "spell_damage": 8.0,
+        "stamina": 29.0
+      }
+    },
+    "274251": {
+      "stats": {
+        "armor": 530.0,
+        "healing_power": 27.0,
+        "intellect": 11.0,
+        "mp5": 4.0,
+        "spell_damage": 8.0,
+        "stamina": 27.0
+      }
+    },
+    "274252": {
+      "stats": {
+        "armor": 792.0,
+        "crit_percent": 0.5,
+        "healing_power": 34.0,
+        "intellect": 14.0,
+        "mp5": 5.0,
+        "spell_damage": 11.0,
+        "stamina": 34.0
+      }
+    },
+    "274253": {
+      "stats": {
+        "armor": 626.0,
+        "healing_power": 30.0,
+        "intellect": 15.0,
+        "mp5": 5.0,
+        "spell_damage": 10.0,
+        "stamina": 35.0
+      }
+    },
+    "274254": {
+      "stats": {
+        "armor": 693.0,
+        "crit_percent": 0.5,
+        "healing_power": 34.0,
+        "intellect": 19.0,
+        "spell_damage": 11.0,
+        "stamina": 35.0
+      }
+    },
+    "274255": {
+      "stats": {
+        "armor": 578.0,
+        "healing_power": 25.0,
+        "intellect": 12.0,
+        "mp5": 4.0,
+        "spell_damage": 8.0,
+        "stamina": 27.0
+      }
+    },
+    "275981": {
+      "stats": {
+        "attack_power": 35.0,
+        "hit_percent": 1.0,
+        "stamina": 15.0
+      }
+    },
+    "275982": {
+      "stats": {
+        "crit_percent": 1.0,
+        "spell_power": 18.0,
+        "stamina": 13.0
+      }
+    },
+    "275983": {
+      "stats": {
+        "healing_power": 39.0,
+        "spell_damage": 13.0,
+        "spirit": 15.0,
+        "stamina": 10.0
+      }
+    },
+    "275984": {
+      "stats": {
+        "defense": 8.0,
+        "expertise": 1.0,
+        "stamina": 19.0
+      }
+    },
+    "278157": {
+      "stats": {
+        "healing_power": 18.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "spirit": 12.0,
+        "stamina": 12.0
+      }
+    },
+    "278158": {
+      "stats": {
+        "intellect": 12.0,
+        "spell_power": 15.0,
+        "stamina": 19.0
+      }
+    },
+    "278468": {
+      "stats": {
+        "armor": 2575.0,
+        "healing_power": 18.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "stamina": 19.0
+      }
+    },
+    "278469": {
+      "stats": {
+        "armor": 2575.0,
+        "healing_power": 18.0,
+        "intellect": 12.0,
+        "spell_damage": 6.0,
+        "stamina": 19.0
+      }
+    }
+  },
+  "inputs": {
+    "blizzard_current": "https://us.forums.blizzard.com/en/wow/t/wow-forever-class-tuning-incoming-december-15/2447984",
+    "blizzard_stamina": "https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-december-4-2026/2403040/17",
+    "blizzard_tuning": "https://us.forums.blizzard.com/en/wow/t/class-tuning-incoming-%E2%80%93-december-4-7/2438971",
+    "client_export": {
+      "build": "1.60.1.71619",
+      "cache_sha256": "e868ff18ac4a18f05fea366e01ce046a4778e62b4412f27c0c342b035add764b",
+      "cache_url": "https://storage.googleapis.com/raidbots-static/wow%2F71619%2FenUS%2FDBCache-rUYMomsd2GCqZzEs8B44bK.bin",
+      "export_revision": "f88a7dd3d4ba76499be84172be27359454b1c7b7",
+      "highest_push": 115258,
+      "locked_rows": [
+        {
+          "key": "EB71C2C957D4D365",
+          "rows": 1,
+          "table": "Item"
+        },
+        {
+          "key": "EB71C2C957D4D365",
+          "rows": 2,
+          "table": "ItemEffect"
+        },
+        {
+          "key": "EB71C2C957D4D365",
+          "rows": 1,
+          "table": "ItemSparse"
+        },
+        {
+          "key": "EB71C2C957D4D365",
+          "rows": 2,
+          "table": "ItemXItemEffect"
+        },
+        {
+          "key": "EB71C2C957D4D365",
+          "rows": 1,
+          "table": "SkillLineAbility"
+        },
+        {
+          "key": "EB71C2C957D4D365",
+          "rows": 1,
+          "table": "Spell"
+        },
+        {
+          "key": "EB71C2C957D4D365",
+          "rows": 1,
+          "table": "SpellCategories"
+        },
+        {
+          "key": "EB71C2C957D4D365",
+          "rows": 1,
+          "table": "SpellCooldowns"
+        },
+        {
+          "key": "EB71C2C957D4D365",
+          "rows": 1,
+          "table": "SpellEffect"
+        },
+        {
+          "key": "EB71C2C957D4D365",
+          "rows": 1,
+          "table": "SpellMisc"
+        },
+        {
+          "key": "EB71C2C957D4D365",
+          "rows": 1,
+          "table": "SpellName"
+        }
+      ],
+      "product": "wowf",
+      "push_count": 7130,
+      "push_list_sha256": "91b82249ac6f2979e322f7956c9fcc8eca17a58d680a2832cd0013d8c4797758",
+      "region": "us",
+      "tool_revision": "55cd345487e2d4b3d993e616439817c986850e3b"
+    },
+    "comparison_build": "1.60.1.71427",
+    "comparison_push": 115062,
+    "permanent_enchants": {
+      "application_rows": 87,
+      "applications_sha256": "362aad71fa0923b94a4fbd1321f6887a4b4f2cea73ab2208407987db1e2d12ea",
+      "bindings_sha256": "3d415246b0657d693bf0334fc0332430906ad2e46bae0d5462ee3de324975f2e",
+      "catalog_sha256": "94bd9ec603e850aacb6bae28e2b03c6cef8c499c55b751e4d4bf8fc12d3c64f6",
+      "labels": {"2543": "Haste +1%"},
+      "restrictions_sha256": "aafabc9b43b9a14dcf4693b0152bf9fc1b21534b09be68ec94bc9b447f3f0902",
+      "unpriced": [2543]
+    },
+    "equipment": {
+      "changed_levels": 288,
+      "digest": "df77442ac5c447daddf356b591c741b1d45e64a7edd1461b43cec0e5d06d8f83",
+      "require_native": [
+        272520,
+        272523,
+        272559,
+        272603,
+        272681,
+        272683,
+        272755,
+        272757,
+        272802,
+        272850,
+        272856,
+        272857
+      ],
+      "updates_sha256": "558e41abf8f07e5d2ad88c70302a1bb19e51652fbebbf1884b8b1f401c05c124",
+      "url": "https://raw.githubusercontent.com/wowsims/gamedata/f88a7dd3d4ba76499be84172be27359454b1c7b7/items/items.txt"
+    },
+    "game_data": "https://github.com/wowsims/gamedata/tree/f88a7dd3d4ba76499be84172be27359454b1c7b7",
+    "item_table_comparison": {
+      "ArmorLocation": 0,
+      "ChrClasses": 0,
+      "Item": 65,
+      "ItemArmorQuality": 0,
+      "ItemArmorShield": 0,
+      "ItemArmorTotal": 0,
+      "ItemBonus": 0,
+      "ItemBonusTreeNode": 0,
+      "ItemClass": 0,
+      "ItemNameDescription": 0,
+      "ItemSet": 0,
+      "ItemSetSpell": 0,
+      "ItemSparse": 431,
+      "ItemSubClass": 0,
+      "ItemXBonusTree": 0,
+      "PlayerExpectedStat": 0,
+      "RandPropPoints": 0,
+      "SpellItemEnchantment": 1
+    },
+    "raid_native_recheck": {
+      "count": 120,
+      "export_revision": "f88a7dd3d4ba76499be84172be27359454b1c7b7",
+      "review": "80ab23cfe6246a60bb65d9baca0844c91079eb2db49751e8f6983c2ee4cc4cc3"
+    },
+    "scoped_raw_receipts_sha256": {
+      "profile-and-equipment-proof.json": "cc251df833c69054b97c099dcf45c59393d15a12b2e406a47ef6e2a85d54ad88",
+      "reviewed-effect-bindings.json": "ea7241a99c94303b600a910e1c588c5355e64f8775137b326002ea49568c6278",
+      "scope-summary.json": "d0e3478e87fb71f711b2bc75ee46695314e57860af80c6f15bfd4f9e3118325c"
+    },
+    "ui_source": "https://github.com/Gethe/wow-ui-source/tree/2b3f09328bec9bc7ccc08aa3a15090d0307d86ac",
+    "unchanged_authored_selectors": {
+      "Warlock/Demonology": {
+        "130619": true,
+        "130638": true
+      }
+    },
+    "verified_attribute_scope": "1accca258d54091179d2e51ad6af429e4fc970a94ba343c8b4ddec38c7e82fa6"
+  },
+  "mechanics_source_build": "1.60.1.70959",
+  "profile_traits": {
+    "Druid/Feral dps": "c12593cb1fbab1a6580e8cd54a95588bfbd029dc5f069039a04d2df01d5ebf8b",
+    "Druid/Feral tank": "c12593cb1fbab1a6580e8cd54a95588bfbd029dc5f069039a04d2df01d5ebf8b",
+    "Druid/Restoration": "7914b51de5931a92232561b35dca287cf61de4b76975b37be601d0f220f2b4af",
+    "Hunter/Beast mastery": "9ca106ddb12609deae3999341917bb13fdf03d44c7b78fd8a74cc02b83616a30",
+    "Hunter/Marksmanship": "9ca106ddb12609deae3999341917bb13fdf03d44c7b78fd8a74cc02b83616a30",
+    "Hunter/Survival": "9ca106ddb12609deae3999341917bb13fdf03d44c7b78fd8a74cc02b83616a30",
+    "Mage/Arcane": "26b9accb5f4f4d657d1b92f333f43a2a04d4588a5b9dba3982be5ad752224ef4",
+    "Mage/Fire": "4cc0f831c6eb64ed28fd17da1dd9fc914de4693e6010dea30cc66c7762dd5435",
+    "Mage/Frost": "8e2d95cef2077baaf32b3779a3f6d4e5bea6256a2cc9636818458221602c0a18",
+    "Paladin/Holy": "8b710e7bc6e8d3dd7dca53904846719a201eccdf81e01e75b59f3af03fb548ee",
+    "Paladin/Protection": "c08d1a3c2279d28c1e4994afa6b4e051f6c09707751c9d522702e72db3a71b64",
+    "Paladin/Retribution": "f0c20a62bef9ea4c842963199bf94ae496a191fadd9b2946aa387d2ba2b62f01",
+    "Priest/Discipline": "0514750901598742f38769dbfa5bdc0bc3b78a0c959d57b404961bdeb5f26354",
+    "Priest/Holy": "0514750901598742f38769dbfa5bdc0bc3b78a0c959d57b404961bdeb5f26354",
+    "Priest/Shadow": "f54f3f1bb4604f1d1d0098afecaf8a3dba70cf5d8eb88834324d0555092089fd",
+    "Rogue/Assassination": "9375137896336827f21da8b96d8e25ba80886f363f854dc435bf7005194539e8",
+    "Rogue/Combat": "561d2859352e1c3a6ce07ef2b50081f9aa06312470009857237f8922a83cd97f",
+    "Rogue/Subtlety": "9ee5bd56e592cb4cc722a7a8107f48d2d5b23599cd791682452da5b910909be3",
+    "Shaman/Elemental": "d19f5f15de202a45eab24a6ba2764384734fb514422af225bb23a967b59829cc",
+    "Shaman/Enhancement": "9ad3f854d22e1f5fad48c3e6f938216d6a082216fd3f7aeecaa646264dec1a72",
+    "Shaman/Restoration": "f1b4f8f86a8118a0678127a017042bb74d89665339358675ded1a374fa05c38a",
+    "Warlock/Affliction": "cb3bace4e3ae47d37789a24ada7ab64505ff2d5c52fddbc8504bc58b89bd9b2a",
+    "Warlock/Demonology": "cb3bace4e3ae47d37789a24ada7ab64505ff2d5c52fddbc8504bc58b89bd9b2a",
+    "Warlock/Destruction": "100153d839208877f1c4b6afe40454abfa4f2627669ee5d1ed941336f3d4acd7",
+    "Warrior/Arms": "3e36ca7c3d2471406056ebb1201a2497fe40a70eb498c7236e45344c7586808e",
+    "Warrior/Fury": "09053195145e852b51dc5c76b841bc3aa06c1014c6091e08208b1003f36d2a8e",
+    "Warrior/Protection": "fb1c16b8d5f269485d9b5909f94589a99fa32c20691b9e95d363fc98333bf042"
+  },
+  "reviewed_at": "2026-12-23",
+  "roll_scope_digest": "2f7ffa77698c444eeaebde59dbb24ea26e84c379ddc6b448af4a19fd776a1de8",
+  "roll_source_build": "1.60.1.70959",
+  "shared_mechanics_digest": "6928d4fe329d85dc78fd69f80b275ab0cd874bdda959a25de5c4e455cba18cad",
+  "tuning": {
+    "flat_enchants": [
+      {
+        "client_facts": {
+          "name": "Defense +5",
+          "spell_effect_ids": [
+            691136
+          ],
+          "stats": {
+            "defense": 5
+          }
+        },
+        "id": 925,
+        "source_enchant_sha256": "348bf9421ac30501525a1e4efaf1f6b75aa0613e98531acb9c7b484606c18bde"
+      }
+    ],
+    "health_per_stamina": 15,
+    "operations": [
+      {
+        "client_rows": {
+          "curve": 128136,
+          "rank_rows": [
+            372078,
+            372079
+          ]
+        },
+        "effect": 0,
+        "entry": 141297,
+        "profiles": [
+          "Rogue/Assassination",
+          "Rogue/Combat",
+          "Rogue/Subtlety"
+        ],
+        "ranks": [
+          50.0,
+          100.0
+        ],
+        "source_trait_sha256": "81a5523d5600994c0a462c0d66a7f7eb23e5ef6258bc8c263f2ae65eb5513086"
+      },
+      {
+        "client_rows": {
+          "curve": 129214,
+          "rank_rows": [
+            374941,
+            374942,
+            374943,
+            374944,
+            374945
+          ],
+          "spell_effect": 1377255
+        },
+        "effect": 3,
+        "entry": 129401,
+        "profiles": [
+          "Shaman/Enhancement"
+        ],
+        "ranks": [
+          1.0,
+          3.0,
+          5.0,
+          7.0,
+          9.0
+        ],
+        "source_trait_sha256": "c5b6598f0ffb76e7de73c7f0e25890669204f9a157c821056b0d73fc6df9061c",
+        "stat": "spell_hit_percent"
+      },
+      {
+        "client_rows": {
+          "curve": 85321,
+          "rank_rows": [
+            251421,
+            251422,
+            251423,
+            251424,
+            251425
+          ]
+        },
+        "effect": 0,
+        "entry": 129389,
+        "profiles": [
+          "Shaman/Restoration"
+        ],
+        "ranks": [
+          -2.0,
+          -4.0,
+          -6.0,
+          -8.0,
+          -10.0
+        ],
+        "source_trait_sha256": "76c9d197f4cc75c2771695d10ac13613aa962af1db7fe8687c47996e57dd0911"
+      }
+    ],
+    "removed_traits": [
+      {
+        "entry": 129646,
+        "profiles": [
+          "Hunter/Beast mastery",
+          "Hunter/Marksmanship",
+          "Hunter/Survival"
+        ],
+        "source_trait_sha256": "76b4a2f7984d2425fd964d1c0b8e1fcd132c67af94730f731a08a47bd77ff644"
+      }
+    ],
+    "uncertain_stats": {
+      "Druid/Feral tank": {
+        "attack_power": "Bear Form threat and Defense scaling changed.",
+        "defense": "Bear Form threat and Defense scaling changed.",
+        "dps": "Bear Form threat and Defense scaling changed.",
+        "strength": "Bear Form threat and Defense scaling changed."
+      },
+      "Hunter/Beast mastery": {
+        "arcane_damage": "Hunter shot and pet weighting varies after the live tuning.",
+        "attack_power": "Hunter shot and pet weighting varies after the live tuning.",
+        "mp5": "Hunter shot and pet weighting varies after the live tuning.",
+        "ranged_attack_power": "Hunter shot and pet weighting varies after the live tuning.",
+        "spell_damage": "Hunter shot and pet weighting varies after the live tuning.",
+        "spell_power": "Hunter shot and pet weighting varies after the live tuning."
+      },
+      "Hunter/Marksmanship": {
+        "arcane_damage": "Hunter shot and pet weighting varies after the live tuning.",
+        "attack_power": "Hunter shot and pet weighting varies after the live tuning.",
+        "mp5": "Hunter shot and pet weighting varies after the live tuning.",
+        "ranged_attack_power": "Hunter shot and pet weighting varies after the live tuning.",
+        "spell_damage": "Hunter shot and pet weighting varies after the live tuning.",
+        "spell_power": "Hunter shot and pet weighting varies after the live tuning."
+      },
+      "Hunter/Survival": {
+        "arcane_damage": "Hunter shot and pet weighting varies after the live tuning.",
+        "attack_power": "Hunter shot and pet weighting varies after the live tuning.",
+        "mp5": "Hunter shot and pet weighting varies after the live tuning.",
+        "ranged_attack_power": "Hunter shot and pet weighting varies after the live tuning.",
+        "spell_damage": "Hunter shot and pet weighting varies after the live tuning.",
+        "spell_power": "Hunter shot and pet weighting varies after the live tuning."
+      },
+      "Paladin/Holy": {
+        "healing_power": "Holy Shock and Oath of Light have changed healing contributions.",
+        "intellect": "Holy Shock and Oath of Light have changed healing contributions.",
+        "spell_crit_percent": "Holy Shock and Oath of Light have changed healing contributions.",
+        "spell_power": "Holy Shock and Oath of Light have changed healing contributions."
+      },
+      "Paladin/Protection": {
+        "healing_power": "Seal of Fury changes the balance of threat and absorbs.",
+        "holy_damage": "Seal of Fury changes the balance of threat and absorbs.",
+        "spell_damage": "Seal of Fury changes the balance of threat and absorbs.",
+        "spell_power": "Seal of Fury changes the balance of threat and absorbs."
+      },
+      "Priest/Shadow": {
+        "shadow_damage": "Shadow Weaving and Mind Flay have changed damage shares.",
+        "spell_damage": "Shadow Weaving and Mind Flay have changed damage shares.",
+        "spell_power": "Shadow Weaving and Mind Flay have changed damage shares.",
+        "wand_dps": "Shadow Weaving and Mind Flay have changed damage shares."
+      },
+      "Rogue/Assassination": {
+        "attack_power": "Rogue finishers and poisons have changed damage shares.",
+        "nature_damage": "Rogue finishers and poisons have changed damage shares.",
+        "physical_crit_percent": "Rogue finishers and poisons have changed damage shares.",
+        "spell_damage": "Rogue finishers and poisons have changed damage shares.",
+        "spell_power": "Rogue finishers and poisons have changed damage shares."
+      },
+      "Rogue/Combat": {
+        "attack_power": "Rogue finishers and poisons have changed damage shares.",
+        "nature_damage": "Rogue finishers and poisons have changed damage shares.",
+        "physical_crit_percent": "Rogue finishers and poisons have changed damage shares.",
+        "spell_damage": "Rogue finishers and poisons have changed damage shares.",
+        "spell_power": "Rogue finishers and poisons have changed damage shares."
+      },
+      "Rogue/Subtlety": {
+        "attack_power": "Rogue finishers and poisons have changed damage shares.",
+        "nature_damage": "Rogue finishers and poisons have changed damage shares.",
+        "physical_crit_percent": "Rogue finishers and poisons have changed damage shares.",
+        "spell_damage": "Rogue finishers and poisons have changed damage shares.",
+        "spell_power": "Rogue finishers and poisons have changed damage shares."
+      },
+      "Shaman/Elemental": {
+        "intellect": "Lightning spell mana and cooldowns have changed.",
+        "mp5": "Lightning spell mana and cooldowns have changed.",
+        "nature_damage": "Lightning spell mana and cooldowns have changed.",
+        "spell_damage": "Lightning spell mana and cooldowns have changed.",
+        "spell_power": "Lightning spell mana and cooldowns have changed."
+      },
+      "Shaman/Enhancement": {
+        "intellect": "Lightning Bolt value depends on Maelstrom stacks and cast cadence.",
+        "nature_damage": "Lightning Bolt value depends on Maelstrom stacks and cast cadence.",
+        "spell_damage": "Lightning Bolt value depends on Maelstrom stacks and cast cadence.",
+        "spell_power": "Lightning Bolt value depends on Maelstrom stacks and cast cadence.",
+        "weapon_speed": "Lightning Bolt value depends on Maelstrom stacks and cast cadence."
+      }
+    },
+    "unpriced_rotation": {
+      "Shaman/Enhancement": {
+        "effect_row": 1377257,
+        "lightning_bolt_damage_per_stack_by_rank": [
+          3.0,
+          6.0,
+          9.0,
+          12.0,
+          15.0
+        ],
+        "maximum_stacks": 5,
+        "spell": 408505
+      }
+    }
+  },
+  "unverified_profiles": {
+    "Druid/Balance": "Blizzard removed Moonfury and changed Moonkin Form, Eclipse and other active talent mechanics."
+  }
+}

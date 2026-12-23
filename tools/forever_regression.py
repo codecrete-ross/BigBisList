@@ -4392,6 +4392,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     runs.append(("enhancements", "replay_forever_enhancements.lua", [exact_root, "controls"]))
     runs.append(("supply-routes", "replay_forever_enhancements.lua",
                  [exact_root, "supply-routes", "absent", build_number]))
+    runs.append(("supply-aura-first", "replay_forever_enhancements.lua",
+                 [exact_root, "supply-routes", "bank", build_number, "aura-first"]))
+    runs.append(("raid-filters", RAID_FILTERS.name, [exact_root, "00", build_number]))
     runs.append(("workspace-navigation", "replay_forever_workspace_states.lua", [exact_root, "E11W", build_number]))
     paired = {}
     guide_phase_seed, guide_phase_key, guide_phase_env, guide_phase_receipt = saved_guide_phase_fixture(out, lua, runtime, inputs)
@@ -4799,7 +4802,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["model"] = digest(AVAILABILITY_LIFECYCLE)
         elif name == "availability-overlays":
             key["fixtures"] = {path.name: digest(path) for path in (*availability_overlay_fixtures(inputs), AVAILABILITY_OVERLAYS)}
-        elif name == "supply-routes":
+        elif name == "raid-filters":
+            key["fixtures"] = {TRANSITION_WALK.name: digest(TRANSITION_WALK)}
+        elif name in {"supply-routes", "supply-aura-first"}:
             key["fixtures"] = {path.name: digest(path) for path in (SUPPLY_ROUTES, TRANSITION_WALK)}
         elif name == "yielding-controls":
             key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
@@ -5576,7 +5581,7 @@ def wishlist_storage_controls(out, lua, runtime, inputs):
         ("delay-unchanged-wishlist-return", "storage-return", delayed, "Ta10/back produced a wrong first display: pending"),
         ("wishlist-list-progress", "storage-list-handoff", runtime, None),
         ("lose-wishlist-list-progress", "storage-list-handoff", missing_progress,
-         "Ma1/list produced a wrong first display: L/Item,Guide rank,Where to go,Owned/ expected L/"),
+         "Ma1/list produced a wrong first display: L/Item,Wowhead,For you,Where to go,Owned/ expected L/"),
     )
     results = []
     for label, route, target, expected in cases:
@@ -7297,7 +7302,7 @@ def wishlist_storage_display(destination):
         return settings[pane]
     if pane == "L":
         ids = (19325, 272409, 10795, 22339, 22433, 11669, 17045, 272408, 13098)
-        return "L/Item,Guide rank,Where to go,Owned/" + ",".join(f"{item}:Missing" for item in ids)
+        return "L/Item,Wowhead,For you,Where to go,Owned/" + ",".join(f"{item}:Missing" for item in ids)
     choices = {"a": ("All saved items", (18718, 22334, 22253)),
                "s": ("Selected spec", (18718,)),
                "c": ("Any Paladin spec", (18718, 22334))}
@@ -7540,11 +7545,13 @@ def auction_pair_controls(out, lua, runtime, inputs, pin, build, callers, owned)
     return outcomes
 
 
-def auction_tab_model(out):
+def auction_tab_model(out, *, counts=False):
     from tools import forever_native_auction_tabs as model
 
+    if counts:
+        model = model.Listings
     out.mkdir(exist_ok=True)
-    path = out / "native-auction-tab-model.tsv"
+    path = out / ("native-auction-counts.tsv" if counts else "native-auction-tab-model.tsv")
     write_text(path, model.model_text())
     return model, path
 
@@ -7556,8 +7563,8 @@ def auction_tab_inputs(inputs, pin, callers, path):
             "native_tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER)}
 
 
-def auction_tab_transitions(out, lua, runtime, inputs, pin, build, callers):
-    model, path = auction_tab_model(out)
+def auction_tab_transitions(out, lua, runtime, inputs, pin, build, callers, *, counts=False):
+    model, path = auction_tab_model(out, counts=counts)
     evidence = auction_tab_inputs(inputs, pin, callers, path)
     args = lambda origin: [pin, build, origin, "auction-tabs-walk", str(NATIVE_AUCTION_TABS), str(path)]
     return transition_ledger(out, lua, runtime, evidence, NATIVE_AUCTION_ROUTES, model.STATES, model.ACTIONS, args,
@@ -7588,9 +7595,19 @@ def auction_tab_controls(out, lua, runtime, inputs, pin, build, callers):
         write_text(variant, fixture.replace(anchor, replacement))
         scenarios.append((name, variant, origin, failure))
     result = []
-    evidence = auction_tab_inputs(inputs, pin, callers, path)
-    for name, driver, origin, failure in scenarios:
-        args = [pin, build, origin, "auction-tabs-direct", str(NATIVE_AUCTION_TABS), str(path)]
+    _, counts_path = auction_tab_model(out, counts=True)
+    stale = out / "auction-ignore-empty.lua"
+    anchor = "frames.SetDataProviderIndexRange = function(_, count) range = count end"
+    if fixture.count(anchor) != 1:
+        raise ValueError("Missing native auction count receiver")
+    write_text(stale, fixture.replace(anchor, anchor.replace("range = count", "if count > 0 then range = count end")))
+    scenarios = [(*row, path) for row in scenarios] + [
+        ("native-auction-counts-direct", NATIVE_AUCTION_ROUTES, "L/A121", None, counts_path),
+        ("auction-ignore-empty", stale, "L/A121", "L/A121/ownedEmpty first expected", counts_path),
+    ]
+    for name, driver, origin, failure, model_path in scenarios:
+        evidence = auction_tab_inputs(inputs, pin, callers, model_path)
+        args = [pin, build, origin, "auction-tabs-direct", str(NATIVE_AUCTION_TABS), str(model_path)]
         key = {**evidence, "native_fixture_driver": digest(driver), "origin": origin, "fault": failure}
         record, log = run_once(out, name, [lua, driver, runtime, *args], key)
         detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in log.read_text(encoding="utf-8")
@@ -8717,14 +8734,28 @@ def search_transition_ledger(out, lua, runtime, inputs, build, callers, *, comba
 SUPPLY_ROUTES = ROOT / "tests/forever_supply_routes.lua"
 
 
-def supply_transitions(out, lua, runtime, inputs):
+RAID_FILTERS = ROOT / "tests/replay_forever_raid_filters.lua"
+
+
+def raid_filter_transitions(out, lua, runtime, inputs):
+    destinations = {"00": {"new": "10", "top": "01"}, "01": {"new": "11", "top": "00"},
+                    "10": {"new": "00", "top": "11"}, "11": {"new": "01", "top": "10"}}
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    return transition_ledger(
+        out, lua, runtime, inputs, RAID_FILTERS, tuple(destinations), ("new", "top"),
+        lambda state: [state, build], fixtures=(TRANSITION_WALK,), publications_required=True,
+        walk_pairs=True, destinations=destinations, direct_publications_required=True)
+
+
+def supply_transitions(out, lua, runtime, inputs, *, reverse=False):
     displays = {"absent": "Missing", "active": "Active", "restricted": "Unconfirmed", "bank": "In bank"}
     actions = {"remove": "absent", "apply": "active", "restrict": "restricted", "deposit": "bank"}
     destinations = {state: {**actions, "duplicate": state} for state in displays}
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
     return transition_ledger(
         out, lua, runtime, inputs, ROOT / "tests/replay_forever_enhancements.lua",
-        tuple(displays), tuple(destinations["absent"]), lambda start: ["supply-routes", start, build],
+        tuple(displays), tuple(destinations["absent"]),
+        lambda start: ["supply-routes", start, build] + (["aura-first"] if reverse else []),
         fixtures=(SUPPLY_ROUTES, TRANSITION_WALK), publications_required=True, walk_pairs=True,
         destinations=destinations, direct_publications_required=True, settled_display=displays.get)
 
@@ -8870,6 +8901,8 @@ def transitions(out, lua, runtime, inputs):
         fixtures=(*talent_fixtures, NATIVE_TALENT_DRIVER), publications_required=True)
     models = {"by-slot": filters, "availability-lifecycle": lifecycle, "availability-overlays": overlays,
               "supply-routes": supply_transitions(out / "supply-routes", lua, runtime, inputs),
+              "supply-aura-first": supply_transitions(out / "supply-aura-first", lua, runtime, inputs, reverse=True),
+              "raid-filters": raid_filter_transitions(out / "raid-filters", lua, runtime, inputs),
               "filter-strip": filter_strip,
               "native-talent-routes": talent_routes,
               "combat": combat, "workspace": workspace,
@@ -9027,7 +9060,10 @@ def transitions(out, lua, runtime, inputs):
         models["native-auction-paired-listings"] = paired
         tabs = auction_tab_transitions(out / "native-auction-tabs", lua, runtime, inputs, pin, build, auction_fixtures)
         models["native-auction-tabs"] = tabs
-        auction_status = "passed" if all(result["complete"] for result in (auction, workspace, paired, tabs)) else "failed"
+        counts = auction_tab_transitions(out / "native-auction-counts", lua, runtime, inputs, pin, build,
+                                         auction_fixtures, counts=True)
+        models["native-auction-counts"] = counts
+        auction_status = "passed" if all(result["complete"] for result in (auction, workspace, paired, tabs, counts)) else "failed"
     wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
     if wishlist_storage_inputs:
         models["wishlist-storage"] = wishlist_storage_transitions(
@@ -9201,18 +9237,38 @@ def inherited_prepared_seed(case, name, inputs, captured_inputs, field):
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     prior = receipt["inputs"]
     seed = receipt_path.with_name(name)
-    # The two exported Interface trees are identical. Only these historical
-    # Paladin fixtures have separately verified mechanics on the new build.
+    # Only these historical Paladin fixtures have reviewed cross-build inputs.
+    # The installed release and its original save remain the independent oracle.
     prior_client = prior["client"]
     same_client = prior_client == inputs["client"]
     if not same_client:
         if (prior_client != {"branch": "forever", "build": "1.60.1.71346",
                              "commit": "733304ddcbc8d5253be566457fd2e95f59985d76"}
-                or inputs["client"] != {"branch": "forever", "build": "1.60.1.71427",
-                                        "commit": "28a0b3411eda620d36866662e04400b8d27cdd2f"}):
+                or inputs["client"] not in (
+                    {"branch": "forever", "build": "1.60.1.71427", "commit": "28a0b3411eda620d36866662e04400b8d27cdd2f"},
+                    {"branch": "forever", "build": "1.60.1.71619", "commit": "2b3f09328bec9bc7ccc08aa3a15090d0307d86ac"})):
             raise ValueError("No reviewed cross-build comparison fixture")
         proofs = [json.loads((ROOT / f"data/raw/client/forever/runtime-compatibility-{build}.json").read_text())
-                  for build in (71346, 71427)]
+                  for build in (71346, inputs["client"]["build"].rsplit(".", 1)[1])]
+        if inputs["client"]["build"] == "1.60.1.71619":
+            # The sole additional operation is Shaman efficiency. All 288
+            # changed gear records are level-60 items outside these saves.
+            from tools.forever import digest as facts_digest
+            if case not in {"retribution-seed", "protection-seed", "intact-band-seed",
+                            "native-open-60-cold-candidate", "baganator-open-60-cold-candidate"}:
+                raise ValueError("No reviewed Paladin fixture for 71619")
+            updates = proofs[1]["client_item_updates"]
+            if facts_digest(updates) != "558e41abf8f07e5d2ad88c70302a1bb19e51652fbebbf1884b8b1f401c05c124":
+                raise ValueError("Recheck the 71619 equipment changes against the prepared saves")
+            history = seed.read_bytes()
+            changed = updates.keys() - proofs[0]["client_item_updates"].keys()
+            if (any(b"item:" + key.encode() in history for key in changed)
+                    or b"Shadow Oil" in history or b"Frost Oil" in history):
+                raise ValueError("The prepared save uses a changed 71619 item")
+            proofs[1]["client_item_updates"] = {k: updates.get(k) for k in proofs[0]["client_item_updates"]}
+            extra = proofs[1]["tuning"]["operations"].pop()
+            if (extra["profiles"], extra["entry"], extra["effect"]) != (["Shaman/Restoration"], 129389, 0):
+                raise ValueError("Recheck the 71619 tuning scope")
         for field_name in ("profile_traits", "shared_mechanics_digest", "roll_scope_digest", "tuning", "client_item_updates"):
             if proofs[0][field_name] != proofs[1][field_name]:
                 raise ValueError(f"Prepared replay inputs differ for {field_name}")
@@ -9448,6 +9504,19 @@ def inspected_viewport_installation(receipt, inspection):
     return inspection["client_build"]
 
 
+def inherited_viewport_seed(out, lua, package, inputs, seed, build, *, installed):
+    """Use each verified package's own cache format for the same populated history."""
+    guide = (package / "ForeverGuide.lua").read_text(encoding="utf-8")
+    versions = re.findall(r"^local CACHE_VERSION = (\d+)$", guide, re.MULTILINE)
+    if installed and versions == ["11"]:
+        return seed, None
+    if versions != ["12"]:
+        raise ValueError("Unreviewed cache format for the inherited viewport fixture")
+    # Plan 32 resets version 11 once. Re-encode the archived oracle through
+    # the measured package in its own process, never through the other build.
+    return repopulated_fixture(out, lua, package, inputs, seed, {"seed": digest(seed)}, build)
+
+
 def inherited_viewport_performance(out, lua, runtime, inputs):
     """Replay the inherited save on the verified installation and the candidate."""
     configured = os.getenv("BBL_FOREVER_INHERITED_VIEWPORT_FIXTURE")
@@ -9522,11 +9591,12 @@ def inherited_viewport_performance(out, lua, runtime, inputs):
                                      ("candidate", runtime, inputs["commit"], inputs["package"])):
         ledger = out / f"inherited-{role}.csv"
         key = {**evidence, "measured_commit": name, "measured_archive": sha}
-        seed = paths["save"]
-        if role == "candidate":
-            seed, key["prepared_baseline"] = repopulated_fixture(
-                out, lua, runtime, inputs, seed, {"seed": hashes["save"]}, numeric_build)
-            evidence["prepared_baseline"] = key["prepared_baseline"]
+        seed, prepared = inherited_viewport_seed(
+            installed_out if role == "installed" else out, lua, package,
+            {**inputs, "commit": name, "package": sha}, paths["save"], numeric_build, installed=role == "installed")
+        if prepared:
+            key["prepared_baseline"] = prepared
+            evidence["installed_prepared_baseline" if role == "installed" else "prepared_baseline"] = prepared
         result, log = run_once(out, f"inherited-{role}",
                                [lua, driver, "60", "By Slot", seed, "-", ledger, "180",
                                 numeric_build, "-", "default", "reload", package], key,

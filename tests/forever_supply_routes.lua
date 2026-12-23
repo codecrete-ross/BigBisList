@@ -77,8 +77,10 @@ return function(H, ui, stacks, settle, origin)
         aura = nil
         if target == "active" then aura = {spellId=17538, expirationTime=0} end
         if target == "restricted" then aura = {spellId=17538, expirationTime=secret} end
-        if changedBank then H.fireEvent("PLAYERBANKSLOTS_CHANGED",1) end
+        local reverse = arg[5] == "aura-first"
+        if changedBank and not reverse then H.fireEvent("PLAYERBANKSLOTS_CHANGED",1) end
         H.fireEvent("UNIT_AURA", "player",{isFullUpdate=true})
+        if changedBank and reverse then H.fireEvent("PLAYERBANKSLOTS_CHANGED",1) end
         local function sample(phase)
             local observed = read(phase)
             if phase == "settled" then
@@ -120,7 +122,7 @@ return function(H, ui, stacks, settle, origin)
         print("model", "direct", origin, action, current, current)
     end
     restore()
-    if arg[5] == "explore" then
+    if arg[5] == "explore" or arg[5] == "aura-first" then
         current = play(current,"deposit",nil,true)
         local before = scans
         aura = {spellId=17538, expirationTime=0}

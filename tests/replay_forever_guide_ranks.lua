@@ -19,7 +19,7 @@ IsAltKeyDown = function() return alt end
 GetItemQualityColor = nil
 addon.DetectPlayerSpec = function() return "Retribution" end
 local settings = addon:GetAccountDB().profile
-settings.window.width, settings.window.height = 1020, 790
+settings.window.width, settings.window.height = 1160, 790
 settings.window.density, settings.window.inspectorVisible = density, true
 settings.tooltips.compact, settings.tooltips.showAllOnAlt = true, true
 local selection = addon:GetCharacterDB().selection
@@ -46,7 +46,7 @@ end
 ui:Open()
 settle()
 assert(ui:IsInspectorVisible() and ui.inspectorDocked, "The replay needs the docked inspector")
-assert(ui.frame:GetWidth() == ui:GetResizeBounds(), "The replay needs the minimum window width")
+assert(ui.frame:GetWidth() == 1160, "The replay needs the wide window")
 assert(ui:GetSortDropdownText() == "Guide order")
 assert(ui.stickyColumnHeader.columnLayout.stat_rank.label == "Guide rank")
 

@@ -18,9 +18,16 @@ local function duration(seconds)
     if not seconds or seconds <= 0 then return "" end
     return seconds >= 60 and math.ceil(seconds/60).." min" or math.ceil(seconds).." sec"
 end
+local function permanentReview()
+    if not GetBuildInfo then return end
+    local _, client = GetBuildInfo()
+    local _, review = scorer:PermanentEnchantCatalog(client)
+    return review
+end
 local function effect(def)
     if def.effect then
-        local text = def.effect.name_template or ""
+        local review = permanentReview()
+        local text = review and review.labels[tostring(def.applied)] or def.effect.name_template or ""
         return (text:gsub("%$k(%d)", function(i)
             local part = def.effect.effects[tonumber(i)]
             return part and tostring(part[3]) or "?"
@@ -369,6 +376,8 @@ end
 -- Recreate the incoming copy from the base item. Changing only field two
 -- preserves suffixes, gems and the exact variant. Keep the independent oil.
 function scorer:EvaluatePermanentEnchant(state, worn, position, applied)
+    local review = permanentReview()
+    if review and review.unpriced[tostring(applied)] then return end
     local prior = state.gear[position]
     if not prior or prior.link ~= worn.item_link or prior.id ~= worn.item_id then return end
     local link, changed = worn.item_link:gsub("(item:%d+:)%d*:", "%1"..applied..":", 1)
@@ -384,7 +393,8 @@ local function comparisonKey(selection, owned, purpose)
         equipment[slot] = {item.item_link, item.guid, item.temporaryEnchant and item.temporaryEnchant.key}
     end
     local _, version = GetBuildInfo()
-    return rating:SavedInputKey("enhance-v1",version,catalog.source_hotfix,selection.class,selection.spec,
+    local review = permanentReview()
+    return rating:SavedInputKey("enhance-v1",version,review and review.push or catalog.source_hotfix,selection.class,selection.spec,
         purpose,equipment,scorer:GetPlayerTalentSignature(),addon:GetEncounterSignature(),
         addon:GetPlayerRaceName(),UI:GetDefenseSignature(),owned.rangedContainerSignature)
 end
@@ -426,7 +436,7 @@ function UI:PrepareEnchantScores(sections, owned, selection, purpose, build)
     local ok, level = pcall(UnitLevel,"player")
     if not ok or not readable(level) or level ~= 60 then return end
     local _, client = GetBuildInfo()
-    if not readable(client) or tostring(client) ~= catalog.client_build:match("(%d+)$") then return end
+    if not scorer:PermanentEnchantCatalog(client) then return end
     local candidates = {}
     for _, section in ipairs(sections) do
         if section.permanent then

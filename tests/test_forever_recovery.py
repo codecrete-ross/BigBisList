@@ -16,7 +16,7 @@ from tests.test_forever_tooltips import FIXTURE
 from tests.test_forever_guide_performance import SETUP
 from tools.forever_regression import (
     TimingThresholdMiss, adaptive_frame_report, code_unit_ledgers, digest, host_replay_inputs, installed_viewport_delay,
-    inspected_viewport_installation, local_timing_disposition,
+    inherited_viewport_seed, inspected_viewport_installation, local_timing_disposition,
     reviewed_event_owner_exclusions, run_once, transition_ledger,
 )
 from tools.project import ADDON_DIR
@@ -28,6 +28,31 @@ class ForeverRecoveryTests(unittest.TestCase):
         cls.lua = find_lua51()
         if not cls.lua:
             raise RuntimeError("Forever recovery checks require Lua 5.1")
+
+    def test_inherited_viewport_uses_each_packages_own_cache_format(self):
+        with TemporaryDirectory() as temp, patch("tools.forever_regression.repopulated_fixture") as write:
+            root = Path(temp)
+            seed = root / "archived.lua"
+            seed.write_bytes(b"sealed")
+            old = root / "installed"
+            old.mkdir()
+            guide = old / "ForeverGuide.lua"
+            guide.write_text("local CACHE_VERSION = 11\n")
+            args = (root, "lua", old, {"commit": "prior"}, seed, "71309")
+            self.assertEqual(inherited_viewport_seed(*args, installed=True), (seed, None))
+            with self.assertRaises(ValueError):
+                inherited_viewport_seed(*args, installed=False)
+            write.assert_not_called()
+            guide.write_text("local CACHE_VERSION = 12\n")
+            for installed in (True, False):
+                write.reset_mock()
+                self.assertIs(inherited_viewport_seed(*args, installed=installed), write.return_value)
+                write.assert_called_once_with(*args[:-1], {"seed": digest(seed)}, args[-1])
+            for invalid in ("", "local CACHE_VERSION = 13", "local CACHE_VERSION = 11\nlocal CACHE_VERSION = 12"):
+                guide.write_text(invalid)
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    inherited_viewport_seed(*args, installed=True)
+            self.assertEqual(seed.read_bytes(), b"sealed")
 
     def test_patched_viewport_requires_matching_installed_inventory(self):
         files = {"sample": {"bytes": 123}}

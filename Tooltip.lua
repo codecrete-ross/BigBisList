@@ -611,7 +611,7 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
         widgets:AddTooltipSpec(tooltip, row.class, row.spec, spec)
         local raid = prepared.phase == "raid-1"
         local phase = raid and prepared.phase or row.context and row.context.phase or prepared.phase
-        local evidence = not raid and row.guideEvidence or not prepared.discoverySlot and (not prepared.preview or row.result)
+        local evidence = row.guideEvidence or (raid or not prepared.discoverySlot) and (not prepared.preview or row.result)
             and rating:GetPublishedSituations(row.class, row.spec, phase, prepared.itemId, prepared.itemLink, row.result)
         local guideRank = phase ~= LEVELING_PHASE_KEY and evidence and evidence.recommendation and evidence.recommendation.guide_rank
         if phase ~= LEVELING_PHASE_KEY then widgets:AddGuideRecommendation(tooltip, evidence, expanded)
@@ -819,9 +819,10 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         if source then source.rawMatches = rawMatches end
     end
     local guidePreview
-    if not pendingDiscovery and self.ForeverGearRating and (not statBlock or #statBlock.rows == 0) then
+    if (effectivePhaseKey == "raid-1" or not pendingDiscovery) and self.ForeverGearRating and (not statBlock or #statBlock.rows == 0) then
         local context = comparisonContext or live or (not addonTooltip(tooltip) and self:GetTooltipPlayerContext()) or selection
         local class, spec = context.class, context.spec
+        if raidRow then class, spec = row.class, row.spec end
         local phase = effectivePhaseKey == "raid-1" and effectivePhaseKey or context.phase or effectivePhaseKey
         if phase ~= LEVELING_PHASE_KEY and class and spec
             and tooltipSpecEnabled(settings, class, spec) then
@@ -829,7 +830,8 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
             if evidence and evidence.recommendation then guidePreview = {class = class, spec = spec, evidence = evidence} end
         end
     end
-    if #rawMatches == 0 and not statBlock and not guidePreview and not mark and not pendingDiscovery then return end
+    local acquisition = self.isForever and self.UI and self.UI.AcquisitionBrief and self.UI:AcquisitionBrief(itemId, itemLink, true)
+    if #rawMatches == 0 and not statBlock and not guidePreview and not mark and not pendingDiscovery and not acquisition then return end
     if #rawMatches > 0 then
         if step then step(.12) end
         groupedMatches = levelingMode
@@ -849,7 +851,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     return {
         offer = offer, statBlock = statBlock, mark = mark, live = live, selection = selection,
         itemId = itemId, itemLink = itemLink, phase = effectivePhaseKey,
-        guidePreview = guidePreview, preview = preview, discoverySlot = pendingDiscovery,
+        guidePreview = guidePreview, preview = preview, discoverySlot = pendingDiscovery, acquisition = acquisition,
         matches = matches, rawCount = #rawMatches, maxRows = maxRows, expanded = not not showExpanded,
     }
 end
@@ -880,9 +882,17 @@ local function tooltipPresentation(self, prepared, settings, checkpoint)
     else
         tooltip:AddLine("Big BiS List", 1.0, 0.82, 0.28)
     end
+    if prepared.acquisition then tooltip:AddLine(prepared.acquisition, 0.86, 0.88, 0.91, true) end
     if prepared.discoverySlot then
         tooltip:AddLine("Provisional", 1, 0.82, 0.28)
-        tooltip:AddLine(self:DiscoveryExplanation(prepared.discoverySlot, statBlock), 0.86, 0.88, 0.91, true)
+        local note = self:DiscoveryExplanation(prepared.discoverySlot, statBlock)
+        if prepared.acquisition then
+            note = "Unlock requirements unconfirmed."
+            if not statBlock and prepared.discoverySlot ~= "Acquisition" then
+                note = note .. " A comparison requires verified stats and effects."
+            end
+        end
+        tooltip:AddLine(note, 0.86, 0.88, 0.91, true)
     end
     if prepared.updating then
         tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false)
@@ -1029,8 +1039,9 @@ local function publishHover(addon, tooltip, state, settings, immediate, checkpoi
         and rating:GetFrameSpent() + .25 > budget
     local largeExpansion = synchronous and expandedMode and normal and mode ~= normal and #mode.lines > #normal.lines
         and C_Timer and C_Timer.After and (budget <= .5 or constrained) and not terminalNotice
-    if terminalNotice and constrained then
-        -- Retire an exhausted notice without laying out the expanded section again.
+    if constrained and (terminalNotice or firstDraw and not expandedMode) then
+        -- Preserve every colored line immediately when a second compact
+        -- hover in the same frame has too little time for styled layout.
         widgets:SetTooltipTextSection(tooltip, mode.lines, mode.signature, key)
     elseif largeExpansion and state.defenseRecovering and firstDraw then
         widgets:SetTooltipTextSection(tooltip, mode.lines, mode.signature, key)
@@ -1192,7 +1203,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         or state.updating ~= not not ui.ownershipUpdating or state.unverifiedBank ~= unverifiedBank
     if changed then
         stopTooltipWork(state, "tooltip inputs changed")
-        if state.player and player and state.player.guidePhase ~= player.guidePhase then
+        if state.player and player and (state.player.guidePhase ~= player.guidePhase or state.player.raidPresentation ~= player.raidPresentation) then
             addon.Widgets:InvalidateTooltipSection(tooltip)
             oldNormal, oldExpanded = nil, nil
         elseif state.adviceStage == "authored advice" and state.player and player

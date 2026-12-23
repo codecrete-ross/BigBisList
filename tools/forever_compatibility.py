@@ -38,6 +38,13 @@ def scoped_targets(proof: dict) -> list[dict]:
         if (target["client_build"] != build or target["mechanics_source_build"] != proof["mechanics_source_build"]
                 or target["roll_source_build"] != proof["roll_source_build"]):
             raise ValueError("Recheck scoped Forever client compatibility")
+        if equipment := target.get("inputs", {}).get("equipment"):
+            from tools.forever import digest
+            updates = target["client_item_updates"]
+            held = sorted(int(k) for k, v in updates.items() if v.get("stats_unavailable"))
+            if (digest(updates) != equipment["updates_sha256"] or held != equipment["require_native"]
+                    or any(updates[str(k)].get("stats") for k in held)):
+                raise ValueError("Recheck build-specific equipment and native holds")
         targets.append(target)
     return targets
 
@@ -85,7 +92,10 @@ def profile_build_tuning(snapshot: dict, profiles: dict) -> dict:
             if mechanics_digest(base) != update["source_trait_sha256"]:
                 raise ValueError(f"Recheck Forever tuning for talent entry {entry}")
             factors = update["ranks"]
-            if len(factors) != base["max_rank"] or not all(numeric(rank) and 0 <= rank <= 100 for rank in factors):
+            efficiency = (entry, effect) == (129389, 0) and update.get("profiles") == ["Shaman/Restoration"]
+            if (len(factors) != base["max_rank"]
+                    or not all(numeric(rank) and (-100 < rank < 0 if efficiency else 0 <= rank <= 100)
+                               for rank in factors)):
                 raise ValueError(f"Invalid patched ranks for talent entry {entry}")
             for name in update["profiles"]:
                 profile = profiles[name]
@@ -99,7 +109,8 @@ def profile_build_tuning(snapshot: dict, profiles: dict) -> dict:
                     operations.append({"entry": entry, "effect": effect, "kind": "add",
                                        "stats": [update["stat"]], "name": base["name"], "factors": factors,
                                        "reference_factors": [0] * len(factors)})
-                elif index is not None and operations[index]["kind"] == "offhand_damage" and "stat" not in update:
+                elif (index is not None and "stat" not in update
+                      and operations[index]["kind"] == ("efficiency" if efficiency else "offhand_damage")):
                     operation = operations[index]
                     operations[index] = {**operation, "reference_factors": operation["factors"],
                                          "factors": [rank / 100 for rank in factors]}

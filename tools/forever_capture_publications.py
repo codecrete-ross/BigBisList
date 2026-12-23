@@ -28,6 +28,11 @@ def verify(log, spec):
         if kind == "table-publication":
             if len(fields) != 6 or "header" in group:
                 return {"passed": False, "problem": "A captured table publication is malformed or repeated"}
+            if fields[2] != "Item|Wowhead|For you|Where to go|Owned|":
+                return {"passed": False, "problem": "The publisher, personal advice or route column changed"}
+            # Check the new heading first. Compare the original cells under
+            # their original labels against the unchanged 4d9b5e73 oracle.
+            fields[2] = "Item|Guide rank|Where to go|Owned|"
             group["header"] = fields[:-1]
         else:
             if len(fields) != 8:

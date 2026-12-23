@@ -1,5 +1,7 @@
 local H=dofile("tests/lua_ui_harness.lua")
-GetBuildInfo=function() return "1.60.1","71427",nil,16001 end
+local build = arg[2] == "supply-routes" and arg[4] or arg[5] or "71427"
+assert(build == "71427" or build == "71619", "Review the enhancement replay client pin")
+GetBuildInfo=function() return "1.60.1",build,nil,16001 end
 UnitClass=function() return "Paladin","PALADIN" end
 UnitClassBase=function() return "PALADIN" end
 UnitRace=function() return "Human","Human",1 end
@@ -32,6 +34,11 @@ end})
 assert(ui:GetRowSlotDisplay(compact)=="Head")
 local addon, catalog = BigBiSList, BigBiSListData.foreverEnhancements
 local scorer, rating = addon.ForeverScoring, addon.ForeverGearRating
+if build == "71619" then
+    local review=assert(catalog.permanent_builds[build])
+    assert(review.push == 115258 and review.labels["2543"] == "Haste +1%")
+    assert(review.unpriced["2543"] and scorer:EvaluatePermanentEnchant({},nil,1,2543)==nil)
+end
 local scores, jobs, requests, paints, peak = 0, 0, 0, 0, 0
 local score, tag, compare, render = scorer.ScoreLoadout, rating.TagWork, scorer.EvaluatePermanentEnchant, ui.RenderListModel
 scorer.ScoreLoadout=function(...) scores=scores+1; return score(...) end

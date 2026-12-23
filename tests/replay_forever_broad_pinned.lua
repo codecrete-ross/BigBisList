@@ -291,6 +291,9 @@ return function(H, addon, fixture, mode, host)
                 -- Supply a late exact item observation without changing any owned copy.
                 rating:SetCatalogObservation(rating.catalog, lateWeapon.key, lateWeapon)
                 H.fireEvent("ITEM_DATA_LOAD_RESULT", lateWeapon.id, true)
+                -- The host can ask for corners before the queued input job
+                -- sees this observation. Check this draw as well as settlement.
+                if host == "baganator" then open(); observe() end
                 lateAt = frame
             end
             if reopen and present > 0 then prematureBadge = prematureBadge or frame end

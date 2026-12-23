@@ -65,15 +65,48 @@ def display(state):
 ROUTES = {state: {action: destination(state, action) for action in ACTIONS} for state in STATES}
 
 
-def model_text():
-    for origin in STATES:
+def model_text(states=STATES, routes=ROUTES, presentation=display):
+    for origin in states:
         pending, reachable = deque([origin]), {origin}
         while pending:
-            for target in ROUTES[pending.popleft()].values():
+            for target in routes[pending.popleft()].values():
                 if target and target not in reachable:
                     reachable.add(target)
                     pending.append(target)
-        if reachable != set(STATES):
+        if reachable != set(states):
             raise ValueError(f"Disconnected auction tab model from {origin}")
-    return "".join(f"{state}\t{action}\t{target or '-'}\t{display(target or state)}\n"
-                   for state, routes in ROUTES.items() for action, target in routes.items())
+    return "".join(f"{state}\t{action}\t{target or '-'}\t{presentation(target or state)}\n"
+                   for state, actions in routes.items() for action, target in actions.items())
+
+
+def listing_change(state, action):
+    pane, key = state.split("/")
+    _, tab, owned, bids = key
+    if action == "return" and pane != "S":
+        return None
+    pane = {"settings":"S", "return":"L"}.get(action, pane)
+    tab = {"myAuctions":"1", "myBids":"2"}.get(action, tab)
+    owned = {"ownedEmpty":"0", "ownedRefill":"2"}.get(action, owned)
+    bids = {"bidsEmpty":"0", "bidAdded":"1"}.get(action, bids)
+    return f"{pane}/A{tab}{owned}{bids}"
+
+
+class Listings:
+    """Independently vary both server counts with the addon on the list or in Settings."""
+    STATES = tuple(f"{pane}/A{tab}{owned}{bids}" for pane in "LS" for tab in "12"
+                   for owned in "02" for bids in "01")
+    ACTIONS = ("ownedEmpty", "ownedRefill", "bidsEmpty", "bidAdded", "ownedEvent", "bidsEvent",
+               "myAuctions", "myBids", "settings", "return")
+
+    @staticmethod
+    def display(state):
+        tab, owned, bids = state[-3:]
+        return f"{state}/--/-/{owned if tab == '1' else bids}"
+
+    @classmethod
+    def model_text(cls):
+        return model_text(cls.STATES, cls.ROUTES, cls.display)
+
+
+Listings.ROUTES = {state: {action: listing_change(state, action) for action in Listings.ACTIONS}
+                   for state in Listings.STATES}

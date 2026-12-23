@@ -1392,6 +1392,131 @@ assert(rating:CompareOnce(context,item,"item:9479","ring-update",nil,compare).de
 assert(calls==2, "An unknown generation reused a stale calculation")
 """)
 
+    def test_hover_result_survives_partial_writer_and_logout(self):
+        setup = r'''
+local owned=ui:GetOwnedSnapshot()
+local context=rating:GetContext("Paladin","Retribution","LEVELING",49,owned)
+local item=context.catalog.items["9479"]
+local calls=0
+local function ask()
+    local value=rating:CompareOnce(context,item,"item:9479","held-hover",nil,function()
+        calls=calls+1
+        return {delta=34,comparisonTrace={before={},after={},hasEffects=false}}
+    end)
+    assert(value.delta==34 and value.comparisonTrace.before and value.comparisonTrace.after)
+    return value
+end
+'''
+        seed = self.lua_run(setup + r'''
+rating.work={badgePhase="hover"}
+local answer=ask()
+rating.work=nil
+local _,write=next(assert(rating.comparisonWrites))
+assert(write and write.thread)
+local midTrace=false
+for i=1,40 do
+    assert(coroutine.resume(write.thread))
+    assert(coroutine.status(write.thread)=="suspended","no yield inside trace")
+    for level=1,30 do
+        if not debug.getinfo(write.thread,level,"f") then break end
+        local locals={}
+        for n=1,80 do
+            local key,val=debug.getlocal(write.thread,level,n)
+            if not key then break end
+            locals[key]=val
+        end
+        if locals.value==answer.comparisonTrace and locals.field and locals.data and locals.sourceFields then
+            assert(locals.sourceFields~=locals.value and locals.sourceFields[locals.field]==locals.data)
+            midTrace=true
+            break
+        end
+    end
+    if midTrace then break end
+end
+assert(midTrace,"trace writer never yielded after starting iteration")
+answer.comparisonTrace.explanation={raw={strength=7}}
+assert(ask()==answer and calls==1)
+rating:FlushCompletedComparisons()
+assert(not next(rating.comparisonWrites))
+''' + SERIALIZE)
+        self.lua_run(setup+"addon:GetCharacterDB().guideComparisons = "+seed+r'''
+local restored=ask()
+assert(calls==0)
+local explanation=restored.comparisonTrace.explanation
+assert(not explanation,"later hover detail leaked into the earlier snapshot")
+''')
+
+    def test_packed_zone_pruning_preserves_fallback_and_original_ordinals(self):
+        self.lua_run(r'''
+local owned = ui:GetOwnedSnapshot()
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function row(id,paths)
+    local options = paths and {{_path_context={phase=1,paths=paths}}} or {}
+    return {item_id=id,name="Case "..id,access_options=options,zone="Target",slot="Head"}
+end
+local target = {candidate={zone="Other",zones={"Target"}}}
+local other = {candidate={zone="Other",zones={"Other"}}}
+local empty, missing = row(2), row(3,{})
+local rows = {row(1,{other}), empty, missing, row(4,{target}), row(5,{other})}
+rows[5].catalogOnly=true
+rows[6] = row(6,{{candidate={zones={}}}})
+rows[7] = row(7,{{candidate={zones={}}},target})
+rows[8] = row(8,{{candidate={}}})
+local page = {workspaceKey="endgame/By Slot",rows=rows,actions={}}
+local record = assert(rating:SavePreparedPage(owned,"zones",page,inputs,function() return true end))
+local function read()
+    local restored = assert(rating:GetSavedPreparedPage(owned,"zones"))
+    local visible,positions = restored.readZoneRows("Target",nil,1)
+    assert(visible and positions)
+    for i,r in ipairs(visible) do
+        assert(r==restored.readPreparedRow(positions[i]) and r.item_id==positions[i])
+    end
+    return table.concat(positions,",")
+end
+assert(read()=="2,3,4,5,7,8")
+local token
+for i,name in ipairs(record.strings) do if name=="zones" then token="s"..i..";r%d+;" end end
+assert(token)
+for i,n in ipairs(record.nodes) do
+    if type(n)=="string" then record.nodes[i]=n:gsub(token,function(v) return v:gsub("r%d+;","r99999;") end) end
+end
+assert(read()=="1,2,3,4,5,6,7,8","Corrupt zones incorrectly rejected a possible match")
+''')
+
+    def test_prior_acquisition_revision_keeps_comparisons(self):
+        setup = """
+GetBuildInfo = function() return "1.60.1", "71619" end
+local owned = ui:GetOwnedSnapshot()
+local context = rating:GetContext("Paladin", "Retribution", "LEVELING", 49, owned)
+local item = context.catalog.items["9479"]
+local calls = 0
+local function ask()
+    local value = rating:CompareOnce(context,item,"item:9479","source-only",nil,function()
+        calls = calls + 1
+        return {delta=34}
+    end)
+    assert(value.delta == 34)
+    H.settle()
+end
+"""
+        old = self.lua_run(setup + """
+BigBiSListData.guide_index.generation = "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a"
+BigBiSListData.published_gear.signature = "b073df148ac415a4ec1c6eaf75b3959e793f9c3c0ef810a8b227512336a0a5ab"
+BigBiSListData.published_gear.comparison_signature = nil
+ask()
+assert(calls==1)
+""" + SERIALIZE)
+        for _ in range(2):
+            old = self.lua_run(setup + "addon:GetCharacterDB().guideComparisons = " + old + """
+ask()
+assert(calls==0, "A source-only edit invalidated a saved comparison")
+""" + SERIALIZE)
+        self.lua_run(setup + "addon:GetCharacterDB().guideComparisons = " + old + """
+BigBiSListData.guide_index.generation = "unrecognized"
+ask()
+assert(calls==1, "Unexpected compiler identity reused a comparison")
+""")
+
     def test_ironfeather_transition_reuses_numbers_but_refreshes_presentation(self):
         setup = SETUP + """
 GetBuildInfo = function() return "1.60.1", "71427" end
@@ -1477,6 +1602,14 @@ local restored = rating:ReadAdvice(owned, "advice/transition", "band", current)
 assert(restored and restored.notice == "active Guide", "A byte-identical active Guide rebuild discarded advice")
 use("71427", newSource, newCompiler)
 assert(not rating:ReadAdvice(owned, "advice/transition", "band", current), "New client reused an old build identity")
+local priorSource = "254a31db4b54cda91e6306688f9cacd871109d015e7991970ad20369f0750b3f"
+local priorCompiler = "4110593d1c272a4b3cc73ae2e27c0608ed3553961d849d6a3bab5f00923fcfc5"
+use("71427", priorSource, priorCompiler)
+assert(rating:SaveAdvice(owned, "advice/transition", "band", {notice="before patch"}, inputs, current))
+use("71427", newSource, newCompiler)
+assert(rating:ReadAdvice(owned, "advice/transition", "band", current).notice == "before patch")
+use("71619", newSource, newCompiler)
+assert(not rating:ReadAdvice(owned, "advice/transition", "band", current), "Crossed client build")
 ''')
 
     def test_saved_table_can_restore_before_the_advice_index_finishes(self):
@@ -1858,10 +1991,10 @@ assert(records[key] and records[key] ~= damaged, 'The unreadable saved page was 
         build = ADDON_DIR / "build"
         build.mkdir(exist_ok=True)
         with TemporaryDirectory(dir=build) as directory:
-            def replay(view, source, target, variant="default", mode="seed", fps=60, delay_search=False):
+            def replay(view, source, target, variant="default", mode="seed", fps=60, delay_search=False, control="-"):
                 result = subprocess.run(
                     [self.lua, "tests/replay_forever_preparation.lua", str(fps), view,
-                     str(source), str(target), "-", "300", "71139", "-", variant, mode],
+                     str(source), str(target), "-", "300", "71139", "-", variant, mode, "-", "-", control],
                     cwd=ADDON_DIR, capture_output=True, encoding="utf-8", timeout=150,
                     env={**os.environ, "BBL_REMEMBER_SCROLL": "1", "BBL_SAVED_VIEWPORT_REPORT_ONLY": "1",
                          "BBL_DELAY_EXACT_SEARCH": "1" if delay_search else "0"},
@@ -1890,6 +2023,9 @@ assert(records[key] and records[key] ~= damaged, 'The unreadable saved page was 
                         delayed = replay(view, cache, "-", variant, "relog", delay_search=True)
                         self.assertIn("delayed_exact_search=true", delayed)
                         self.assertIn("candidate_scans=0 score_calls=0", delayed)
+                        held = replay(view, cache, "-", variant, "relog", control="guide-before-exact")
+                        self.assertIn("held_lazy_exact=true", held)
+                        self.assertIn("candidate_scans=0 score_calls=0 view_hits=2", held)
                     if view == "Gear Guide" and variant == "default":
                         replay(view, cache, "-", variant, "reload", fps=20)
                         for change in ("gear", "bank", "native", "character", "damaged"):

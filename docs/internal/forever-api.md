@@ -81,6 +81,23 @@ data and hotfixes. The [qualified successor](https://github.com/codecrete-ross/B
 passed installation and independent player-account readback on 71427.
 In-game acceptance remains pending.
 
+On December 22, 2026 Pacific time, two launcher reads and an ordinary-player
+inventory check identified live Forever 1.60.1.71619. The [71427 to 71619
+UI diff](https://github.com/Gethe/wow-ui-source/compare/28a0b3411eda620d36866662e04400b8d27cdd2f...2b3f09328bec9bc7ccc08aa3a15090d0307d86ac)
+changed five Interface files. The 71542 language picker and Camelot subscription
+store override and the 71619 network option are outside the addon's Settings
+callbacks. No generated declaration changed. The [live item API](https://github.com/Gethe/wow-ui-source/blob/2b3f09328bec9bc7ccc08aa3a15090d0307d86ac/Interface/AddOns/Blizzard_APIDocumentationGenerated/ItemDocumentation.lua#L1004-L1073)
+still allows absent stats and uniqueness information. [ReadNative](../../ForeverGearRating.lua#L1135)
+and [ReviewedComparisonFacts](../../ForeverItemDisplays.lua#L442) require readable
+inputs. The new-build replay covers missing, delayed and conflicting reads.
+
+The [1.60.2.71567 PTR](https://github.com/Gethe/wow-ui-source/tree/3b81db7609867165b32032d9bc852a4ef6add27d)
+is a separate reference. Its comparison with live found 109 declaration
+changes and no direct matches to addon calls. Both audits found 51 documented
+qualified API references in 21 authored modules. The guarded
+[reputation fallback](../../UI.lua#L1223) still lacks a matching declaration.
+No PTR scoring or gameplay acceptance follows from the source audit.
+
 ### Spec guide stat reads
 
 The 71346 Camelot character panel sums the combat-rating bonus and corresponding melee, ranged, or spell modifier on the player. The declarations mark those reads and the three Expertise percentage returns secret while unit stats are restricted. The guide checks readability before using the values and labels the hit values as character-panel totals. Main-hand weapon skill uses the equipped weapon's skill-line ID and checks both the returned rank and modifier. The client Skills panel adds the same fields. [Hit consumer](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PaperDollFrameStats.lua#L519-L531) · [Expertise declaration](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_APIDocumentationGenerated/PlayerScriptDocumentation.lua#L455) · [Skill lookup declaration](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_APIDocumentationGenerated/SkillInfoDocumentation.lua#L74) · [Skill mapping and consumer](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_UIPanels_Game/Camelot/SkillsFrame.lua#L262) · [Addon reads](../../ForeverBrowse.lua)

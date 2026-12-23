@@ -1,0 +1,321 @@
+"""Offline cycle fixtures. No provider, remote, activation or upload calls."""
+from copy import deepcopy
+from pathlib import Path, PureWindowsPath
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from tools import forever_guide_updates as updates, forever_release as release
+from tools import forever_raid_guides as raid
+from tools.project import ROOT, load_json
+
+
+class SemanticChanges(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.before = raid.read_snapshot()
+        cls.profile = "Paladin/Holy"
+        cls.original = cls.before["profiles"][cls.profile]["Wowhead"]
+
+    def observe(self, page):
+        incoming = {"phase": "raid-1", "profiles": {self.profile: {"Wowhead": page}}}
+        return updates.merge_raid(self.before, incoming, ROOT)
+
+    def test_grade_only_and_failed_neighbor(self):
+        page = deepcopy(self.original)
+        row = next(r for r in page["claims"] if r["kind"] == "ranked")
+        row["grade"] = "Great"
+        page["sections"] = raid.section_manifest(page)
+        doc, held = self.observe(page)
+        self.assertEqual(len(held), 83)
+        compiled = raid.compile_guides(doc)
+        target = compiled["profiles"][self.profile]["Wowhead"]
+        self.assertEqual(next(r["grade"] for r in target["claims"] if r["kind"]=="ranked"), "Great")
+        self.assertEqual(doc["profiles"][self.profile]["Method"], self.before["profiles"][self.profile]["Method"])
+        self.assertNotEqual(updates.semantic(updates.RAID, doc), updates.semantic(updates.RAID, self.before))
+
+    def test_outfit_metadata_and_numbered_pieces_remain_together(self):
+        profile,publisher,page = next((key,pub,p) for key,providers in self.before["profiles"].items()
+                                      for pub,p in providers.items() if len(p["outfits"])>1)
+        incoming = deepcopy(page)
+        incoming["sections"] = raid.section_manifest(incoming)
+        incoming["outfits"].reverse()
+        incoming["outfits"][0]["name"] = "Six piece configuration"
+        observed = {"profiles":{profile:{publisher:incoming}}}
+        self.assertTrue(raid.compare_sections(self.before, observed)["changed"])
+        doc, _ = updates.merge_raid(self.before,observed,ROOT)
+        compiled = raid.compile_guides(doc)["profiles"][profile][publisher]
+        self.assertEqual(compiled["outfits"][0]["name"],"Six piece configuration")
+        self.assertEqual(compiled["outfits"][0]["number"],page["outfits"][-1]["number"])
+        self.assertEqual(doc["profiles"][profile][publisher]["claims"],page["claims"])
+        incoming["outfits"][0]["number"] = 9999
+        doc, holds = updates.merge_raid(self.before,observed,ROOT)
+        self.assertEqual(doc,self.before)
+        self.assertTrue(any("outfit references" in h["reason"] for h in holds))
+
+    def test_ambiguous_removal_retains_section_while_another_changes(self):
+        page = deepcopy(self.original)
+        first, second = [next(r for r in page["claims"] if r["slot"] == slot and r["kind"] == "ranked")
+                         for slot in ("Head", "Chest")]
+        page["claims"].remove(first)
+        second["grade"] = "Good"
+        page["sections"] = raid.section_manifest(page)
+        doc, held = self.observe(page)
+        changed = doc["profiles"][self.profile]["Wowhead"]
+        self.assertIn(first, changed["claims"])
+        self.assertIn(second, changed["claims"])
+        self.assertTrue(any("identity" in h["reason"] for h in held))
+        self.assertTrue(all(h.get("retry") for h in held))
+        raid.compile_guides(doc)
+
+    def test_evidence_only_and_unverified_link(self):
+        page = deepcopy(self.original)
+        page["revision"] = "date only"
+        page["body"] = "unrelated markup"
+        doc, _ = self.observe(page)
+        self.assertEqual(doc, self.before)
+        row = next(r for r in page["claims"] if r["kind"] == "ranked")
+        row["link"] = "item:226997"
+        page["sections"] = raid.section_manifest(page)
+        doc, held = self.observe(page)
+        self.assertEqual(doc, self.before)
+        self.assertTrue(any("identity" in h["reason"] for h in held))
+
+    def test_order_source_condition_and_enhancement(self):
+        for field, value in (("order", 25), ("conditions", ["Six pieces"]),
+                             ("route", {"links": [["quest", 9002, "Saving the Best for Last"]]})):
+            page = deepcopy(self.original)
+            page["claims"][0][field] = value
+            self.assertNotEqual(updates.visible(page), updates.visible(self.original))
+        page = deepcopy(self.original)
+        page["claims"][0], page["claims"][1] = page["claims"][1], page["claims"][0]
+        self.assertNotEqual(updates.visible(page), updates.visible(self.original))
+        before = {"sections":[{"heading":"Enchants", "tables":[{"rows":[[{"links":[{"id":1},{"id":2}]}]]}]}]}
+        after = deepcopy(before)
+        after["sections"][0]["tables"][0]["rows"][0][0]["links"].reverse()
+        self.assertNotEqual(updates.visible(before), updates.visible(after))
+        after = deepcopy(before)
+        after["sections"][0]["tables"][0]["rows"][0][0]["text_digest"] = "noise"
+        self.assertEqual(updates.visible(before), updates.visible(after))
+
+    def test_pre_raid_and_branch_pin(self):
+        before = load_json(ROOT / updates.PRE)
+        page = deepcopy(before["sources"][0])
+        page["claims"][0]["grade"] = "Great"
+        merged, _ = updates.merge_pre(before, {"sources": [page]}, ROOT)
+        self.assertEqual(merged["sources"][0]["claims"][0]["grade"], "Great")
+        self.assertEqual(before["sources"][1:], merged["sources"][1:])
+        with TemporaryDirectory() as folder:
+            out = Path(folder)
+            updates.save(out / "guide-delta.json", {"base": "a", "inputs": {updates.PRE:merged}})
+            with self.assertRaisesRegex(ValueError, "repin"):
+                updates.read_delta(out, "b")
+
+    def test_release_scope_is_positive(self):
+        for path in (updates.PRE, updates.RAID, updates.ENHANCE, release.CANONICAL+"enhancements.json"):
+            self.assertTrue(release.allowed_data(path), path)
+        for key, module in ((updates.PRE, updates.guides), (updates.RAID, updates.raid),
+                            (updates.ENHANCE, updates.enhancements)):
+            windows = PureWindowsPath(module.SNAPSHOT)
+            self.assertEqual(key, windows.as_posix())
+            self.assertFalse(release.allowed_data(str(windows)))
+        self.assertIn("EnhancementsForever.lua", release.PAYLOADS)
+        for path in ("new_policy", "enhancement_review", "published_gear", "attribute_conversions",
+                     "acquisition_reviews", "raid_progression", "runtime_compatibility", "leveling_rules"):
+            self.assertFalse(release.allowed_data(release.CANONICAL+path+".json"), path)
+        self.assertFalse(release.allowed_data("data/raw/forever-guides/private.json"))
+        self.assertFalse(release.allowed_data("data/raw/wowhead/forever/../other.json"))
+
+    def test_reordered_rings_and_preserved_neighbor_sections(self):
+        profile = "Paladin/Protection"
+        page = deepcopy(self.before["profiles"][profile]["Wowhead"])
+        rings = [r for r in page["claims"] if r["slot"]=="Ring" and r.get("outfit")==1]
+        self.assertEqual(len(rings),2)
+        # Each physical copy, order and position are independently checked.
+        a,b = rings
+        for field in ("order","positions"):
+            a[field],b[field] = b[field],a[field]
+        page["sections"] = raid.section_manifest(page)
+        current, held = updates.merge_raid(self.before,{"profiles":{profile:{"Wowhead":page}}},ROOT)
+        self.assertEqual(len(held),83)
+        self.assertEqual(page["claims"],current["profiles"][profile]["Wowhead"]["claims"])
+        self.assertNotEqual(updates.semantic(updates.RAID,self.before),updates.semantic(updates.RAID,current))
+
+    def test_no_release_for_changed_proof_only(self):
+        from tools.forever_publication import change_notes
+        evidence = dict(name="Cloth",sha256="a"*64,facts=[dict(method="drop",name="Spider")])
+        prior = {"items":{},"assertions":{"1":evidence}}
+        newer = deepcopy(prior)
+        newer["assertions"]["1"]["sha256"] = "b"*64
+        self.assertFalse(change_notes(prior,newer))
+        newer["assertions"]["1"]["facts"][0]["name"] = "Beetle"
+        self.assertTrue(change_notes(prior,newer))
+
+    def test_unchanged_id_source_flows_through_collector_and_publication(self):
+        import json
+        from tools import forever_publication as public, forever_collector as collector
+        page = deepcopy(self.original)
+        row = next(r for r in page["claims"] if r["kind"]=="ranked" and r.get("route"))
+        row["route"] = {"links":[["quest",713,"New quest"]],"facts":[dict(method="quest",entity=713,name="New quest")]}
+        page["sections"] = raid.section_manifest(page)
+        with TemporaryDirectory() as directory:
+            run = Path(directory)
+            updates.save(run / "raid-candidate.json",{"profiles":{self.profile:{"Wowhead":page}}})
+            report = updates.stage(ROOT,run,run,{"raid_guides":{"changed":[self.profile]}}, "first")
+            self.assertEqual(report["inputs"],[updates.RAID])
+            checked = updates.read_delta(run,"first")
+            self.assertEqual(collector.candidate(ROOT,run,run,"first",load_json(ROOT/collector.CATALOG))["status"],
+                             "qualification adapters required")
+            with self.assertRaisesRegex(ValueError,"repin"):
+                collector.candidate(ROOT,run,run,"next",load_json(ROOT/collector.CATALOG))
+            def blob(root,sha,name):
+                return json.dumps(checked[name]).encode() if name in checked and sha=="integration" else (root/name).read_bytes()
+            with patch.object(release,"blob",side_effect=blob):
+                cycle = dict(inputs=[updates.RAID],base="first",commit="integration")
+                self.assertEqual(public.guide_changes(ROOT,"main",cycle,[]),checked)
+                self.assertFalse(public.guide_changes(ROOT,"integration",cycle,[]))
+
+    def test_release_replays_only_changed_sections_on_main(self):
+        current,base,after = (deepcopy(self.before) for _ in range(3))
+        def row(data,slot):
+            return next(r for r in data["profiles"][self.profile]["Wowhead"]["claims"]
+                        if r["kind"]=="ranked" and r["slot"]==slot)
+        for doc in (base,after):
+            row(doc,"Head")["grade"]="Unrelated development change"
+        row(current,"Chest")["grade"]="Published correction"
+        row(after,"Chest")["grade"]="Conflicting edit"
+        row(after,"Back")["grade"]="Great"
+        held = []
+        output = updates.publication_input(updates.RAID,current,base,after,held)
+        self.assertEqual(row(output,"Head"),row(self.before,"Head"))
+        self.assertEqual(row(output,"Chest")["grade"],"Published correction")
+        self.assertEqual(row(output,"Back")["grade"],"Great")
+        self.assertEqual(len(held),1)
+        raid.compile_guides(output)
+
+    def test_availability_outlives_crash_and_waits_for_prior_ingestion(self):
+        import json
+        from tools import forever_publication as public
+        first,second = "a"*40,"b"*40
+        parents = {first:"0"*40,second:first}
+        def git(root,*args):
+            return parents[args[-1]]
+        def ancestor(root,old,new):
+            return old==new or (old,new)==(first,second)
+        with TemporaryDirectory() as directory, patch.object(public.weekly,"git_text",side_effect=git), \
+                patch.object(release,"is_ancestor",side_effect=ancestor), \
+                patch.object(release,"blob",return_value=b'{"name":"frozen"}'):
+            folder = Path(directory)
+            updates.save(folder/"first-launch.json",dict(tag="0.16.0"))
+            report = {"staged_snapshots":[dict(file="snapshots/a.json",target=release.CANONICAL+"guide_routes.json")]}
+            public.freeze_cycle(ROOT,folder,parents[first],first,[updates.RAID])
+            public.freeze_cycle(ROOT,folder,parents[second],second,[],report)
+            self.assertIsNone(public.pending_cycle(ROOT,folder,"0"*40,"0.16.0"))
+            self.assertEqual(public.pending_cycle(ROOT,folder,second,"0.16.0")["commit"],first)
+            report["staged_snapshots"].clear()
+            updates.save(folder/"queue"/first/"complete.json",dict(status="ingested"))
+            self.assertEqual(public.pending_cycle(ROOT,folder,second,"0.16.0")["commit"],second)
+            self.assertEqual(load_json(folder/"queue"/second/"snapshots/a.json"),{"name":"frozen"})
+            updates.save(folder/"queue"/second/"integration.json",report)
+            with self.assertRaisesRegex(ValueError,"changed"):
+                public.pending_cycle(ROOT,folder,second,"0.16.0")
+
+    def test_replay_ready_and_submitted_checkpoints(self):
+        from tools import forever_publication as daily
+        commit, tag, head = "a"*40, "0.16.0", "b"*40
+        ready = dict(status="ready", tree="tree", base=head, cycle=commit, commit="c"*40)
+        submitted = dict(ready, status="submitted", number=1)
+        pr = dict(headRefOid=ready["commit"], state="OPEN", autoMergeRequest={"enabled":True})
+        for interrupted in (False, True):
+            with (TemporaryDirectory() as temp,
+                  patch.object(daily.weekly,"fetch_main",return_value=head),
+                  patch.object(daily,"baseline",return_value=tag),
+                  patch.object(daily,"controls",return_value={daily.BASELINE:tag,daily.SWITCH:"true"}),
+                  patch.object(daily.weekly,"gh_json",side_effect=[{"login":"tester"},pr]*2),
+                  patch.object(daily.weekly,"submit",return_value=dict(submitted)) as submit):
+                directory = Path(temp)/"publication"
+                updates.save(directory/"active.json",ready)
+                updates.save(directory/"weekly.json",submitted if interrupted else ready)
+                for _ in range(2):
+                    result = daily.run(ROOT,Path(temp),"2026-12-23",revision=commit)
+                    self.assertEqual(result,submitted)
+                    self.assertEqual(load_json(directory/"active.json"),submitted)
+                self.assertEqual(submit.call_count, int(not interrupted))
+
+    def test_replay_snapshot_conflict_keeps_independent_evidence(self):
+        from tools import forever_publication as daily
+        paths = [release.CANONICAL+s+".json" for s in ("guide_routes","item_stats","comparison_item_stats","bis_lists")]
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            entries = [dict(file="snapshots/"+str(i)+".json",target=p) for i,p in enumerate(paths)]
+            report = {"staged_snapshots":entries}
+            updates.save(folder/"integration.json",report)
+            for item in entries:
+                updates.save(folder/item["file"],{"target":item["target"]})
+            cycle = dict(base="a"*40,commit="b"*40,facts=updates.digest(report))
+            held = []
+            with patch.object(release,"changed_paths",side_effect=[set(paths[:3]),set(paths[1:3]),{paths[0],paths[2],paths[3]}]):
+                result = daily.snapshot_changes(ROOT,folder,"c"*40,cycle,held)
+            self.assertEqual([r["target"] for r in held],[paths[2]])
+            self.assertEqual(load_json(result/"integration.json")["staged_snapshots"],entries[:1])
+            self.assertEqual(load_json(result/entries[0]["file"]),{"target":paths[0]})
+            self.assertEqual(load_json(folder/"integration.json"),report)
+
+    def test_replay_disputed_outfit_keeps_old_name_and_all_pieces(self):
+        page = deepcopy(self.original)
+        page["outfits"][0]["name"] = "Changed set"
+        claims = [r for r in page["claims"] if r.get("outfit")]
+        claims[0]["item"] += 1000000
+        claims[1]["grade"] = "Great"
+        next(r for r in page["claims"] if r["kind"]=="ranked")["grade"] = "Great"
+        page["sections"] = raid.section_manifest(page)
+        held = []
+        merged = updates.merge_sections(self.original,page,held,tier=True)
+        self.assertTrue(held)
+        self.assertEqual(merged["outfits"],self.original["outfits"])
+        self.assertEqual([r for r in merged["claims"] if r.get("outfit")],
+                         [r for r in self.original["claims"] if r.get("outfit")])
+        self.assertEqual(next(r for r in merged["claims"] if r["kind"]=="ranked")["grade"],"Great")
+
+    def test_replay_held_cycle_does_not_block_next_change(self):
+        from tools import forever_publication as daily
+        first,second,main = "a"*40,"b"*40,"c"*40
+        tag = "0.16.0"
+        parents = {first:"0"*40,second:first}
+        with (TemporaryDirectory() as temp, patch.object(daily.weekly,"fetch_main",return_value=main),
+              patch.object(daily,"baseline",return_value=tag),
+              patch.object(daily.weekly,"git_text",side_effect=lambda root,*args:parents[args[-1]]),
+              patch.object(release,"is_ancestor",side_effect=lambda root,x,y:x==y or (x,y)==(first,second)),
+              patch.object(daily,"prepare",return_value={"status":"unchanged","held":[{"reason":"advanced"}]})):
+            folder = Path(temp)/"publication"
+            updates.save(folder/"first-launch.json",dict(tag=tag))
+            for sha in (first,second):
+                daily.freeze_cycle(ROOT,folder,parents[sha],sha,[updates.RAID])
+            result = daily.run(ROOT,Path(temp),"2026-12-23",revision=second)
+            self.assertEqual(result["status"],"followup")
+            self.assertEqual(load_json(folder/"queue"/first/"review.json")["held"],[{"reason":"advanced"}])
+            self.assertEqual(daily.pending_cycle(ROOT,folder,second,tag)["commit"],second)
+
+    def test_replay_moving_main_requires_rebuild_and_journal_must_match(self):
+        from tools import forever_publication as daily
+        tag, cycle, base, new = "0.16.0","d"*40,"a"*40,"b"*40
+        ready = dict(status="ready", tree="tree", commit="c"*40, base=base, cycle=cycle)
+        with (TemporaryDirectory() as temp,
+              patch.object(daily.weekly,"fetch_main",return_value=new),
+              patch.object(daily,"baseline",return_value=tag),
+              patch.object(daily,"controls",return_value={daily.BASELINE:tag,daily.SWITCH:"true"}),
+              patch.object(daily.weekly,"gh_json",return_value={"login":"tester"}),
+              patch.object(daily.weekly,"submit") as submit):
+            directory = Path(temp)/"publication"
+            updates.save(directory/"active.json",ready)
+            updates.save(directory/"weekly.json",dict(ready,cycle="e"*40))
+            with self.assertRaisesRegex(ValueError,"journal"):
+                daily.run(ROOT,Path(temp),"2026-12-23",revision=cycle)
+            updates.save(directory/"weekly.json",ready)
+            self.assertEqual(daily.run(ROOT,Path(temp),"2026-12-23",revision=cycle)["status"],"followup")
+            self.assertEqual(load_json(directory/"active.json")["status"],"repin")
+            with (patch.object(daily,"pending_cycle",side_effect=[dict(commit=cycle),None]),
+                  patch.object(daily,"prepare",return_value={"status":"unchanged"}) as prepare):
+                self.assertEqual(daily.run(ROOT,Path(temp),"2026-12-23",revision=cycle)["status"],"unchanged")
+                self.assertEqual(prepare.call_args.args[2],new)
+            submit.assert_not_called()

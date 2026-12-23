@@ -5,7 +5,7 @@ return function(H, addon, ui, publications, display, verify, reply, changeEquipm
     local settings = {L = "S", C = "T", S = "S", T = "T"}
     local back = {C = "L", S = "L", T = "C"}
     local labels = {S = "Back to BiS List", T = "Back to comparison"}
-    local finishing, columns = "Finishing display", "Item|Guide rank|Where to go|Owned|"
+    local finishing, columns = "Finishing display", "Item|Wowhead|For you|Where to go|Owned|"
     local status = {P = "18718,22334/Checking available upgrades…", R = "18718/1 result",
         F = "18718,22334/Availability could not be checked."}
     for pane in ("LCST"):gmatch(".") do

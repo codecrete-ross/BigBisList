@@ -115,7 +115,7 @@ return function(evidence, item, owner, enter, leave, start)
         for _, button in ipairs(ui.stickyColumnHeader.columnButtons) do
             if button:IsVisible() then columns[#columns + 1] = button.label:GetText() end
         end
-        assert(table.concat(columns, "|") == "Item|Guide rank|Where to go|Owned|",
+        assert(table.concat(columns, "|") == "Item|Wowhead|For you|Where to go|Owned|",
             "A connected By Slot publication changed its visible columns")
         if tableSerial ~= ui.renderModelSerial then
             local rows = {}

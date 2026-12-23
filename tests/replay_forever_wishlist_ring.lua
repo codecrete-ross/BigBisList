@@ -197,7 +197,7 @@ local function read()
             tostring(ui.contentHeaderHost:IsVisible()), table.concat(columns, "|")}, "\t"))
         local bySlot = page == "B" and ui.tabButtons["By Slot"].selected and not ui.tabButtons.Wishlist.selected
             and ui.stickyHeaderMode == "phase" and ui.searchBox:GetText() == tostring(band)
-            and table.concat(columns, "|") == "Item|Guide rank|Where to go|Owned|"
+            and table.concat(columns, "|") == "Item|Wowhead|For you|Where to go|Owned|"
         local wishlist = page == "W" and ui.tabButtons.Wishlist.selected and not ui.tabButtons["By Slot"].selected
             and ui.stickyHeaderMode == "wishlist" and ui.searchBox:GetText() == ""
             and table.concat(columns, "|") == "Item|Recommendation|Where to go|Owned|"

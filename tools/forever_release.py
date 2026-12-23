@@ -15,7 +15,7 @@ VERSION = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)")
 CONFIG_VERSION = re.compile(r'^([ \t]*version[ \t]*=[ \t]*")(\d+\.\d+\.\d+)("[ \t]*\r?$)', re.M)
 PAYLOAD = "DataForever.lua"
 GUIDE_PAYLOAD = "GuideDataForever.lua"
-PAYLOADS = {PAYLOAD, GUIDE_PAYLOAD, "GuideRanksForever.lua", "PublishedGearForever.lua"}
+PAYLOADS = {PAYLOAD, GUIDE_PAYLOAD, "GuideRanksForever.lua", "PublishedGearForever.lua", "EnhancementsForever.lua"}
 CANONICAL = "data/canonical/forever/"
 LIVE_ACCEPTANCE = CANONICAL + "live_acceptance.json"
 DATA_PREFIXES = (CANONICAL, "data/raw/forever/", "data/raw/wowhead/forever/")
@@ -23,6 +23,7 @@ METADATA = {"CHANGELOG.md", "Config.lua", "README.md", "RELEASE_NOTES.md"}
 POLICY = {CANONICAL + name + ".json" for name in (
     "classes", "phases", "leveling_rules", "leveling_scoring_profiles", "racial_modifiers",
     "scoring_model", "scoring_profiles", "reviewed_builds", "effect_benchmarks",
+    "acquisition_reviews", "enhancement_review", "published_gear", "attribute_conversions", "raid_progression",
     "published_build_scoring", "guide_item_reviews", "guide_source_reviews", "bis_variant_reviews",
     "overrides", "scrape_manifest", "school_damage_review", "stat_advice_review", "stat_arithmetic_review",
     "stat_weight_review", "purpose_review", "runtime_compatibility", "spell_effect_review", "gear_effect_index", "gear_effect_rules",
@@ -88,7 +89,13 @@ def patch_version(previous: str) -> str:
 
 
 def allowed_data(path: str) -> bool:
-    return (path not in POLICY and path.endswith(".json") and path.startswith(DATA_PREFIXES)
+    inputs = {CANONICAL + key + ".json" for key in (
+        "items", "item_stats", "item_variants", "comparison_item_stats", "guide_equipment", "guide_routes",
+        "leveling_items", "leveling_item_stats", "leveling_gear", "leveling_availability", "leveling_audit",
+        "leveling_candidate_audit", "leveling_recommendations", "leveling_ranking_history", "enhancements",
+        "bis_lists", "recommendation_audit", "raid_guides", "discovery", "evidence", "retry_ledger")}
+    inputs.update({"data/raw/forever-guides/recommendations.json", "data/raw/forever-guides/enhancement-guides.json"})
+    return (path not in POLICY and path.endswith(".json") and (path in inputs or path.startswith(DATA_PREFIXES[1:]))
             and all(part and not part.startswith(".") and ":" not in part and "\\" not in part
                     for part in path.split("/")))
 

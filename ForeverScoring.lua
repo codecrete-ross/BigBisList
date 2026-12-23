@@ -864,7 +864,7 @@ function Scoring:TemporaryWeaponEnchantRule(id)
     if not rule or not rule.temporary_weapon then return end
     local _, build
     if GetBuildInfo then _, build = GetBuildInfo() end
-    if effectBuildMatches(model, build) then return rule end
+    if effectBuildMatches(model, build) then return byId(rule.build_overrides, tonumber(build)) or rule end
 end
 
 function Scoring:TemporaryWeaponDamageRange(rule, level)
@@ -1639,6 +1639,15 @@ function Scoring:SelectItemEffectVersion(item, build)
     if resolved then item.effect_rules = resolved end
 end
 
+function Scoring:PermanentEnchantCatalog(build)
+    local catalog = BigBiSListData.foreverEnhancements
+    if not (catalog and build and readable(build)) then return end
+    local version = tostring(build)
+    if version == catalog.client_build:match("(%d+)$") then return catalog end
+    local review = catalog.permanent_builds and catalog.permanent_builds[version]
+    if review then return catalog, review end
+end
+
 function Scoring:GetFlatEnchantTuning(id, build)
     local model = BigBiSListData and BigBiSListData.character_scoring
     local version = byId(model and model.build_tuning, build)
@@ -1687,9 +1696,9 @@ function Scoring:GetExactStats(itemId, stats, link)
         if id ~= 0 then
             local adjustment = index == 2 and self:GetFlatEnchantTuning(id, tonumber(build))
             local modifier = adjustment and adjustment.stats or byId(index == 2 and model.enchants or model.gems, id)
-            local catalog = BigBiSListData.foreverEnhancements
-            if not modifier and index == 2 and catalog and tonumber(catalog.client_build:match("(%d+)$")) == tonumber(build) then
-                modifier = catalog.flat[tostring(id)]
+            if not modifier and index == 2 then
+                local catalog = self:PermanentEnchantCatalog(build)
+                modifier = catalog and catalog.flat[tostring(id)]
             end
             local rule = index == 2 and effectBuildMatches(model, build)
                 and byId(model.enchant_rules, id)
