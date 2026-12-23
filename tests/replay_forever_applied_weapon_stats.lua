@@ -195,11 +195,12 @@ local function testLocalStats()
     scenario.effect_benchmark = {class = "Rogue", magic = 1, melee = 1}
     local frost = assert(scoring:TemporaryWeaponEnchantRule(26))
     local _, _, applied = score(weapon(stats, 26, 15), weapon(stats, 2627, 30))
-    close(applied[16][frost.label].damage_per_proc, 41.5 + .269 * 24,
-        "a shorter Frost Oil window gets the full spell power while both oils are active")
+    local coefficient = arg[3] == "71619" and 0 or .269
+    close(applied[16][frost.label].damage_per_proc, 41.5 + coefficient * 24,
+        "a shorter Frost Oil window applies the build coefficient to the full overlap")
     local _, _, partial = score(weapon(stats, 26, 30), weapon(stats, 2627, 15))
-    close(partial[16][frost.label].damage_per_proc, 41.5 + .269 * 12,
-        "a longer Frost Oil window gets spell power for the measured overlap")
+    close(partial[16][frost.label].damage_per_proc, 41.5 + coefficient * 12,
+        "a longer Frost Oil window applies the build coefficient only during overlap")
 end
 
 if name == "fire" then testLocalStats() end

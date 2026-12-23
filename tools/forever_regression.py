@@ -9201,18 +9201,38 @@ def inherited_prepared_seed(case, name, inputs, captured_inputs, field):
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     prior = receipt["inputs"]
     seed = receipt_path.with_name(name)
-    # The two exported Interface trees are identical. Only these historical
-    # Paladin fixtures have separately verified mechanics on the new build.
+    # Only these historical Paladin fixtures have reviewed cross-build inputs.
+    # The installed release and its original save remain the independent oracle.
     prior_client = prior["client"]
     same_client = prior_client == inputs["client"]
     if not same_client:
         if (prior_client != {"branch": "forever", "build": "1.60.1.71346",
                              "commit": "733304ddcbc8d5253be566457fd2e95f59985d76"}
-                or inputs["client"] != {"branch": "forever", "build": "1.60.1.71427",
-                                        "commit": "28a0b3411eda620d36866662e04400b8d27cdd2f"}):
+                or inputs["client"] not in (
+                    {"branch": "forever", "build": "1.60.1.71427", "commit": "28a0b3411eda620d36866662e04400b8d27cdd2f"},
+                    {"branch": "forever", "build": "1.60.1.71619", "commit": "2b3f09328bec9bc7ccc08aa3a15090d0307d86ac"})):
             raise ValueError("No reviewed cross-build comparison fixture")
         proofs = [json.loads((ROOT / f"data/raw/client/forever/runtime-compatibility-{build}.json").read_text())
-                  for build in (71346, 71427)]
+                  for build in (71346, inputs["client"]["build"].rsplit(".", 1)[1])]
+        if inputs["client"]["build"] == "1.60.1.71619":
+            # The sole additional operation is Shaman efficiency. All 288
+            # changed gear records are level-60 items outside these saves.
+            from tools.forever import digest as facts_digest
+            if case not in {"retribution-seed", "protection-seed", "intact-band-seed",
+                            "native-open-60-cold-candidate", "baganator-open-60-cold-candidate"}:
+                raise ValueError("No reviewed Paladin fixture for 71619")
+            updates = proofs[1]["client_item_updates"]
+            if facts_digest(updates) != "558e41abf8f07e5d2ad88c70302a1bb19e51652fbebbf1884b8b1f401c05c124":
+                raise ValueError("Recheck the 71619 equipment changes against the prepared saves")
+            history = seed.read_bytes()
+            changed = updates.keys() - proofs[0]["client_item_updates"].keys()
+            if (any(b"item:" + key.encode() in history for key in changed)
+                    or b"Shadow Oil" in history or b"Frost Oil" in history):
+                raise ValueError("The prepared save uses a changed 71619 item")
+            proofs[1]["client_item_updates"] = {k: updates.get(k) for k in proofs[0]["client_item_updates"]}
+            extra = proofs[1]["tuning"]["operations"].pop()
+            if (extra["profiles"], extra["entry"], extra["effect"]) != (["Shaman/Restoration"], 129389, 0):
+                raise ValueError("Recheck the 71619 tuning scope")
         for field_name in ("profile_traits", "shared_mechanics_digest", "roll_scope_digest", "tuning", "client_item_updates"):
             if proofs[0][field_name] != proofs[1][field_name]:
                 raise ValueError(f"Prepared replay inputs differ for {field_name}")

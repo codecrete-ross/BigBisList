@@ -48,6 +48,15 @@ class RaidGuideEvidence(unittest.TestCase):
                     compile_guides(bad)
 
 
+    def test_native_extension_is_bound_to_the_reviewed_rows(self):
+        from tools.forever_published_gear import digest
+        evidence = read_snapshot()
+        self.assertTrue(compile_guides(evidence)["nativeBuilds"]["71619"])
+        evidence["items"]["278500"]["native_check"]["armor"] += 1
+        evidence["item_review"] = digest([evidence["client"], evidence["items"]])
+        with self.assertRaisesRegex(ValueError, "Recheck exact native"):
+            compile_guides(evidence)
+
     def test_independent_section_recovery(self):
         baseline = read_snapshot()
         with TemporaryDirectory() as directory:
@@ -216,6 +225,8 @@ assert(type(swap.delta)=="number")
 attributes.ITEM_MOD_HOLY_DAMAGE_DONE_SHORT=nil
 assert(not observe(), "partial stats reached the scorer")
 attributes.ITEM_MOD_HOLY_DAMAGE_DONE_SHORT=24
+current="71619"
+assert(observe(), "unchanged exact native item lost on verified build")
 current="71542"
 assert(not observe(), "unsupported export accepted")
 current="71427"

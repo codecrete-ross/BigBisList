@@ -27,7 +27,8 @@ local function character(key, actor, id, chosenLevel, chosenRanks)
 end
 
 local buildOrder = {71139, 71309}
-if liveBuild == 71427 then buildOrder[#buildOrder + 1] = 71346 end
+if liveBuild >= 71427 then buildOrder[#buildOrder + 1] = 71346 end
+if liveBuild == 71619 then buildOrder[#buildOrder + 1] = 71427 end
 if liveBuild ~= 71139 and liveBuild ~= 71309 then buildOrder[#buildOrder + 1] = liveBuild end
 local testedBuilds = {unpack(buildOrder)}
 testedBuilds[#testedBuilds + 1] = 79999
@@ -82,7 +83,7 @@ for _, key in ipairs({"Paladin/Protection", "Paladin/Retribution"}) do
     end
 end
 
-if liveBuild == 71346 or liveBuild == 71427 then
+if liveBuild == 71346 or liveBuild == 71427 or liveBuild == 71619 then
     local removed = 129646
     local node = (model.traits[removed] or model.traits[tostring(removed)]).node_id
     for _, key in ipairs({"Hunter/Beast mastery", "Hunter/Marksmanship", "Hunter/Survival"}) do
@@ -147,6 +148,25 @@ for _, version in ipairs(buildOrder) do
     character("Shaman/Enhancement", {"Orc", "Horde"}, 2, 60, table.concat(ranks, ","))
     local shaman = assert(scoring:GetContext(class, spec, "pre_raid", level, {live = true}))
     assert(shaman.ranks[129401] == 5 and shaman.profile.weapon_speed_proc.spell == 408498)
+    local healing = model.profiles["Shaman/Restoration"]
+    local healingRanks = {}
+    for _, entry in ipairs(healing.entries) do healingRanks[#healingRanks + 1] = entry == 129389 and 5 or 0 end
+    character("Shaman/Restoration", {"Orc", "Horde"}, 2, 60, table.concat(healingRanks, ","))
+    local resto = assert(scoring:GetContext(class, spec, "pre_raid", level, {live = true}))
+    local tidal = assert(operation(resto, 129389, "efficiency"))
+    for rank = 1, 5 do
+        close(tidal.factors[rank], -rank * (build == 71619 and 2 or 1) / 100)
+    end
+    rating.catalog = nil
+    local blade = assert(rating:GetPublishedFacts("272452"))
+    assert(blade.stats.stamina == (build == 71619 and 14 or 2))
+    close(blade.stats.dps, build == 71619 and 49.66 or 47.24)
+    local disputed = rating:GetCatalog(BigBiSListData.stat_rank).items["272520"]
+    if build == 71619 then
+        assert(disputed.stats_unavailable and not next(disputed.stats), "disputed Armor was priced")
+    else
+        assert(disputed.stats.armor, "the prior client lost its reviewed Armor")
+    end
     local maelstrom = operation(shaman, 129401, "add")
     if build >= 71309 then
         assert(maelstrom and maelstrom.factors[1] == 1 and maelstrom.factors[5] == 9)
@@ -156,18 +176,18 @@ for _, version in ipairs(buildOrder) do
     end
 end
 
-if liveBuild == 71346 or liveBuild == 71427 then
+if liveBuild == 71346 or liveBuild == 71427 or liveBuild == 71619 then
     local oldReview, newReview
     for _, version in ipairs(testedBuilds) do
         build, rating.catalog = version, nil
-        local buildKnown, patched = build ~= 79999, build == 71346 or build == 71427
+        local buildKnown, patched = build ~= 79999, build == 71346 or build == 71427 or build == 71619
         if buildKnown then
             for _, id in ipairs({"226772", "226881"}) do
                 local set = assert(rating:GetPublishedFacts(id).effect_set)
                 local found = 0
                 for _, bonus in ipairs(set.bonuses) do
                     if bonus.spell_id == 14049 or bonus.spell_id == 30772 then
-                        assert(bonus.spell_id == (build == 71427 and 30772 or 14049))
+                        assert(bonus.spell_id == ((build == 71427 or build == 71619) and 30772 or 14049))
                         assert(bonus.pieces == 6 and bonus.stats.attack_power == 40)
                         found = found + 1
                     end
@@ -239,7 +259,12 @@ for _, version in ipairs(testedBuilds) do
         activeID, seconds = tonumber(id), 180
         local active = rating:ReadTemporaryWeaponEnchants(equipped).MainHand
         assert(active and active.unreadable == (build == 79999), id)
-        local available = scoring:TemporaryWeaponEnchantRule(activeID) == rule
+        local selected = scoring:TemporaryWeaponEnchantRule(activeID)
+        local expected = rule.build_overrides and (rule.build_overrides[build] or rule.build_overrides[tostring(build)]) or rule
+        local available = selected == expected
+        if build == 71619 and (activeID == 25 or activeID == 26) then
+            assert(selected ~= rule and selected.temporary_weapon.spell_power_coefficient == 0)
+        end
         assert(available == (build ~= 79999),
             ("Temporary weapon enchant %s eligibility changed on Forever build %d"):format(id, build))
         local _, uncertain, permanent = scoring:GetExactStats(15806, {dps = 40, weapon_speed = 2}, link)

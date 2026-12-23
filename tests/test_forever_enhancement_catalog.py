@@ -28,13 +28,17 @@ class ForeverEnhancementCatalogTest(unittest.TestCase):
         if not lua:
             self.skipTest("Lua 5.1 executable unavailable")
         runtime = os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ROOT)
-        with TemporaryDirectory() as directory:
-            for mode in ("seed", "reload", "relog", "controls"):
-                run = subprocess.run(
-                    [lua, "tests/replay_forever_enhancements.lua", runtime, mode, str(Path(directory) / "saved.lua")],
-                    cwd=ROOT, capture_output=True, encoding="utf-8", timeout=180,
-                )
-                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        for build in ("71427", "71619"):
+            with self.subTest(build=build), TemporaryDirectory() as directory:
+                self.check_enchant_choices(lua, runtime, directory, build)
+
+    def check_enchant_choices(self, lua, runtime, directory, build):
+        for mode in ("seed", "reload", "relog", "controls"):
+            run = subprocess.run(
+                [lua, "tests/replay_forever_enhancements.lua", runtime, mode, str(Path(directory) / "saved.lua"), "", build],
+                cwd=ROOT, capture_output=True, encoding="utf-8", timeout=180,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_exact_roster_and_equipment_crosscheck(self):
         self.assertEqual(len(self.roster), 28)

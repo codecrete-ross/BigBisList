@@ -498,6 +498,18 @@ def compile_guides(evidence, root=ROOT):
         raise ValueError("Stale raid evidence")
     result = {"profiles": {}, "items": {}, "routes": earlier_routes(evidence, root),
               "build": review["client"]["build"].rsplit(".", 1)[-1], "native": {}}
+    # A positive recheck of existing exact rows can extend the native
+    # equality test. Only a complete export can introduce new raid facts.
+    from tools.forever_compatibility import scoped_targets
+    for target in scoped_targets(load_json(root / CANONICAL / "runtime_compatibility.json")):
+        check = target.get("inputs", {}).get("raid_native_recheck")
+        if check:
+            native = {key: row for key, row in evidence["items"].items() if row.get("native_check")}
+            if (check["review"] != digest([review["client"], native])
+                    or check["count"] != len(native)
+                    or check["export_revision"] != target["inputs"]["client_export"]["export_revision"]):
+                raise ValueError("Recheck exact native raid comparisons")
+            result.setdefault("nativeBuilds", {})[target["client_build"].rsplit(".", 1)[-1]] = True
     for profile, pages in evidence["profiles"].items():
         if pages.keys() != roster[profile].keys():
             raise ValueError("Missing publisher disposition")

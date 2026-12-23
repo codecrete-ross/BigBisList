@@ -614,6 +614,25 @@ def runtime_payload(catalog: dict) -> dict:
         if effects and all(kind == 5 and stat in STATS and not scale for kind, stat, _, scale in effects):
             flat[str(enchant["applied"])] = {STATS[stat]: amount for _, stat, amount, _ in effects}
     payload["flat"] = flat
+    # Extend only independently checked permanent applications. Keep all
+    # original consumable and publisher evidence on its own source build.
+    from tools.forever import digest
+    from tools.forever_compatibility import scoped_targets
+    from tools.project import dataset_json
+    for target in scoped_targets(dataset_json("forever", "runtime_compatibility")):
+        review = target["inputs"].get("permanent_enchants")
+        if not review:
+            continue
+        source = target["inputs"]["client_export"]
+        identity = digest([catalog["client_build"], catalog["source_hotfix"], catalog["enchants"]])
+        if (identity != review["catalog_sha256"] or review["application_rows"] != len(catalog["enchants"])
+                or source["build"] != target["client_build"]):
+            raise ValueError("Recheck the permanent enchant applications")
+        build = target["client_build"].rsplit(".", 1)[-1]
+        payload.setdefault("permanent_builds", {})[build] = {
+            "push": source["highest_push"], "labels": review["labels"],
+            "unpriced": {str(i): True for i in review["unpriced"]},
+        }
     slots, groups = {}, {}
     applied, auras, weapon_effects = defaultdict(list), defaultdict(list), defaultdict(list)
     for profile, rows in catalog["profiles"].items():

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from functools import lru_cache
 from hashlib import sha256
 from math import ceil, floor, isclose
@@ -272,6 +273,24 @@ def validate(index: dict, ledger: dict, client: str) -> None:
                     raise ValueError(f"Ranged container {item} lacks an exact Forever bag classification")
     for enchant, entry in ledger["enchants"].items():
         payload = enchant_payload(index, enchant)
+        if version := entry.get("build_overrides", {}).get(client):
+            rule = entry["rule"]
+            if (not rule.get("temporary_weapon") or rule["kind"] != "damage"
+                    or set(version) != {"client_digest", "spell_power_coefficient"}):
+                raise ValueError(f"Invalid temporary enchant version for {enchant}")
+            # Only the declared scaling changes. The entire live spell graph
+            # and the previous coefficient must still match their reviews.
+            oil = rule["temporary_weapon"]
+            previous = deepcopy(payload)
+            rows = [row for row in previous["spells"].get(str(rule["spell_id"]), {}).get("effects", [])
+                    if row["ID"] == oil["damage_row"]]
+            if len(rows) != 1:
+                raise ValueError(f"Client effect or child spell changed for Forever enchant {enchant}")
+            rows[0]["EffectBonusCoefficient"] = oil["spell_power_coefficient"]
+            if digest(previous) != entry["client_digest"]:
+                raise ValueError(f"Recheck historical oil effect for {enchant}")
+            oil = {**oil, "spell_power_coefficient": version["spell_power_coefficient"]}
+            entry = {**entry, "client_digest": version["client_digest"], "rule": {**rule, "temporary_weapon": oil}}
         bound = payload
         if entry["rule"].get("kind") == "temporary_stats":
             items = index.get("temporary_enchant_items", {}).get(enchant, [])
@@ -299,7 +318,7 @@ def validate(index: dict, ledger: dict, client: str) -> None:
             if (not current or current["Threshold"] != 6 or current["SpellID"] != 30772
                     or prior["spell_id"] != 14049 or str(prior["row"]) in rows
                     or not re.fullmatch(r"[a-f0-9]{64}", prior["client_digest"])
-                    or not set(prior["builds"]) <= eligible):
+                    or not set(prior["builds"]) <= eligible or any(n >= 71427 for n in prior["builds"])):
                 raise ValueError(f"Recheck historical set compatibility for Forever {identifier}")
         for bonus, review in entry["bonuses"].items():
             spell = rows[bonus]["SpellID"]
@@ -347,6 +366,13 @@ def validate(index: dict, ledger: dict, client: str) -> None:
                 or not re.fullmatch(r"[a-f0-9]{40}", proof["source_export_revision"])
                 or not re.fullmatch(r"[a-f0-9]{64}", proof["source_push_list_sha256"])):
             raise ValueError(f"Recheck reviewed gear effect compatibility for Forever {build}")
+    # An incomplete export can attest only the reviewed bindings. An
+    # additional missing row or a different manifest requires another review.
+    if index["source"].get("locked_rows") or ledger.get("partial_export_review"):
+        review = ledger.get("partial_export_review", {})
+        if (review.get("source_sha256") != digest(index["source"])
+                or review.get("scope_sha256") != scope):
+            raise ValueError("Recheck the scoped review of inaccessible Forever rows")
 
 
 @lru_cache(maxsize=1)
@@ -409,9 +435,21 @@ def reviewed_ranged_containers() -> dict:
 def reviewed_enchants() -> dict:
     from tools.forever_effect_benchmarks import compile_rule
 
-    return {enchant: compile_rule({**entry["rule"], "key": sha256(str(enchant).encode()).hexdigest()[:16],
-                                  "review": digest([entry["client_digest"], entry["rule"], entry["evidence"]])}, {})
-            for enchant, entry in ledger()["enchants"].items()}
+    def compile_enchant(enchant, entry, rule, binding):
+        return compile_rule({**rule, "key": sha256(str(enchant).encode()).hexdigest()[:16],
+                             "review": digest([binding, rule, entry["evidence"]])}, {})
+
+    result = {}
+    for enchant, entry in ledger()["enchants"].items():
+        rule = entry["rule"]
+        result[enchant] = compile_enchant(enchant, entry, rule, entry["client_digest"])
+        for build, override in entry.get("build_overrides", {}).items():
+            if build != ledger()["build"]:
+                raise ValueError(f"Unverified temporary enchant version for {enchant}")
+            oil = {**rule["temporary_weapon"], "spell_power_coefficient": override["spell_power_coefficient"]}
+            result[enchant].setdefault("build_overrides", {})[int(build.rsplit(".", 1)[1])] = compile_enchant(
+                enchant, entry, {**rule, "temporary_weapon": oil}, override["client_digest"])
+    return result
 
 
 @lru_cache(maxsize=1)

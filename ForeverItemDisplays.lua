@@ -454,7 +454,9 @@ function displays:ReviewedComparisonFacts(itemId, link)
     local native, status = rating:ReadNative(itemId, key, statLink)
     if status or not native then return nil, status end
     local item = guides.items[key]
-    if tostring(rating.nativeBuild) ~= guides.build or native.name ~= item[1] or native.slot ~= item[2]
+    local build = tostring(rating.nativeBuild)
+    if (build ~= guides.build and not (guides.nativeBuilds and guides.nativeBuilds[build]))
+        or native.name ~= item[1] or native.slot ~= item[2]
         or native.level ~= 60 or not native.native or native.unreadable_effects or next(native.effects or {})
         or next(native.missing_effects or {}) or rating:IsArmorMissing(native) then return end
     local expected = addon.ForeverScoring.NormalizeStats(check)

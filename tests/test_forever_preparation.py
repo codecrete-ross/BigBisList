@@ -1477,6 +1477,14 @@ local restored = rating:ReadAdvice(owned, "advice/transition", "band", current)
 assert(restored and restored.notice == "active Guide", "A byte-identical active Guide rebuild discarded advice")
 use("71427", newSource, newCompiler)
 assert(not rating:ReadAdvice(owned, "advice/transition", "band", current), "New client reused an old build identity")
+local priorSource = "254a31db4b54cda91e6306688f9cacd871109d015e7991970ad20369f0750b3f"
+local priorCompiler = "4110593d1c272a4b3cc73ae2e27c0608ed3553961d849d6a3bab5f00923fcfc5"
+use("71427", priorSource, priorCompiler)
+assert(rating:SaveAdvice(owned, "advice/transition", "band", {notice="before patch"}, inputs, current))
+use("71427", newSource, newCompiler)
+assert(rating:ReadAdvice(owned, "advice/transition", "band", current).notice == "before patch")
+use("71619", newSource, newCompiler)
+assert(not rating:ReadAdvice(owned, "advice/transition", "band", current), "Crossed client build")
 ''')
 
     def test_saved_table_can_restore_before_the_advice_index_finishes(self):

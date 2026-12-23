@@ -1314,9 +1314,8 @@ function rating:SavedEffectKey(facts, link, temporary)
     if id and id > 0 and scorer and GetBuildInfo then
         local _, build = GetBuildInfo()
         local adjusted = addon.IsReadableValue(build) and scorer:GetFlatEnchantTuning(id, tonumber(build))
-        local catalog = BigBiSListData.foreverEnhancements
-        local supplement = catalog and addon.IsReadableValue(build) and tostring(build) == catalog.client_build:match("(%d+)$")
-            and catalog.flat[tostring(id)]
+        local catalog = scorer:PermanentEnchantCatalog(build)
+        local supplement = catalog and catalog.flat[tostring(id)]
         if supplement and not adjusted and not (model.enchants[id] or model.enchants[tostring(id)]) then
             reviewed = reviewed or {}
             reviewed[#reviewed + 1] = self:SavedInputKey("enchant", id, supplement)
@@ -1493,6 +1492,16 @@ local function generation(saved)
     local cacheSource = source.guide_signature
     local cacheCompiler = compatibleCacheGenerations[compilerGeneration] or compilerGeneration
     local buildNumber = tonumber(build)
+    -- The 71619 update adds build-specific inputs. Both packed Guide bodies
+    -- match 4110593d, and Shahram's fixed modeled outcomes are unchanged.
+    -- Never import an older generation into the newly qualified client.
+    if (buildNumber == 71139 or buildNumber == 71309 or buildNumber == 71346 or buildNumber == 71427)
+        and cacheSource == "a7af5ca2782249929ca2758442741fbf25ba97e75e276023a8cbd1fd1527111d"
+        and (cacheCompiler == "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a"
+            or cacheCompiler == "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474") then
+        cacheSource = "254a31db4b54cda91e6306688f9cacd871109d015e7991970ad20369f0750b3f"
+        cacheCompiler = "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474"
+    end
     -- The 71427 rebuild has identical packed catalog and ranks. Only the
     -- three older clients retain the previous profile and effect identities.
     if (buildNumber == 71139 or buildNumber == 71309 or buildNumber == 71346)

@@ -35,7 +35,7 @@ local inherited = arg[5] == "71309" and arg[4] == "71309"
 if arg[5] and (arg[5] ~= arg[4] or inherited) then
     -- The original must validate under its own contract first. Build a new
     -- test history for the same character without touching the source file.
-    assert(inherited or (arg[5] == "71346" and arg[4] == "71427"))
+    assert(inherited or (arg[5] == "71346" and (arg[4] == "71427" or arg[4] == "71619")))
     local size, guid = identity:match(";number:8=(%d+):([^}]+)}$")
     assert(guid and #guid == tonumber(size))
     UnitGUID = function() return guid end
