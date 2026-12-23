@@ -1412,8 +1412,28 @@ rating.work={badgePhase="hover"}
 local answer=ask()
 rating.work=nil
 local _,write=next(assert(rating.comparisonWrites))
-assert(write and coroutine.resume(write.thread))
-assert(coroutine.status(write.thread)=="suspended")
+assert(write and write.thread)
+local midTrace=false
+for i=1,40 do
+    assert(coroutine.resume(write.thread))
+    assert(coroutine.status(write.thread)=="suspended","no yield inside trace")
+    for level=1,30 do
+        if not debug.getinfo(write.thread,level,"f") then break end
+        local locals={}
+        for n=1,80 do
+            local key,val=debug.getlocal(write.thread,level,n)
+            if not key then break end
+            locals[key]=val
+        end
+        if locals.value==answer.comparisonTrace and locals.field and locals.data and locals.sourceFields then
+            assert(locals.sourceFields~=locals.value and locals.sourceFields[locals.field]==locals.data)
+            midTrace=true
+            break
+        end
+    end
+    if midTrace then break end
+end
+assert(midTrace,"trace writer never yielded after starting iteration")
 answer.comparisonTrace.explanation={raw={strength=7}}
 assert(ask()==answer and calls==1)
 rating:FlushCompletedComparisons()
@@ -1423,7 +1443,7 @@ assert(not next(rating.comparisonWrites))
 local restored=ask()
 assert(calls==0)
 local explanation=restored.comparisonTrace.explanation
-assert(not explanation or explanation.raw.strength==7)
+assert(not explanation,"later hover detail leaked into the earlier snapshot")
 ''')
 
     def test_packed_zone_pruning_preserves_fallback_and_original_ordinals(self):

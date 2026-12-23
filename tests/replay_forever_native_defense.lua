@@ -528,7 +528,7 @@ local function model()
             for _, button in ipairs(ui.stickyColumnHeader.columnButtons) do
                 if button:IsVisible() then columns[#columns + 1] = button.label:GetText() end
             end
-            assert(table.concat(columns, "|") == "Item|Guide rank|Where to go|Owned|",
+            assert(table.concat(columns, "|") == "Item|Wowhead|For you|Where to go|Owned|",
                 "A visible By Slot publication changed its column headings")
             return "l"
         end

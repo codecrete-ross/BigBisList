@@ -2345,16 +2345,23 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
     -- Older pages have no filter projection. Walk just the references linking
     -- a row to its paths, without decoding seller, item and recipe subtrees.
     -- A match still runs the normal character and single-path filters.
-    local tokens,indexed = {},0
+    local tokens,indexed
     local function fieldToken(field,step)
+        if not tokens then
+            tokens={access_options=false,_path_context=false,phase=false,paths=false,
+                candidate=false,zone=false,zones=false}
+            indexed=0
+        end
         if tokens[field] then return tokens[field] end
         while indexed < #record.strings do
             if step and indexed%32==0 then step() end
             indexed = indexed+1
             local text = record.strings[indexed]
             if type(text)~="string" then return end
-            tokens[text]="s"..indexed..";"
-            if text==field then return tokens[field] end
+            if tokens[text]==false then
+                tokens[text]="s"..indexed..";"
+                if text==field then return tokens[field] end
+            end
         end
     end
     local function validPairs(body)
@@ -2810,7 +2817,7 @@ function rating:BuildBadgeInputs(owned, player)
     local checkpoint = self:GetWorkCheckpoint()
     local observed = inventory.catalog.observedVersion
     local global, wornGroups, groups, waiting, positions = {}, {}, {}, {}, {}
-    local ownedGroups, ownedObservations = {}, {}
+    local ownedGroups, ownedObservations, originalObservations = {}, {}, {}
     local ordinals, copyCounts, equippedCopyKeys = {}, {}, {}
     local missingEffectGroups = {}
     if owned.rangedContainersUnavailable then waiting.Quiver, waiting.Ranged = true, true end
@@ -2897,6 +2904,7 @@ function rating:BuildBadgeInputs(owned, player)
     if owned.bagsIncomplete and #inventory.unresolvedCopies == 0 then waiting.all = true end
     for key, item in pairs(inventory.catalog.observed) do
         if checkpoint then checkpoint() end
+        originalObservations[key] = item
         local group = self:GetComparisonGroup(item)
         if group then
             local raw = item.nativeFacts or item
@@ -2937,6 +2945,7 @@ function rating:BuildBadgeInputs(owned, player)
         addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand)
     local inputs = {owned = owned, player = player, legacyCommon = common, characterKey = characterKey, groups = groups, waiting = waiting, positions = positions,
         worn = global, wornGroups = wornGroups, changedGroups = {}, copyCounts = copyCounts, missingEffectGroups = missingEffectGroups,
+        originalObservations = originalObservations,
         ownedGroups = ownedGroups, ownedObservationKey = table.concat(ownedObservations, "\030"),
         scopes = {}, inventory = inventory,
         observed = observed, talents = scorer.talentSignature,

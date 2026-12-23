@@ -101,6 +101,18 @@ class Sources(unittest.TestCase):
         for identity in ("280941", "278205", "278228", "278263"):
             self.assertNotIn(identity,held)
 
+    def test_location_aliases_preserve_distinct_zone_disputes(self):
+        for alias, canonical in (("The Barrow Deeps", "Barrow Deeps"),
+                                 ("The Temple of Atal'Hakkar", "Sunken Temple")):
+            first = dict(method="drop", name="One", zone=alias, entity=7)
+            other = dict(first, zone=canonical)
+            rows, held = grants.resolve([first, other])
+            self.assertEqual((rows, held), ([other], []))
+            self.assertEqual(first["zone"], alias)
+            rows, held = grants.resolve([first, other, dict(first, zone="Hyjal Summit")])
+            self.assertNotIn("zone", rows[0])
+            self.assertEqual(held[0]["values"], sorted([canonical, "Hyjal Summit"]))
+
     def test_actor_names_and_ids_do_not_cross_namespaces(self):
         rows, _ = grants.resolve([dict(method="vendor",name="Seller",entity=7,side="Horde"),
                                   dict(method="quest",name="A",entity=7),
@@ -153,3 +165,32 @@ class Sources(unittest.TestCase):
             self.assertEqual(grants.archived(root,{})[0],{})  # body does not assert this drop
             with self.assertRaises(ValueError):
                 list(grants.checked_assertions({"assertions":{"55:1":row}}))
+
+    def test_unseen_items_share_existing_budget_without_becoming_raid_seeds(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = root / "data/canonical/forever"
+            discovery.save(data/"enhancements.json",dict(materials={"5":{}},enchants={"22":{"formula_items":[6]}},
+                consumables={"7":{"recipes":[{"formula_items":[8]}]}}))
+            discovery.save(data/"raid_guides.json",dict(items={"9":{}, "10:4":{}, "11":{}}))
+            discovery.save(data/"guide_equipment.json",dict(items=[[12,"Plate","Shoulder",40,"Plate"],
+                [13,"Mail","Hands",26,"Mail"]]))
+            discovery.save(data/"leveling_candidate_audit.json",dict(candidate_reviews=[
+                dict(item_id=14,status="missing_tooltip"),dict(item_id=15,status="verified_route")]))
+            discovery.save(root/"observations/item/9/latest.json",{"name":"old"})
+            from tools.scrape_wowhead import snapshot_name
+            url="https://www.wowhead.com/forever/item=16"
+            discovery.save(data/"leveling_items.json",dict(items=[dict(id=16)]))
+            discovery.save(data/"scrape_manifest.json",dict(item_seeds=[url]))
+            discovery.save(root/"data/raw/wowhead/forever"/snapshot_name(url),dict(url=url))
+            pending={"item/5":"2026-12-21"}
+            keys=discovery.acquisition_queue(root,root,pending,{"11"})
+            self.assertEqual(set(keys),{"item/"+str(i) for i in (6,7,8,10,12,14)})
+            self.assertEqual(pending["item/5"],"2026-12-21")
+            self.assertNotIn("item/9",pending)
+            self.assertNotIn("item/11",pending)
+            self.assertNotIn("item/13",pending)
+            self.assertNotIn("item/15",pending)
+            self.assertEqual(keys,discovery.acquisition_queue(root,root,pending,{"11"}))

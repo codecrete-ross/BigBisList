@@ -232,6 +232,35 @@ function deps:Changes(before, after)
     return {groups=changed, stats=stats, tested={}}
 end
 
+-- A host may redraw before the queued dependency comparison. Each
+-- SetCatalogObservation increments the version once, including replacements.
+-- Only additions of known, unowned IDs can leave a current owned badge intact.
+-- Share the proof across the buttons in that draw, never across revisions.
+function deps:OnlyUnownedAdditions(inputs)
+    local catalog, prior = inputs.inventory.catalog, inputs.originalObservations
+    local revision = catalog.observedVersion
+    if not prior or not revision then return false end
+    if revision == inputs.checkedObservation then return inputs.onlyAdditions end
+    inputs.checkedObservation, inputs.onlyAdditions = revision, false
+    local delta = revision - (inputs.observed or 0)
+    if delta < 1 then return false end
+    local additions = 0
+    for key, item in pairs(catalog.observed) do
+        if prior[key] then
+            if prior[key] ~= item then return false end
+        else
+            if type(item.id) ~= "number" or item.id <= 0 or inputs.owned[item.id] then return false end
+            additions = additions + 1
+        end
+    end
+    if delta ~= additions then return false end
+    for key in pairs(prior) do
+        if not catalog.observed[key] then return false end
+    end
+    inputs.onlyAdditions = true
+    return true
+end
+
 function deps:Retains(changes, before, after, group, mark, itemId)
     if not changes or changes.groups[group] then return false end
     if before.groups[group] ~= after.groups[group] then

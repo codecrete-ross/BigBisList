@@ -130,6 +130,18 @@ end
 assert(brief(19325):find("Gaelden Hammersmith",1,true))
 assert(brief(19325):find("Grunnda Wolfheart",1,true))
 assert(brief(19325):find("Exalted",1,true))
+local faction=addon.GetPlayerFactionName
+for side,npc in pairs({Alliance="Gaelden Hammersmith",Horde="Grunnda Wolfheart"}) do
+    addon.GetPlayerFactionName=function() return side end
+    local compact=ui:AcquisitionBrief(19325,"item:19325",true)
+    assert(compact:find(npc,1,true) and compact:find("Exalted",1,true))
+    assert(brief(19325):match("^[^\n]+")==compact)
+end
+addon.GetPlayerFactionName=faction
+assert(brief(12462):find("Sunken Temple",1,true) and not brief(12462):find("Conflicting"))
+assert(brief(278607):find("Barrow Deeps",1,true) and not brief(278607):find("Conflicting"))
+local mixed=ui:AcquisitionBrief(278435,"item:278435",true)
+assert(mixed:find("Conflicting zone",1,true) and mixed:find("\n",1,true))
 assert(brief(272407):find("Pix Xizzix",1,true) and not brief(272407):find("In Dreams",1,true))
 assert(brief(10009):find("Tailoring",1,true))
 assert(brief(280928):find("Conflicting token or direct drop",1,true))
@@ -199,6 +211,7 @@ assert(read():find("Soulforge Breastplate") and read():find("Soulforge Helm"))
 assert(not ui:AcquisitionBrief(226997, "item:226997"):find("Deliana"))
 assert(not ui:AcquisitionBrief(22091, "item:226997"))
 ui:ShowInspectorFor(22091,helm,"phase"); H.settle()
+assert(ui.detailsOffsets.route==0, "source shortcut skipped the selected acquisition")
 assert(ui.detailsWidgetPools.text[1].title:GetText()=="Acquisition")
 ui.detailsBackButton:Click(); H.settle()
 rows = search("Soulforge Helm")

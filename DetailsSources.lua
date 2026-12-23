@@ -434,7 +434,30 @@ function UI:AcquisitionBrief(itemId, link, compact)
     local lines = tier.sourceFacts and tier.sourceFacts[key]
     if not item or not item.turn_in and not item.held then
         if not lines or not lines[1] then return end
-        return "Wowhead · " .. (compact and lines[1] or table.concat(lines, "\n"))
+        local first, warning = 1, nil
+        if #lines > 1 then
+            -- The emitted side is a separate field. It can choose the
+            -- display order, never eligibility or the route used to score.
+            local side = addon:GetPlayerFactionName()
+            local other = side == "Horde" and "Alliance" or side == "Alliance" and "Horde"
+            local function hasSide(line, value)
+                return (line .. " · "):find(" · " .. value .. " · ",1,true)
+            end
+            local prefer = other and hasSide(lines[1],other)
+            for i,line in ipairs(lines) do
+                if prefer and hasSide(line,side) then first,prefer = i,false end
+                if not warning and line:find("^Conflicting ") then warning = line end
+            end
+        end
+        local result = "Wowhead · " .. lines[first]
+        if compact then
+            if warning and warning ~= lines[first] then result = result .. "\n" .. warning end
+            return result
+        end
+        for i,line in ipairs(lines) do
+            if i ~= first then result = result .. "\n" .. line end
+        end
+        return result, true
     end
     if item.held then return item.held .. " · Item " .. key .. " · Set " .. item.set_id end
     local turn = item.turn_in

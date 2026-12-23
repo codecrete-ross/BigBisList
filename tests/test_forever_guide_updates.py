@@ -214,3 +214,103 @@ class SemanticChanges(unittest.TestCase):
             updates.save(folder/"queue"/second/"integration.json",report)
             with self.assertRaisesRegex(ValueError,"changed"):
                 public.pending_cycle(ROOT,folder,second,"0.16.0")
+
+    def test_replay_ready_and_submitted_checkpoints(self):
+        from tools import forever_publication as daily
+        commit, tag, head = "a"*40, "0.16.0", "b"*40
+        ready = dict(status="ready", tree="tree", base=head, cycle=commit, commit="c"*40)
+        submitted = dict(ready, status="submitted", number=1)
+        pr = dict(headRefOid=ready["commit"], state="OPEN", autoMergeRequest={"enabled":True})
+        for interrupted in (False, True):
+            with (TemporaryDirectory() as temp,
+                  patch.object(daily.weekly,"fetch_main",return_value=head),
+                  patch.object(daily,"baseline",return_value=tag),
+                  patch.object(daily,"controls",return_value={daily.BASELINE:tag,daily.SWITCH:"true"}),
+                  patch.object(daily.weekly,"gh_json",side_effect=[{"login":"tester"},pr]*2),
+                  patch.object(daily.weekly,"submit",return_value=dict(submitted)) as submit):
+                directory = Path(temp)/"publication"
+                updates.save(directory/"active.json",ready)
+                updates.save(directory/"weekly.json",submitted if interrupted else ready)
+                for _ in range(2):
+                    result = daily.run(ROOT,Path(temp),"2026-12-23",revision=commit)
+                    self.assertEqual(result,submitted)
+                    self.assertEqual(load_json(directory/"active.json"),submitted)
+                self.assertEqual(submit.call_count, int(not interrupted))
+
+    def test_replay_snapshot_conflict_keeps_independent_evidence(self):
+        from tools import forever_publication as daily
+        paths = [release.CANONICAL+s+".json" for s in ("guide_routes","item_stats","comparison_item_stats","bis_lists")]
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            entries = [dict(file="snapshots/"+str(i)+".json",target=p) for i,p in enumerate(paths)]
+            report = {"staged_snapshots":entries}
+            updates.save(folder/"integration.json",report)
+            for item in entries:
+                updates.save(folder/item["file"],{"target":item["target"]})
+            cycle = dict(base="a"*40,commit="b"*40,facts=updates.digest(report))
+            held = []
+            with patch.object(release,"changed_paths",side_effect=[set(paths[:3]),set(paths[1:3]),{paths[0],paths[2],paths[3]}]):
+                result = daily.snapshot_changes(ROOT,folder,"c"*40,cycle,held)
+            self.assertEqual([r["target"] for r in held],[paths[2]])
+            self.assertEqual(load_json(result/"integration.json")["staged_snapshots"],entries[:1])
+            self.assertEqual(load_json(result/entries[0]["file"]),{"target":paths[0]})
+            self.assertEqual(load_json(folder/"integration.json"),report)
+
+    def test_replay_disputed_outfit_keeps_old_name_and_all_pieces(self):
+        page = deepcopy(self.original)
+        page["outfits"][0]["name"] = "Changed set"
+        claims = [r for r in page["claims"] if r.get("outfit")]
+        claims[0]["item"] += 1000000
+        claims[1]["grade"] = "Great"
+        next(r for r in page["claims"] if r["kind"]=="ranked")["grade"] = "Great"
+        page["sections"] = raid.section_manifest(page)
+        held = []
+        merged = updates.merge_sections(self.original,page,held,tier=True)
+        self.assertTrue(held)
+        self.assertEqual(merged["outfits"],self.original["outfits"])
+        self.assertEqual([r for r in merged["claims"] if r.get("outfit")],
+                         [r for r in self.original["claims"] if r.get("outfit")])
+        self.assertEqual(next(r for r in merged["claims"] if r["kind"]=="ranked")["grade"],"Great")
+
+    def test_replay_held_cycle_does_not_block_next_change(self):
+        from tools import forever_publication as daily
+        first,second,main = "a"*40,"b"*40,"c"*40
+        tag = "0.16.0"
+        parents = {first:"0"*40,second:first}
+        with (TemporaryDirectory() as temp, patch.object(daily.weekly,"fetch_main",return_value=main),
+              patch.object(daily,"baseline",return_value=tag),
+              patch.object(daily.weekly,"git_text",side_effect=lambda root,*args:parents[args[-1]]),
+              patch.object(release,"is_ancestor",side_effect=lambda root,x,y:x==y or (x,y)==(first,second)),
+              patch.object(daily,"prepare",return_value={"status":"unchanged","held":[{"reason":"advanced"}]})):
+            folder = Path(temp)/"publication"
+            updates.save(folder/"first-launch.json",dict(tag=tag))
+            for sha in (first,second):
+                daily.freeze_cycle(ROOT,folder,parents[sha],sha,[updates.RAID])
+            result = daily.run(ROOT,Path(temp),"2026-12-23",revision=second)
+            self.assertEqual(result["status"],"followup")
+            self.assertEqual(load_json(folder/"queue"/first/"review.json")["held"],[{"reason":"advanced"}])
+            self.assertEqual(daily.pending_cycle(ROOT,folder,second,tag)["commit"],second)
+
+    def test_replay_moving_main_requires_rebuild_and_journal_must_match(self):
+        from tools import forever_publication as daily
+        tag, cycle, base, new = "0.16.0","d"*40,"a"*40,"b"*40
+        ready = dict(status="ready", tree="tree", commit="c"*40, base=base, cycle=cycle)
+        with (TemporaryDirectory() as temp,
+              patch.object(daily.weekly,"fetch_main",return_value=new),
+              patch.object(daily,"baseline",return_value=tag),
+              patch.object(daily,"controls",return_value={daily.BASELINE:tag,daily.SWITCH:"true"}),
+              patch.object(daily.weekly,"gh_json",return_value={"login":"tester"}),
+              patch.object(daily.weekly,"submit") as submit):
+            directory = Path(temp)/"publication"
+            updates.save(directory/"active.json",ready)
+            updates.save(directory/"weekly.json",dict(ready,cycle="e"*40))
+            with self.assertRaisesRegex(ValueError,"journal"):
+                daily.run(ROOT,Path(temp),"2026-12-23",revision=cycle)
+            updates.save(directory/"weekly.json",ready)
+            self.assertEqual(daily.run(ROOT,Path(temp),"2026-12-23",revision=cycle)["status"],"followup")
+            self.assertEqual(load_json(directory/"active.json")["status"],"repin")
+            with (patch.object(daily,"pending_cycle",side_effect=[dict(commit=cycle),None]),
+                  patch.object(daily,"prepare",return_value={"status":"unchanged"}) as prepare):
+                self.assertEqual(daily.run(ROOT,Path(temp),"2026-12-23",revision=cycle)["status"],"unchanged")
+                self.assertEqual(prepare.call_args.args[2],new)
+            submit.assert_not_called()

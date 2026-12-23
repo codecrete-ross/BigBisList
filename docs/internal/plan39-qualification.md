@@ -88,13 +88,16 @@ or set credit. The audit keeps these details separate.
 
 | Tier 1 identity group | Verified path | Partial source | Disputed | No explicit grant | Publisher identity only |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Previous 972 without a corroborated grant | 701 | 195 | 12 | 64 | 0 |
-| All 1,403 identities | 1,061 | 197 | 28 | 64 | 53 |
+| Previous 972 without a corroborated grant | 705 | 187 | 16 | 64 | 0 |
+| All 1,403 identities | 1,065 | 189 | 32 | 64 | 53 |
 
-The audit lists 56 identities with at least one held fact. This includes
-items for which another path remains usable. The holds concern 25 encounters,
-24 zones, five token or direct drop questions and two ranks. Group aliases
-by NPC ID. Keep the conflicting reports for 280928 separate from 280941 and
+The audit lists 38 identities with at least one held fact. This includes
+items for which another path remains usable. The holds concern 29 encounters,
+two zones, five token or direct drop questions and two ranks. The location
+comparison treats The Barrow Deeps as Barrow Deeps and The Temple of
+Atal'Hakkar as Sunken Temple. Preserve the observed spellings in evidence.
+Group NPC aliases by ID. Keep the conflicting reports for 280928 separate
+from 280941 and
 the grant of token 279025. Keep 228166 quarantined. Neither name matching
 nor matching actor numbers across quests, spells and NPCs proves a grant.
 
@@ -106,13 +109,13 @@ method or exact location. Earlier reviewed routes can supply additional detail.
 | Scope | Exact identities | Reviewed paths by identity | Combined | Incomplete Wowhead details |
 | --- | ---: | ---: | ---: | ---: |
 | Leveling | 847 | 847 | 847 | 327 |
-| Pre-Raid | 1,222 | 265 | 884 | 249 |
+| Pre-Raid | 1,222 | 265 | 884 | 248 |
 | Consumables | 179 | 175 | 175 | 3 |
 | Enchant formulas | 62 | 46 | 46 | 1 |
 | Materials | 240 | 9 | 13 | 4 |
 | Consumable formula items | 37 | 0 | 0 | 0 |
 | Tokens | 18 | 0 | 12 | 12 |
-| Archived drop assertions | 716 | 209 | 700 | 214 |
+| Archived drop assertions | 716 | 209 | 700 | 192 |
 
 A zero for formula items means the inputs still lack a grant for obtaining
 the recipe itself. Crafting the consumable and acquiring the formula are
@@ -153,3 +156,46 @@ The packed zone prefilter must keep empty options and uncertain references
 for the normal matcher. Saved row references always use original ordinals.
 An interrupted hover writer must retain a complete numerical answer across
 logout even while the comparison explanation is expanding.
+
+## Action and evidence map
+
+These are the retained actions and the replays that exercise them. A test
+name identifies where to check an action. Only the executed package report
+can establish its result. The six connected coverage groups remain open.
+
+| Existing task | Location, shortcut and unavailable state | Replay |
+| --- | --- | --- |
+| Choose who to gear | Class and spec, Current spec, purpose, level and phase remain above the results. Search Tab enters the phase buttons. Disabled phases cannot accept a key. | spec priorities, phase rankings, crowded |
+| Choose a slot, including a specific ring or trinket | A physical equipment button chooses one copy. All slots clears it. Filters retains multi-select. Full My Gear remains available independently. | crowded, guide reference, ring history |
+| Choose a guide, an outfit or alternatives | Publisher and outfit stay above Tier 1. A partial outfit names missing positions. Exact search and a named outfit pause Top 3. New this tier uses the acquisition phase. | raid, raid filters, guide ranks |
+| Group, jump, expand and sort | Use list headings, the sort and grouping choices, or Expand all and Collapse all. The row title affects only that group. | guide ranks, saved filters, facet routes |
+| Filter gear, activities and costs | Filters keeps results in view. Find a choice by name or use the native control. Each applied choice can be removed independently. Clear filters returns to results. Unavailable choices retain their view-specific restrictions. | crowded, facet routes, filter strip, wishlist acquisition |
+| Check upgrades | Check upgrades, progress and Cancel share a location. Available now and Best upgrade depend on personal results. Passive browsing cannot start scoring. | available lifecycle, availability overlays, preparation |
+| Inspect a result and act | Click a row or press Enter. Save, remove, hide, restore, Compare and Back are in Details. A star or source hit target acts independently. The context menu, modified link gestures and native item preview stay available. | crowded, guide item menu, open inspector routes, hidden filters |
+| Select a comparison reference | Compare retains the selected physical copy through a manual reference. Candidate Details returns to Compare. Escape then restores the earlier Details and list. An unverified item cannot become a numerical reference. | crowded, compare purposes, wishlist ring |
+| Review collections, supplies and preferences | Wishlist retains relevance and ownership filters. Enhancements stays in Pre-Raid with type, build, missing, applied, inventory and buff state. Settings, minimap and slash commands keep their normal entry points. | wishlist storage, supply routes in both event orders, launcher, settings routes |
+| Evaluate an item outside the window | Native tooltip and supported storage hosts retain their own text and actions. Short advice includes conflicts and acquisition requirements. A modifier expands evidence. Missing access facts cannot confirm a target. | native leveling tooltips, native defense, storage settings, idle, host controls |
+
+## Leveling investigation
+
+Run `python -m tools.forever_leveling_requirements FIRST SECOND PIN` with two
+independent export directories and the matching runtime compatibility JSON.
+Each directory supplies its own export.sqlite and index.json. The report
+contains per-identity affected scopes and remaining evidence needs. It never
+modifies a candidate, approves an empty slot or changes the release reference.
+
+The 71619 exports through push 115258 agree on the equipment requirements
+examined here. The reviewed leveling policy still uses 70938. Among the
+1,418 changed reviews, 46 have a higher equip minimum than every affected
+level, 26 have differing requirements and one has an identity discrepancy.
+A current requirement is missing for 597, 186 have no positive minimum and
+562 still need equipment or acquisition evidence. An absent row does not
+identify one of the thirteen unreadable records.
+
+The 1,052 reopened cells comprise 493 Head, 234 Shoulder and 65 each for
+Feet, Hands, Legs, Waist and Wrist. The five latter inventories are outside
+the finite empty-slot coverage. Protection requires Plate starting at 40.
+The collector prioritizes previously unseen level-40 Plate identities
+within its ordinary request cap. It also checks missing materials, formulas,
+consumables, tokens and gear. Already registered snapshots retain their
+regular refresh path. New observations cannot authorize scoring or access.

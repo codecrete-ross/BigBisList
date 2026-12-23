@@ -313,6 +313,31 @@ GameTooltip:Hide()
 assert(not GameTooltip.__bigBisListState and not GameTooltip.__bigBisSection:IsShown())
 ''')
 
+    def test_compact_rehover_in_busy_frame_keeps_the_current_native_section(self):
+        self.lua_run(r'''
+addon:GetAccountDB().profile.tooltips.compact = true
+H.equipped[11], H.equipped[12] = 900001, 900002
+addon:RefreshTooltipPlayerContext()
+showNative(GameTooltip, "item:900003"); H.settle()
+local ready = GameTooltip.__bigBisListState
+local expected = assert(ready.normalAdvice).signature
+local spent = rating.GetFrameSpent
+function rating:GetFrameSpent() return self:GetFrameBudget() - .08 end
+showNative(GameTooltip, "item:900004")
+showNative(GameTooltip, "item:900003")
+rating.GetFrameSpent = spent
+local plain = GameTooltip.__bigBisTextSection
+assert(plain and plain.signature == expected and plain.identity == ready.sectionKey, "Busy rehover relaid out a styled section")
+oneSection(GameTooltip)
+includes(GameTooltip, "Native enchant")
+H.settle()
+oneSection(GameTooltip)
+assert(GameTooltip.__bigBisListState == ready and ready.normalAdvice.signature == expected)
+showNative(GameTooltip, "item:900004"); H.settle()
+assert(GameTooltip.__bigBisListState.itemId == 900004)
+oneSection(GameTooltip)
+''')
+
     def test_same_link_bag_replacement_waits_for_its_physical_copy(self):
         self.lua_run(r'''
 local guid = "first-copy"

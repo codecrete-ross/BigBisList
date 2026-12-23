@@ -1100,7 +1100,8 @@ function UI:CreateSlotComparisonFrame()
             elseif not state.statRank then
                 for _, row in ipairs(state.rows or {}) do
                     if not addon:GetCharacterDB().ignoredItems[tostring(row.item_id)] then
-                        items[#items + 1] = { value = state.phase == "raid-1" and row or row.item_id, text = itemName(row), checked = state.reference == row.item_id or state.raidReference == row }
+                        items[#items + 1] = { value = state.phase == "raid-1" and row or row.item_id, text = itemName(row), checked = state.reference == row.item_id
+                            or state.raidReference and self:GetRowKey(state.raidReference, "comparison") == self:GetRowKey(row, "comparison") }
                     end
                 end
             end
@@ -1346,6 +1347,7 @@ function UI:UpdateComparisonVirtualList()
         for _, row in ipairs(self.comparisonActiveRows) do releaseComparisonRow(self, row) end
         error(message, 0)
     end
+    if self.browseFocus then self.browseFocus:Resolve() end
 end
 
 function UI:ApplySlotComparisonLayout()

@@ -1039,8 +1039,9 @@ local function publishHover(addon, tooltip, state, settings, immediate, checkpoi
         and rating:GetFrameSpent() + .25 > budget
     local largeExpansion = synchronous and expandedMode and normal and mode ~= normal and #mode.lines > #normal.lines
         and C_Timer and C_Timer.After and (budget <= .5 or constrained) and not terminalNotice
-    if terminalNotice and constrained then
-        -- Retire an exhausted notice without laying out the expanded section again.
+    if constrained and (terminalNotice or firstDraw and not expandedMode) then
+        -- Preserve every colored line immediately when a second compact
+        -- hover in the same frame has too little time for styled layout.
         widgets:SetTooltipTextSection(tooltip, mode.lines, mode.signature, key)
     elseif largeExpansion and state.defenseRecovering and firstDraw then
         widgets:SetTooltipTextSection(tooltip, mode.lines, mode.signature, key)

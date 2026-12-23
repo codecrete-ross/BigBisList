@@ -31,5 +31,5 @@ return {
         13285,13167,
     },
     headings = "Head|Neck|Shoulder|Back|Chest|Wrist|Hands|Waist|Legs|Feet|Ring|Trinket|Two Hand|Libram",
-    columns = "Item|Guide rank|Where to go|Owned",
+    columns = "Item|Wowhead|For you|Where to go|Owned",
 }

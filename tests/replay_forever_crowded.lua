@@ -67,6 +67,12 @@ return function(H, ui, addon, rating, mode)
                 assert(row.cells.personal:GetText()=="Unchecked" or row.cells.personal:GetText()=="Equipped",
                     "passive display looked like a personal verdict")
                 assert(row.cells.acquisition:IsVisible() and row.cells.stat_rank:IsVisible())
+                local headings = {}
+                for _,button in ipairs(ui.stickyColumnHeader.columnButtons) do
+                    if button:IsVisible() then headings[#headings+1]=button.label:GetText() end
+                end
+                assert(table.concat(headings,"|")=="Item|Wowhead|For you|Where to go|Owned|",
+                    "publisher, personal verdict or route missing from the crowded table")
                 assert(row.cells.personal:GetLeft() >= row.cells.stat_rank:GetRight(),"columns overlap")
                 assert(ui.compactGear.strip==(size[1]==1020))
                 for _,def in ipairs(addon:GetEquipmentSlotDefinitions()) do
@@ -86,6 +92,11 @@ return function(H, ui, addon, rating, mode)
             if not baseline then
                 assert(ui.detailsBackButton:IsVisible() and not ui.compactGear:IsVisible())
                 assert(ui.inspectorExclusive==(size[1]==1020))
+                if size[1]==1160 then
+                    assert(ui.contentPanel:IsVisible() and ui.contentPanel:GetRight()<=ui.details:GetLeft())
+                else
+                    assert(not ui.contentPanel:IsVisible() or not ui.contentRegion:IsVisible())
+                end
             end
             if ui.upgradeCheck and ui.upgradeCheck.job then ui.checkUpgradesButton:Click() end
             if baseline then ui:SetInspectorVisible(false) else ui.detailsBackButton:Click() end
@@ -151,6 +162,21 @@ return function(H, ui, addon, rating, mode)
     assert(keys.key=="Compare")
     keys:GetScript("OnEnterPressed")(keys); H.settle()
     assert(ui.slotComparison and keys.group=="compare")
+    local function advance(prefix)
+        for i=1,20 do
+            keys:GetScript("OnKeyDown")(keys,"DOWN")
+            if keys.key and keys.key:find(prefix,1,true)==1 then return keys.key end
+        end
+        error("Unreachable Compare control "..prefix)
+    end
+    advance("reference/Finger0")
+    keys:GetScript("OnEnterPressed")(keys); H.settle()
+    assert(ui.slotComparison.reference.slotKey=="Finger0")
+    local candidateKey = advance("candidate/")
+    keys:GetScript("OnEnterPressed")(keys); H.settle()
+    assert(ui.slotComparison.detailsOpen and keys.group=="details" and keys.key=="Back")
+    keys:GetScript("OnEscapePressed")(keys); H.settle()
+    assert(ui.slotComparison and not ui.slotComparison.detailsOpen and keys.key==candidateKey)
     keys:GetScript("OnEscapePressed")(keys); H.settle()
     assert(not ui.slotComparison and ui:IsInspectorVisible())
     keys:GetScript("OnEscapePressed")(keys); H.settle()
@@ -178,6 +204,16 @@ return function(H, ui, addon, rating, mode)
     assert(ui:SetComparisonReference(manual))
     rating.GetComparisonBaseline = original
     assert(comparison.raidPhysical=="Finger1" and baselineSlot=="Finger1","Manual reference replaced Ring 1")
+    local selectedCount,addButton=0,UIDropDownMenu_AddButton
+    UIDropDownMenu_AddButton=function(info)
+        if info.checked then
+            selectedCount=selectedCount+1
+            assert(info.value~=manual and info.value.stat_identity==manual.stat_identity)
+        end
+    end
+    ui.comparisonReference.initialize(ui.comparisonReference,1)
+    UIDropDownMenu_AddButton=addButton
+    assert(selectedCount==1,"manual reference lost its selection after rebuild")
     assert(ui:SetComparisonReference(comparison.contexts[1]))
     assert(comparison.reference.slotKey=="Finger0")
     ui:CloseSlotComparison(); H.settle()
@@ -198,6 +234,22 @@ return function(H, ui, addon, rating, mode)
     assert(ui.contentScroll:GetVerticalScroll()==y and ui.compactGear.buttons.Finger1.selected)
     ui.compactGear.all:Click(); H.settle()
     assert(not next(ui:GetFilters().slots))
+    ui:StartBrowseFocus()
+    keys:GetScript("OnTabPressed")(keys)
+    assert(keys.group=="list" and keys:HasFocus())
+    local start=ui.contentScroll:GetVerticalScroll()
+    for i=1,30 do
+        keys:GetScript("OnKeyDown")(keys,"DOWN")
+        if ui.contentScroll:GetVerticalScroll()>start then break end
+    end
+    assert(ui.contentScroll:GetVerticalScroll()>start and keys.mark:IsVisible(),"keyboard stopped at viewport edge")
+    ui:RenderEmpty("No results")
+    assert(not keys:HasFocus() and not keys.mark:IsShown() and not ui.keyboardCaption and ui.searchBox:HasFocus())
+    ui.searchBox:ClearFocus()
+    ui.filterToggleButton:Click(); H.settle()
+    assert(ui.filterDrawerOpen)
+    ui.clearFiltersButton:Click(); H.settle()
+    assert(not ui.filterDrawerOpen and not ui.filterToggleButton.selected and ui.compactGear:IsVisible())
     ui.compactGear.full:Click(); H.settle()
     assert(ui:GetSelection().tab=="Equipped")
     assert(#H.errors==0,table.concat(H.errors,"\n"))

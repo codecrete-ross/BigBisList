@@ -314,6 +314,70 @@ def guide_leads(state):
     return sorted(found)
 
 
+def acquisition_queue(root, state, pending, quarantine):
+    """Use some existing discovery capacity for unobserved base-item tooltips in all catalogs."""
+    data = root / "data/canonical/forever"
+
+    def read(name):
+        path = data / (name + ".json")
+        return load_json(path) if path.is_file() else {}
+
+    wanted = {}
+    def add(key):
+        number = str(key).split(":", 1)[0]
+        if re.fullmatch("[1-9][0-9]{0,8}", number) and number not in quarantine:
+            wanted.setdefault(number, None)
+
+    # No inference from equip requirements to a grant. Mail is not a
+    # valid substitute for the five uncovered Protection slots at 40.
+    for row in read("guide_equipment").get("items", []):
+        if (len(row) >= 5 and row[2] in {"Shoulder", "Feet", "Hands", "Legs", "Waist", "Wrist"}
+                and type(row[3]) is int and 0 < row[3] <= 40 and row[4] == "Plate"):
+            add(row[0])
+    enhancements = read("enhancements")
+    for key in enhancements.get("materials", {}):
+        add(key)
+    for key, item in enhancements.get("consumables", {}).items():
+        add(key)
+        for recipe in item.get("recipes", []):
+            for formula in recipe.get("formula_items", []):
+                add(formula)
+    for enchant in enhancements.get("enchants", {}).values():
+        for formula in enchant.get("formula_items", []):
+            add(formula)
+    for key in read("raid_guides").get("items", {}):
+        add(key)
+    for key in read("raid_progression").get("tokens", {}):
+        add(key)
+    pre = root / "data/raw/forever-guides/recommendations.json"
+    if pre.is_file():
+        for page in load_json(pre)["sources"]:
+            for claim in page.get("claims", []):
+                add(claim.get("item"))
+    for item in read("leveling_items").get("items", []):
+        add(item.get("id"))
+    for item in read("leveling_candidate_audit").get("candidate_reviews", []):
+        if item["status"].startswith(("pending_", "missing_")):
+            add(item["item_id"])
+    # Manifest snapshots already have a dedicated refresh/retry path.
+    # Do not add a parallel request for the same canonical item.
+    from tools.scrape_wowhead import snapshot_name
+    raw = root / "data/raw/wowhead/forever"
+    manifest = read("scrape_manifest")
+    registered = {row.get("url") for row in manifest.get("sources", [])}
+    registered.update(manifest.get("item_seeds", []))
+    fresh = []
+    for number in wanted:
+        key = "item/" + number
+        url = "https://www.wowhead.com/forever/item=" + number
+        if (pending.get(key) or (state / "observations/item" / number / "latest.json").is_file()
+                or url in registered and (raw / snapshot_name(url)).is_file()):
+            continue
+        pending.setdefault(key, "")
+        fresh.append(key)
+    return fresh
+
+
 def collect(root, state, day, online, targets=(), budget=350):
     folder = state / "captures" / day
     # Keep older captures immutable when a client patch lands mid-day.
@@ -400,6 +464,8 @@ def collect(root, state, day, online, targets=(), budget=350):
         for number in load_json(available).get("new_item_ids", []):
             if type(number) is int and 0 < number < 10**9:
                 pending.setdefault(f"item/{number}", "")
+    missing = [] if targets else acquisition_queue(root, state, pending, excluded)
+    report["unobserved_acquisitions"] = len(missing)
     for number in targets:
         pending["item/" + str(number)] = ""
     save(queue, pending)
@@ -416,7 +482,7 @@ def collect(root, state, day, online, targets=(), budget=350):
     if not targets:
         cached = [k for k in raid if (folder / k.split("/")[1]).is_file()]
         new = [k for k in raid if k.split("/")[1] not in items]
-        work = list(dict.fromkeys(cached + new[:budget * 3 // 4] + work))
+        work = list(dict.fromkeys(cached + missing[:budget // 8] + new[:budget * 3 // 4] + work))
     seen = set(work)
     for key in work:
         kind, number = key.split("/")

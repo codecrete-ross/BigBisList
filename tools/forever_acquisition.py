@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 
+from tools.forever_guide_routes import ZONE_NAMES as DUNGEON_NAMES
 from tools.project import load_json
 
 WEB = "https://www.wowhead.com/forever/"
@@ -22,6 +23,7 @@ STANDING = re.compile(r"\b(Friendly|Honored|Revered|Exalted)\b", re.I)
 FACTIONS = (("Stormpike Guard", "Alliance"), ("Frostwolf Clan", "Horde"), ("Silverwing Sentinels", "Alliance"),
             ("Warsong Outriders", "Horde"), ("League of Arathor", "Alliance"), ("The Defilers", "Horde"),
             ("Theramore Expeditionary Force","Alliance"), ("Darkspear Raiders","Horde"))
+ZONE_NAMES = {**DUNGEON_NAMES, "The Barrow Deeps": "Barrow Deeps"}
 RAIDS = ("Hyjal Summit", "Barrow Deeps", "Onyxia's Lair")
 DUNGEONS = ("Blackrock Spire", "Upper Blackrock Spire", "Lower Blackrock Spire", "Blackrock Depths",
             "Scholomance", "Dire Maul", "Stratholme", "Maraudon", "Zul'Farrak", "Sunken Temple",
@@ -156,6 +158,13 @@ def cell(text, links):
     return []
 
 
+def canonical_location(fact):
+    # Keep the observed spelling in the snapshot. Only these known area
+    # aliases may share a location during comparison or raid classification.
+    zone = fact.get("zone")
+    return dict(fact, zone=ZONE_NAMES[zone]) if zone in ZONE_NAMES else fact
+
+
 def resolve(facts):
     """Merge sparse observations of one relation without joining gates across branches."""
     def namespace(fact):
@@ -177,7 +186,7 @@ def resolve(facts):
             sides[namespace(f), f["entity"]].add(f["side"])
     groups = defaultdict(list)
     for fact in facts:
-        row = dict(fact)
+        row = dict(canonical_location(fact))
         actors = by_actor[namespace(row), row.get("name")]
         if row.get("name") and not row.get("entity") and len(actors) == 1:
             row["entity"] = next(iter(actors))
@@ -386,7 +395,8 @@ def encounter_conflicts(snapshot):
                     tokens.add(key)
                     continue
                 route = row.get("route") or {}
-                if route.get("activity") in RAIDS:
+                activity = route.get("activity")
+                if ZONE_NAMES.get(activity, activity) in RAIDS:
                     actors[key].update(n for t,n,_ in route.get("links",[]) if t == "npc")
     return tokens | {k for k, ids in actors.items() if len(ids)>1}
 
@@ -445,7 +455,8 @@ def build(root, snapshot, catalog, tier, guides, records):
         # A boss credited alongside a token may drop only the token. Keep the
         # conflict local to that grant. Never infer redemption or set credit.
         kept = []
-        for f in rows:
+        for raw in rows:
+            f = canonical_location(raw)
             if (key in disputed and f["method"] in ("npc","drop")
                     and (f.get("zone") in RAIDS or not f.get("zone"))
                     and (tokens[key] or f.get("name") in encounters[key])):

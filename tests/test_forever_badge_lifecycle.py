@@ -271,6 +271,18 @@ local function retains(value)
     return dependencies:Retains({groups = {}, stats = {}}, before, after, "Weapons", value)
 end
 assert(retains(mark), "An unowned reference item displaced a proved current badge")
+local initial = {id=1203}
+local function onlyAdditions(delta, old, new)
+    local catalog = {observedVersion=4+delta, observed={first=old, second=new}}
+    local inputs = {owned=owned, observed=4, originalObservations={first=initial}, inventory={catalog=catalog}}
+    return dependencies:OnlyUnownedAdditions(inputs)
+end
+assert(onlyAdditions(1,initial,{id=12602}))
+assert(not onlyAdditions(1,initial,{id=10804}))
+assert(not onlyAdditions(1,initial,{}))
+assert(not onlyAdditions(1,{id=1203},{id=12602}))
+assert(not onlyAdditions(2,initial,{id=12602}))
+assert(not onlyAdditions(1,initial,nil))
 assert(not retains({appearance = {futureLevel = 60}}), "A future badge reused an older comparison pool")
 after.ownedObservationKey = "changed shield"
 assert(not retains(mark), "Changed facts for an owned item reused the current badge")

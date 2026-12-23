@@ -665,6 +665,14 @@ H.settle()
 assert(ui.selectedRowKey == selectedKey and math.abs(ui.contentScroll:GetVerticalScroll() - position) < 1)
 assert(not details:IsVisible() and not ui.statPriority.watching)
 noComparisons("Spec guide return")
+if ui.inspectorExclusive then
+    assert(ui.detailsBackButton:IsVisible() and not ui.contentRegion:IsVisible())
+    ui.detailsBackButton:Click()
+    H.settle()
+    assert(ui.contentRegion:IsVisible() and not ui:IsInspectorVisible())
+    assert(ui.selectedRowKey == selectedKey and math.abs(ui.contentScroll:GetVerticalScroll() - position) < 1)
+    noComparisons("Return to slot rankings")
+end
 
 if mode == "endgame" then
     pickOption(ui.classDropdown, "Warrior")

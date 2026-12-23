@@ -141,7 +141,7 @@ def pending_cycle(root, directory, revision, tag):
         return
     eligible = []
     for path in (directory/"queue").glob("*/cycle.json"):
-        if (path.parent/"complete.json").exists():
+        if (path.parent/"complete.json").exists() or (path.parent/"review.json").exists():
             continue
         cycle = load_json(path)
         commit = weekly.checked_sha(cycle["commit"])
@@ -191,6 +191,38 @@ def published_catalog(root, main, cycle, held):
     return current
 
 
+def snapshot_changes(root, folder, main, cycle, held):
+    """Reapply only qualified changes whose target on main still matches the parent."""
+    if not cycle["facts"]:
+        return None
+    report = load_json(folder / "integration.json")
+    if updates.digest(report) != cycle["facts"]:
+        raise ValueError("Availability bundle changed")
+    changed = release.changed_paths(root, cycle["base"], cycle["commit"])
+    advanced = release.changed_paths(root, cycle["base"], main)
+    remaining = release.changed_paths(root, main, cycle["commit"])
+    selected = []
+    state = folder / "apply" / weekly.checked_sha(main)
+    for entry in report["staged_snapshots"]:
+        target, path = entry["target"], Path(entry["file"])
+        if (not release.allowed_data(target) or path.is_absolute() or ".." in path.parts
+                or path.parts[:1] != ("snapshots",)):
+            raise ValueError("Unexpected frozen evidence location")
+        if target not in changed or target not in remaining:
+            continue
+        if target in advanced:
+            held.append(dict(target=target, reason="published snapshot advanced",
+                             retry="next collection after reconciliation"))
+            continue
+        # apply_snapshots checks the original URL, content digest, build and destination again.
+        save(state / path, load_json(folder / path))
+        selected.append(entry)
+    if selected:
+        save(state / "integration.json", dict(report, staged_snapshots=selected))
+        return state
+    return None
+
+
 def prepare(root, directory, main, tag, cycle, day):
     previous = weekly.newest_tag(root, main)
     if not previous or main != release.tag_commit(root, previous) or not weekly.regular_release(weekly.published(root, previous)):
@@ -199,12 +231,12 @@ def prepare(root, directory, main, tag, cycle, day):
     before = json.loads(release.blob(root, main, CATALOG))
     held = []
     folder = directory / "queue" / cycle["commit"]
-    facts = folder if cycle["facts"] else None
+    facts = snapshot_changes(root, folder, main, cycle, held)
     catalog = published_catalog(root,main,cycle,held)
     notes = change_notes(before, catalog)
     changes = guide_changes(root,main,cycle,held)
-    if held:
-        save(folder / "held.json",held)
+    # Each prepare recomputes conflicts against the actual published tree.
+    save(folder / "held.json", held)
     notes.extend(updates.NOTES[path] for path in changes)
     if not notes and not facts:
         return {"status": "unchanged"}
@@ -265,41 +297,56 @@ def run(root: Path, state: Path, day, *, revision=None):
     queue = directory / "queue"
     if receipt.get("status") == "ingested" and receipt.get("cycle"):
         save(queue / weekly.checked_sha(receipt["cycle"]) / "complete.json", receipt)
-    if receipt.get("status") in (None, "ingested"):
+    if receipt.get("status") in (None, "ingested", "repin"):
         cycle = pending_cycle(root,directory,revision,tag)
         if not cycle:
             return {"status":"unchanged"}
         receipt = prepare(root,directory,main,tag,cycle,day)
         receipt["cycle"] = cycle["commit"]
+        folder = queue / cycle["commit"]
+        if (folder / "held.json").exists():
+            receipt["held"] = load_json(folder / "held.json")
         if receipt["status"] == "unchanged":
-            folder = queue / cycle["commit"]
-            if (folder/"held.json").exists():
-                return dict(receipt,status="review",held=load_json(folder/"held.json"))
-            save(folder/"complete.json",receipt)
+            if receipt.get("held"):
+                # Reconciliation needs a fresh observation. Retrying this
+                # frozen delta can only hide later, independent corrections.
+                receipt["status"] = "review"
+                save(folder / "review.json", receipt)
+            else:
+                save(folder / "complete.json", receipt)
             if pending_cycle(root,directory,revision,tag):
                 return dict(receipt,status="followup")
             return receipt
         save(directory / "weekly.json", receipt)
         save(active, receipt)
     cycle_id = receipt.get("cycle")
+    held = receipt.get("held")
 
     def checkpoint(value):
         if cycle_id:
             value["cycle"] = cycle_id
+            if held:
+                value["held"] = held
         save(active, value)
         return value
     author = weekly.gh_json(root, "api", "user")["login"]
     if controls(root) != {BASELINE: tag, SWITCH: "true"}:
         return {"status": "disabled"}
-    if receipt["status"] == "ready" and (directory / "weekly.json").exists():
-        checkpoint = load_json(directory / "weekly.json")
-        if (checkpoint.get("status") == "submitted" and checkpoint.get("tree") == receipt["tree"]
-                and checkpoint.get("base") == receipt["base"]):
-            receipt = checkpoint
-            checkpoint(receipt)
     if receipt["status"] == "ready":
-        if weekly.fetch_main(root) != receipt["base"]:
-            raise ValueError("Main moved before submission")
+        journal = load_json(directory / "weekly.json")
+        if (journal.get("status") not in ("ready", "submitted")
+                or any(journal.get(key) != receipt.get(key) for key in ("cycle", "tree", "base", "version"))
+                or journal["status"] == "ready" and journal.get("commit") != receipt["commit"]):
+            raise ValueError("Publication journal disagrees with the qualified candidate")
+        if journal["status"] == "submitted":
+            receipt = checkpoint(journal)
+    if receipt["status"] == "ready":
+        current = weekly.fetch_main(root)
+        if current != receipt["base"]:
+            # Never submit a stale head or repin a submitted PR. The scheduler
+            # must reproject the original immutable cycle and rerun FullData.
+            checkpoint(dict(receipt, status="repin", advanced=current))
+            return dict(receipt, status="followup", reason="Main moved before submission")
         receipt = weekly.submit(root, directory, tag, day, author, reprepare=False)
         checkpoint(receipt)
     if receipt["status"] == "submitted":
@@ -336,7 +383,10 @@ def run(root: Path, state: Path, day, *, revision=None):
             receipt.update(status="ingested", ingestion=proof)
             checkpoint(receipt)
             if cycle_id:
-                save(queue / weekly.checked_sha(cycle_id) / "complete.json", receipt)
+                folder = queue / weekly.checked_sha(cycle_id)
+                if held:
+                    save(folder / "review.json", receipt)
+                save(folder / "complete.json", receipt)
             if pending_cycle(root,directory,revision,tag):
                 return dict(receipt,status="followup")
     return receipt

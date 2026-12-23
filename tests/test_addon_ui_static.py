@@ -1753,7 +1753,10 @@ class AddonUIStaticTests(unittest.TestCase):
             "self:SetInspectorVisible(true)",
             "self.details:SetShown(showInspector)",
             "self:GetBodyGeometry(",
-            'geometry.docked and self.details or self.body',
+            'local aside = geometry.docked and not beside',
+            'aside and self.details or self.body',
+            'if beside and geometry.docked then inset = geometry.detailsWidth + 8 end',
+            'geometry.docked, geometry.exclusive, geometry.detailsWidth = false, true, self.body:GetWidth()',
         ]:
             self.assertIn(token, ui)
 

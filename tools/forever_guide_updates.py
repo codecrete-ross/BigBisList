@@ -119,6 +119,13 @@ def merge_sections(prior, observed, held, *, tier):
             held.append(hold(prior, "section does not match intake", section))
             continue
         accepted[section] = iter(after)
+    if changed_sets and any(s[-1] is not None and s not in accepted and
+                            normalized(previous[s]) != normalized(incoming[s])
+                            for s in set(previous) | set(incoming)):
+        # An outfit number belongs to this capture. Never relabel the old
+        # pieces when only part of the numbered collection passed intake.
+        valid_sets = False
+        accepted = {s: rows for s, rows in accepted.items() if s[-1] is None}
     rows = [next(accepted[key(r)]) if key(r) in accepted else r for r in prior["claims"]]
     if not accepted and not (changed_sets and valid_sets):
         return prior
@@ -257,13 +264,21 @@ def publication_input(path, current, before, after, held):
                 held.append(hold(page,"section advanced on main",section))
                 continue
             edits[section] = iter(new_groups[section])
-        rows = [next(edits[key(r)]) if key(r) in edits else r for r in page["claims"]]
-        sets = page.get("outfits",[])
-        if normalized(prior.get("outfits")) != normalized(target.get("outfits")):
-            if normalized(sets) == normalized(prior.get("outfits")):
+        sets = page.get("outfits", [])
+        renamed = normalized(prior.get("outfits", [])) != normalized(target.get("outfits", []))
+        linked = any(s[-1] is not None for s in edits)
+        if renamed or linked:
+            other_names = normalized(sets) not in (normalized(prior.get("outfits", [])),
+                                                  normalized(target.get("outfits", [])))
+            other_pieces = renamed and any(
+                s[-1] is not None and s not in edits and normalized(live_groups[s]) != normalized(new_groups[s])
+                for s in set(live_groups) | set(new_groups))
+            if other_names or other_pieces:
+                held.append(hold(page, "outfit references advanced on main"))
+                edits = {s: values for s, values in edits.items() if s[-1] is None}
+            elif renamed:
                 sets = target["outfits"]
-            elif sets != target.get("outfits"):
-                held.append(hold(page,"outfit references advanced on main"))
+        rows = [next(edits[key(r)]) if key(r) in edits else r for r in page["claims"]]
         if not edits and sets == page.get("outfits",[]):
             continue
         incoming = dict(target,claims=rows,outfits=sets)

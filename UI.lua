@@ -676,10 +676,10 @@ if BigBiSList.isForever then
     local phase = TABLE_COLUMN_CONFIG.phase
     table.insert(phase.wide, 3, columnDefinition("personal", "For you", 90, 112, 146, 2))
     phase.compact = {
-        columnDefinition("item", "Item", 166, 260, 440, 8),
-        columnDefinition("stat_rank", "Guide rank", 88, 124, 174, 3),
-        columnDefinition("personal", "For you", 78, 98, 134, 2),
-        columnDefinition("acquisition", "Where to go", 136, 214, 360, 5),
+        columnDefinition("item", "Item", 142, 260, 440, 8),
+        columnDefinition("stat_rank", "Guide rank", 82, 124, 174, 3),
+        columnDefinition("personal", "For you", 72, 98, 134, 2),
+        columnDefinition("acquisition", "Where to go", 132, 214, 360, 5),
         fixedColumn("owned", "Owned", 80),
         fixedColumn("action", "", 28),
     }
@@ -763,7 +763,11 @@ function UI:GetTableColumnLayout(width, mode, forceCompact)
     end
 
     local definitions = self:GetViewColumnDefinitions(normalizedMode, compact)
-    if BigBiSList.isForever and normalizedMode == "phase" and usable < 620 then definitions = narrowBisColumns end
+    if BigBiSList.isForever and normalizedMode == "phase" and compact then
+        local needed = COLUMN_GAP * (#definitions - 1)
+        for _, column in ipairs(definitions) do needed = needed + column.minWidth end
+        if usable < needed then definitions = narrowBisColumns end
+    end
     local columns = {}
     local minimumWidth = COLUMN_GAP * math.max(0, #definitions - 1)
     for _, definition in ipairs(definitions) do
@@ -4909,6 +4913,7 @@ function UI:StartBrowseFocus()
         end
         function focus:Leave()
             self.key,self.group,self.section,self.returnKey,self.context = nil,nil,nil,nil,nil
+            self.compareKey,self.pageMove = nil,nil
             mark:Hide()
             mark:ClearAllPoints()
             UI.keyboardCaption = nil
@@ -4938,6 +4943,27 @@ function UI:StartBrowseFocus()
                 end
             elseif group=="compare" then
                 add(UI.comparisonBackButton,"return","Back to Details")
+                local function comparison(rows,pinned)
+                    local scroll = UI.comparisonScroll
+                    for _,row in ipairs(rows or {}) do
+                        local data = row.comparisonData
+                        if data and row.comparisonGeneration==UI.slotComparison.generation and row:IsVisible()
+                            and (pinned or row:GetTop() and row:GetTop()<=scroll:GetTop()+.5
+                                and row:GetBottom()>=scroll:GetBottom()-.5) then
+                            local context = data.reference_context
+                            if context and context.slotKey then
+                                add(row.referenceButton,"reference/"..context.slotKey,UI:GetComparisonReferenceLabel(context))
+                            end
+                            local id = data.item_id and UI:GetRowKey(data,"comparison")
+                            if id then
+                                local prefix=context and "pinned/"..(context.slotKey or "").."/" or "candidate/"
+                                add(row,prefix..id,data.name)
+                            end
+                        end
+                    end
+                end
+                comparison(UI.comparisonPinnedRows,true)
+                comparison(UI.comparisonActiveRows,false)
             else
                 local top,bottom = UI.contentScroll:GetTop(),UI.contentScroll:GetBottom()
                 for _,frame in ipairs(UI.activeRenderFrames or {}) do
@@ -4959,26 +4985,46 @@ function UI:StartBrowseFocus()
         function focus:Resolve(move)
             if not self:HasFocus() or not self.group then return end
             if self.context~=UI:GetNavigationContextKey() or UI.settingsSelection then self:Leave(); return end
-            if UI.slotComparison then self.group="compare"
-            elseif UI:IsInspectorVisible() then self.group="details"
+            if UI.slotComparison and not UI.slotComparison.detailsOpen then
+                if self.group~="compare" then self.key=self.compareKey end
+                self.group="compare"
+            elseif UI:IsInspectorVisible() then
+                if self.group~="details" then self.key="Back" end
+                self.group="details"
             elseif self.group=="compare" or self.group=="details" then
                 self.group,self.key="list",self.returnKey
             end
             local list = choices(self.group)
             local index,ancestor,first
+            local hidden = UI.renderModel and UI.renderModel.hiddenSections
+            local parent = hidden and hidden[self.section] or self.section
             for i,choice in ipairs(list) do
                 if choice.key==self.key then index=i end
-                if choice.key=="section/"..(self.section or "") then ancestor=i end
+                if choice.key=="section/"..(parent or "") then ancestor=i end
                 if not first and choice.key:sub(1,4)=="row/" then first=i end
             end
             if #list==0 then
-                mark:Hide()
-                mark:ClearAllPoints()
-                if move and UI.searchBox:IsVisible() then self:Leave(); UI.searchBox:SetFocus() end
+                self:Leave()
+                if UI.searchBox:IsVisible() then UI.searchBox:SetFocus() end
                 return
             end
             index=index or ancestor or first or 1
-            if move then index=(index-1+move)%#list+1 end
+            if self.pageMove then
+                index=self.pageMove>0 and 1 or #list
+                self.pageMove=nil
+            elseif move and move~=0 and self.group=="list" and (index+move<1 or index+move>#list) then
+                local scroll = UI.contentScroll
+                local edge = list[index].frame
+                local offset = scroll:GetVerticalScroll()
+                local step = move>0 and scroll:GetTop()-edge:GetBottom() or edge:GetTop()-scroll:GetBottom()
+                local nextOffset=math.max(0,math.min(scroll:GetVerticalScrollRange(),offset+move*math.max(1,step)))
+                if math.abs(nextOffset-offset)>.5 then
+                    self.pageMove=move
+                    scroll:SetVerticalScroll(nextOffset)
+                    if self.pageMove and not UI.guideStage then UI:UpdateVirtualList(true) end
+                    return
+                end
+            elseif move then index=(index-1+move)%#list+1 end
             local choice=list[index]
             self.key=choice.key
             if self.group=="list" then self.section=choice.section end
@@ -5002,6 +5048,9 @@ function UI:StartBrowseFocus()
                     local click = choice.frame:GetScript("OnClick")
                     if click then click(choice.frame,"LeftButton") end
                 end
+            elseif focus.group=="compare" and choice.frame.comparisonData then
+                focus.compareKey=key
+                UI:ShowComparisonDetails(choice.frame.comparisonData)
             else
                 local click = choice.frame:GetScript("OnClick")
                 if click then click(choice.frame,"LeftButton") end
@@ -5018,17 +5067,23 @@ function UI:StartBrowseFocus()
             if char==" " then activate() end
         end)
         focus:SetScript("OnTabPressed",function()
-            if focus.group=="gear" then
+            local reverse=IsShiftKeyDown and IsShiftKeyDown()
+            if focus.group=="gear" and not reverse then
                 focus.group,focus.key="list",nil
                 focus:Resolve(0)
-            elseif focus.group=="details" then focus:Resolve(1)
+            elseif focus.group=="list" and reverse and UI.compactGear and UI.compactGear:IsVisible() then
+                local slot=UI:CompactReference()
+                focus.group,focus.key="gear",slot and slot.key
+                focus:Resolve(0)
+            elseif focus.group=="details" or focus.group=="compare" then focus:Resolve(reverse and -1 or 1)
             else
                 focus:Leave()
                 if UI.searchBox:IsVisible() then UI.searchBox:SetFocus() end
             end
         end)
         focus:SetScript("OnEscapePressed",function()
-            if UI.slotComparison then UI:CloseSlotComparison()
+            if UI.slotComparison and UI.slotComparison.detailsOpen then UI:BackToSlotComparison()
+            elseif UI.slotComparison then focus.compareKey=nil; UI:CloseSlotComparison()
             elseif UI:IsInspectorVisible() then UI:SetInspectorVisible(false)
             else focus:Leave(); return end
             focus:Resolve()
@@ -5349,7 +5404,7 @@ function UI:ClearFilters()
     end
 
     if self.browseReferences then self.browseReferences[context] = nil end
-    if not BigBiSList.isForever then self:SetFilterDrawerOpen(false) end
+    self:SetFilterDrawerOpen(false)
     self:RefreshListChoice("clear-filters")
 end
 
@@ -8702,6 +8757,7 @@ function UI:RenderEmpty(message)
         self:LayoutResultStatus()
     end
     self:ShowPublishedWorkspace()
+    if self.browseFocus then self.browseFocus:Resolve() end
     if self.openingGuide then self:FinishGuideOpen() end
 end
 
@@ -12150,7 +12206,7 @@ function UI:CreateDetailsFields(parent, anchor, titleText, fields)
         pair.value:SetWidth(width - labelWidth - 8)
         pair.value:SetTextColor(0.82, 0.85, 0.9, 1)
         pair.value:SetText(field.value)
-        y = y + math.max(14, pair.label:GetStringHeight() or 14, pair.value:GetStringHeight() or 14) + 7
+        y = y + math.max(14, pair.label:GetStringHeight() or 14, pair.value:GetStringHeight() or 14) + 4
     end
     block:SetHeight(y)
     block.contentHeight = y + 12
@@ -12570,9 +12626,17 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     anchor:SetSize(1, 1)
     local contentHeight = 5
 
-    local brief = detailItemId and self.AcquisitionBrief and self:AcquisitionBrief(detailItemId, detailData and detailData.item_link)
+    local accessData = detailData or item or {}
+    local displayOption, accessEvaluation, sellerGroups = self:GetSelectedAcquisitionRoute(accessData)
+    local brief, general
+    if detailItemId and self.AcquisitionBrief then
+        brief, general = self:AcquisitionBrief(detailItemId, detailData and detailData.item_link)
+    end
     local routeText = detailData and detailData.discoveryRoute
-    local primary = routeText or brief and brief:match("^[^\n]+")
+    -- A named route already carries its requirements. Keep extra source
+    -- evidence below those controls, without delaying a live quest step.
+    local primary = routeText or brief and not (general and displayOption and not (detailData and detailData.discoveryOnly))
+        and brief:match("^[^\n]+")
     if primary then
         anchor = self:CreateDetailsText(content, anchor, "Acquisition", primary)
         contentHeight = contentHeight + anchor.contentHeight
@@ -12672,9 +12736,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         for _, line in ipairs(self:GetDetailsEquipmentComparison(detailData)) do appendText(recommendationLines, line) end
     end
 
-    local accessData = detailData or item or {}
     local requirementData = (accessData and accessData.requirements and #accessData.requirements > 0) and accessData or item
-    local displayOption, accessEvaluation, sellerGroups = self:GetSelectedAcquisitionRoute(accessData)
     local optionEvaluation = accessEvaluation.optionEvaluation
     local option = optionEvaluation and optionEvaluation.option
     if not gearView and (detailMode == "leveling" or (detailData and detailData.leveling)) and detailData then
@@ -12802,8 +12864,13 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     end
     local sourceItems = self.CreateDetailsSourceItems and BigBiSList.GetAccessOptionSourceItems
         and BigBiSList:GetAccessOptionSourceItems(displayOption, sourceContext) or {}
-    self.detailsOffsets.route = contentHeight
+    local selectedRoute = routeText and detailData.raidRoute
+    self.detailsOffsets.route = selectedRoute and 0 or contentHeight
     local routeFields = {}
+    -- Keep the recipe vendor, price, standing and clickable recipe together.
+    -- Learning and crafting requirements can be longer than the whole pane.
+    local recipeFields = BigBiSList.isForever and #sourceItems > 0 and displayOption and displayOption.source
+        and displayOption.source.type == "crafted" and {} or nil
     local fields = BigBiSList.isForever and self.GetAcquisitionRouteFields
         and self:GetAcquisitionRouteFields(accessData, displayOption, accessEvaluation)
         or BigBiSList.GetAccessOptionDetailFields and BigBiSList:GetAccessOptionDetailFields(displayOption) or {}
@@ -12812,7 +12879,8 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         if value ~= "" and not (#sourceItems > 0 and (field.key == "token_source" or field.key == "quest_starter_source")) then
             local note = trim(field.note)
             if note ~= "" and lower(note) ~= lower(value) then value = value .. "\n" .. note end
-            table.insert(routeFields, { label = field.label or field.key or "Source", value = value })
+            local target = field.key == "location" and recipeFields or routeFields
+            table.insert(target, { label = field.label or field.key or "Source", value = value })
         end
     end
     if #routeFields == 0 and displayOption then
@@ -12823,7 +12891,8 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         if trim(displayOption.zone) ~= "" then table.insert(routeFields, { label = "Location", value = displayOption.zone }) end
         if trim(displayOption.cost_summary) ~= "" then table.insert(routeFields, { label = "Cost", value = displayOption.cost_summary }) end
     elseif #routeFields == 0 then
-        local source = accessData.published_pick and "Acquisition route unverified for this character and phase." or trim(accessData.source_summary)
+        local source = selectedRoute and selectedRoute.verified and "Access for this character is unknown."
+            or accessData.published_pick and "Acquisition route unverified for this character and phase." or trim(accessData.source_summary)
         if source ~= "" or not gearSlot then
             table.insert(routeFields, { label = "Source", value = source ~= "" and source or "Source details are not recorded." })
         end
@@ -12841,18 +12910,17 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         prerequisitesText = self:FormatRequirements(requirementData)
     end
     if prerequisitesText and prerequisitesText ~= "" then
-        table.insert(routeFields, { label = "Requires", value = prerequisitesText })
+        table.insert(recipeFields or routeFields, { label = "Requires", value = prerequisitesText })
     end
     local reported = displayOption and displayOption.source and displayOption.source.guide_reported
     if (not gearSlot or #routeFields > 0) and accessEvaluation.status ~= "ready" and accessEvaluation.status ~= "ready_alternate"
         and not (reported and accessEvaluation.status == "unknown") then
-        table.insert(routeFields, { label = "Access", value = self:GetAccessBadgeLabel(accessEvaluation.status, accessData) })
+        table.insert(recipeFields or routeFields, { label = "Access", value = self:GetAccessBadgeLabel(accessEvaluation.status, accessData) })
     end
     if #routeFields > 0 then
         anchor = self:CreateDetailsFields(content, anchor, BigBiSList.isForever and "How to get it" or "Selected route", routeFields)
         contentHeight = contentHeight + anchor.contentHeight
     end
-    evidence()
     if self.CreateAcquisitionSteps then
         local acquisitionHeight
         anchor, acquisitionHeight = self:CreateAcquisitionSteps(content, anchor, displayOption, accessEvaluation.status)
@@ -12864,6 +12932,11 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         if cards then anchor = cards; contentHeight = contentHeight + cards.contentHeight end
     end
 
+    if recipeFields and #recipeFields > 0 then
+        anchor = self:CreateDetailsFields(content, anchor, "Crafting requirements", recipeFields)
+        contentHeight = contentHeight + anchor.contentHeight
+    end
+    evidence()
     if ownershipText and detailItemId then
         self.detailsOffsets.ownership = contentHeight
         local lines = {ownershipText}

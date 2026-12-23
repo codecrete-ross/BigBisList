@@ -31,8 +31,8 @@ return function(H, addon, spec, fps, repairShortlist)
             if button:IsVisible() then columns[#columns + 1] = button.label:GetText() end
         end
         local labels = table.concat(columns, "|")
-        local acquisition = labels == "Item|Guide rank|Where to go|Owned|"
-        assert(acquisition or labels == "Item|Guide rank|Owned|", "The captured gear table published the wrong columns")
+        local acquisition = labels == "Item|Wowhead|For you|Where to go|Owned|"
+        assert(acquisition or labels == "Item|Wowhead|Owned|", "The captured gear table published the wrong columns")
         local actual, last, count = {}, 0, 0
         ui:VisitListEntries(model, 0, math.huge, function(entry)
             if entry.data and entry.kind == "row" then
@@ -57,6 +57,9 @@ return function(H, addon, spec, fps, repairShortlist)
                 assert(frame.cells.owned and frame.cells.owned:IsShown() and frame.cells.owned.fullText ~= "",
                     "A captured row lost its ownership column")
                 if acquisition then
+                    local personal = frame.cells.personal
+                    assert(personal and personal:IsShown() and personal.fullText and personal.fullText ~= "",
+                        "A captured row lost its separate personal advice")
                     local source = frame.cells.acquisition
                     assert(source and source:IsShown() and source.fullText ~= "", "A captured row lost its acquisition text")
                 end

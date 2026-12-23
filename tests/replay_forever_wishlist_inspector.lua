@@ -67,7 +67,7 @@ assert(scenario == 'empty' or scenario == 'memory')
 local scrollOffset = 24
 local emptyPrompt = 'Select an item to see why it’s a pick and where to get it.'
 local workspace = {
-    list = {tab='By Slot', mode='phase', search='22334', titles='Item|Guide rank|Where to go|Owned|', label='BiS List'},
+    list = {tab='By Slot', mode='phase', search='22334', titles='Item|Wowhead|For you|Where to go|Owned|', label='BiS List'},
     wishlist = {tab='Wishlist', mode='wishlist', search='', titles='Item|Recommendation|Where to go|Owned|', label='Wishlist'},
 }
 local function enabled(control)

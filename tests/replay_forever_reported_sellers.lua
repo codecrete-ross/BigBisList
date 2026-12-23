@@ -133,6 +133,8 @@ local facts = {
 local function printPaint(id, action, phase, expected, observed)
     print("reported-display", id, action, phase, (tostring(expected):gsub("\n", "\\n")),
         (tostring(observed):gsub("\n", "\\n")))
+    -- Windows can interleave the assertion on stderr with a buffered row.
+    io.stdout:flush()
 end
 local function sampleTransition(id, action, observation)
     local tick = H.tick

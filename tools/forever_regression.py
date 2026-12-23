@@ -4392,6 +4392,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
     runs.append(("enhancements", "replay_forever_enhancements.lua", [exact_root, "controls"]))
     runs.append(("supply-routes", "replay_forever_enhancements.lua",
                  [exact_root, "supply-routes", "absent", build_number]))
+    runs.append(("supply-aura-first", "replay_forever_enhancements.lua",
+                 [exact_root, "supply-routes", "bank", build_number, "aura-first"]))
+    runs.append(("raid-filters", RAID_FILTERS.name, [exact_root, "00", build_number]))
     runs.append(("workspace-navigation", "replay_forever_workspace_states.lua", [exact_root, "E11W", build_number]))
     paired = {}
     guide_phase_seed, guide_phase_key, guide_phase_env, guide_phase_receipt = saved_guide_phase_fixture(out, lua, runtime, inputs)
@@ -4799,7 +4802,9 @@ def code(out, runtime, inputs, archive, order, lua, capture):
                 key["model"] = digest(AVAILABILITY_LIFECYCLE)
         elif name == "availability-overlays":
             key["fixtures"] = {path.name: digest(path) for path in (*availability_overlay_fixtures(inputs), AVAILABILITY_OVERLAYS)}
-        elif name == "supply-routes":
+        elif name == "raid-filters":
+            key["fixtures"] = {TRANSITION_WALK.name: digest(TRANSITION_WALK)}
+        elif name in {"supply-routes", "supply-aura-first"}:
             key["fixtures"] = {path.name: digest(path) for path in (SUPPLY_ROUTES, TRANSITION_WALK)}
         elif name == "yielding-controls":
             key["replay"] = digest(ROOT / "tests/replay_forever_refresh_controls.lua")
@@ -5576,7 +5581,7 @@ def wishlist_storage_controls(out, lua, runtime, inputs):
         ("delay-unchanged-wishlist-return", "storage-return", delayed, "Ta10/back produced a wrong first display: pending"),
         ("wishlist-list-progress", "storage-list-handoff", runtime, None),
         ("lose-wishlist-list-progress", "storage-list-handoff", missing_progress,
-         "Ma1/list produced a wrong first display: L/Item,Guide rank,Where to go,Owned/ expected L/"),
+         "Ma1/list produced a wrong first display: L/Item,Wowhead,For you,Where to go,Owned/ expected L/"),
     )
     results = []
     for label, route, target, expected in cases:
@@ -7297,7 +7302,7 @@ def wishlist_storage_display(destination):
         return settings[pane]
     if pane == "L":
         ids = (19325, 272409, 10795, 22339, 22433, 11669, 17045, 272408, 13098)
-        return "L/Item,Guide rank,Where to go,Owned/" + ",".join(f"{item}:Missing" for item in ids)
+        return "L/Item,Wowhead,For you,Where to go,Owned/" + ",".join(f"{item}:Missing" for item in ids)
     choices = {"a": ("All saved items", (18718, 22334, 22253)),
                "s": ("Selected spec", (18718,)),
                "c": ("Any Paladin spec", (18718, 22334))}
@@ -8717,14 +8722,28 @@ def search_transition_ledger(out, lua, runtime, inputs, build, callers, *, comba
 SUPPLY_ROUTES = ROOT / "tests/forever_supply_routes.lua"
 
 
-def supply_transitions(out, lua, runtime, inputs):
+RAID_FILTERS = ROOT / "tests/replay_forever_raid_filters.lua"
+
+
+def raid_filter_transitions(out, lua, runtime, inputs):
+    destinations = {"00": {"new": "10", "top": "01"}, "01": {"new": "11", "top": "00"},
+                    "10": {"new": "00", "top": "11"}, "11": {"new": "01", "top": "10"}}
+    build = inputs["client"]["build"].rsplit(".", 1)[-1]
+    return transition_ledger(
+        out, lua, runtime, inputs, RAID_FILTERS, tuple(destinations), ("new", "top"),
+        lambda state: [state, build], fixtures=(TRANSITION_WALK,), publications_required=True,
+        walk_pairs=True, destinations=destinations, direct_publications_required=True)
+
+
+def supply_transitions(out, lua, runtime, inputs, *, reverse=False):
     displays = {"absent": "Missing", "active": "Active", "restricted": "Unconfirmed", "bank": "In bank"}
     actions = {"remove": "absent", "apply": "active", "restrict": "restricted", "deposit": "bank"}
     destinations = {state: {**actions, "duplicate": state} for state in displays}
     build = inputs["client"]["build"].rsplit(".", 1)[-1]
     return transition_ledger(
         out, lua, runtime, inputs, ROOT / "tests/replay_forever_enhancements.lua",
-        tuple(displays), tuple(destinations["absent"]), lambda start: ["supply-routes", start, build],
+        tuple(displays), tuple(destinations["absent"]),
+        lambda start: ["supply-routes", start, build] + (["aura-first"] if reverse else []),
         fixtures=(SUPPLY_ROUTES, TRANSITION_WALK), publications_required=True, walk_pairs=True,
         destinations=destinations, direct_publications_required=True, settled_display=displays.get)
 
@@ -8870,6 +8889,8 @@ def transitions(out, lua, runtime, inputs):
         fixtures=(*talent_fixtures, NATIVE_TALENT_DRIVER), publications_required=True)
     models = {"by-slot": filters, "availability-lifecycle": lifecycle, "availability-overlays": overlays,
               "supply-routes": supply_transitions(out / "supply-routes", lua, runtime, inputs),
+              "supply-aura-first": supply_transitions(out / "supply-aura-first", lua, runtime, inputs, reverse=True),
+              "raid-filters": raid_filter_transitions(out / "raid-filters", lua, runtime, inputs),
               "filter-strip": filter_strip,
               "native-talent-routes": talent_routes,
               "combat": combat, "workspace": workspace,
