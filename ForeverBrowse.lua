@@ -544,7 +544,7 @@ local function restoreProjectedRows(base, saved, checkpoint)
     return rows
 end
 
-local function projectRows(rows, filters, phase, available, checkpoint, references)
+local function projectRows(rows, filters, phase, available, checkpoint, references, ordinals)
     local search = filters.search or ""
     local linkId = tonumber(search:match("item:(%d+)"))
     local id = linkId or tonumber(search:match("^(%d+)$"))
@@ -604,7 +604,7 @@ local function projectRows(rows, filters, phase, available, checkpoint, referenc
         local explicit = id or nameQuery and (row.catalogOnly or row.exactLookup) and row.name:lower() == nameQuery
         if (not available or available[identity]) and relevant and (not exact or exact == identity)
             and (not slotMask or slotMask[row.slot] or row.slot == "One Hand" and slotMask["Main Hand"] or explicit)
-            and (not phaseIndex or row.catalogOnly or rating:SavedRowMayMatchZone(row, zone, zones, phaseIndex, checkpoint)) then
+            and (ordinals or not phaseIndex or row.catalogOnly or rating:SavedRowMayMatchZone(row, zone, zones, phaseIndex, checkpoint)) then
             local savedFacts, savedFactsCurrent
             if phaseIndex then savedFacts, savedFactsCurrent = rating:ReadSavedRouteFacts(row, checkpoint) end
             local facts = savedFacts or row
@@ -613,6 +613,7 @@ local function projectRows(rows, filters, phase, available, checkpoint, referenc
                 and (not restrictive or addon:RowMatchesFilters(facts, rowScope, not row.catalogOnly and phase or nil))
                 and (not savedFactsCurrent or savedFactsCurrent()) then
                 local displayRow, reference = row, nil
+                local ordinal = ordinals and ordinals[ordinal] or ordinal
                 if routeFilter or scope.search and scope.search ~= "" and not row.name:lower():find(nameQuery, 1, true) then
                     if not savedFacts then rating:HydrateSavedRow(row, checkpoint) end
                     local route = addon:GetRowAcquisitionDisplay(facts, rowScope, phase, row.catalogOnly or facts.future_phase ~= nil, claim)
@@ -2843,8 +2844,17 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         local references
         if not rows then
             references = key and {} or nil
-            local baseRows = data.readPreparedField and data:readPreparedField("rows", checkpoint) or data.rows
-            rows = projectRows(baseRows, filters, target.phase, available, checkpoint, references)
+            local baseRows, ordinals
+            if data.readZoneRows and search == "" then
+                local zone = filters.zone and filters.zone ~= "all" and filters.zone or nil
+                local zones = any(filters.zones) and filters.zones or nil
+                local phase = (zone or zones) and addon:GetAvailabilityPhaseIndex(target.phase)
+                if phase then baseRows,ordinals = data.readZoneRows(zone,zones,phase,checkpoint) end
+            end
+            if not baseRows then
+                baseRows = data.readPreparedField and data:readPreparedField("rows", checkpoint) or data.rows
+            end
+            rows = projectRows(baseRows, filters, target.phase, available, checkpoint, references, ordinals)
         end
         if dungeons then
             local model = self:BuildDungeonModel(rows, context, target, filters, checkpoint)
@@ -3825,6 +3835,7 @@ local function collectGuideFrames(ui, display)
         if frame then frames[#frames + 1] = frame end
     end
     ui.activeRenderFrames = frames
+    if ui.browseFocus then ui.browseFocus:Resolve() end
 end
 
 local function sameDisplayedEntry(first, second)
@@ -4221,6 +4232,7 @@ function UI:PublishGuidePage(page)
         if not self.renderActiveMembership[frame] then releaseGuideFrame(self, frame) end
     end
     self.activeRenderFrames = page.frames
+    if self.browseFocus then self.browseFocus:Resolve() end
     page.selected = self.selectedRowKey
     page.frames, page.prepared, page.claimed, page.navigation = nil, nil, nil, nil
     page.textMeasurements = nil

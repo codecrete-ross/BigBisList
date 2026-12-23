@@ -2089,9 +2089,10 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
         nodes[id], indexes[value] = {row and "row" or "table", fields}, code
         if not compactView then bytes = bytes + 80 end
         local sourceFields = value
-        if value == rootValue and type(value.entries) == "table" then
-            -- Publishing a prepared list adds navigation fields. Keep its
-            -- fields stable across the encoder's yields.
+        if value == rootValue and type(value.entries) == "table"
+            or comparison and rawget(value,"before") and rawget(value,"after") then
+            -- Navigation adds fields on publication. A held Alt tooltip can
+            -- also populate a trace while the comparison writer is yielding.
             sourceFields = {}
             for field, data in pairs(value) do sourceFields[field] = data end
         end
@@ -2298,7 +2299,7 @@ function rating:RestoreSavedAction(row, restore)
     else restore(row) end
 end
 
-local function unpackFields(packed, strings, checkpoint, delta, routeTokens)
+local function unpackFields(packed, strings, checkpoint, delta)
     local fields, key, position = {}, nil, 2
     local tokens = 0
     while position <= #packed do
@@ -2306,40 +2307,29 @@ local function unpackFields(packed, strings, checkpoint, delta, routeTokens)
         -- so stepping through a saved route does not query the clock per token.
         if checkpoint and tokens % 16 == 0 then checkpoint() end
         tokens = tokens + 1
-        -- Saved zone filters visit the same field names across many paths.
-        -- Reuse only validated scalar tokens from this record's dictionary.
-        local tokenKey, after, value
-        if routeTokens then
-            tokenKey, after = packed:match("^([sn]%d+;)()", position)
-            if tokenKey then value = routeTokens[tokenKey] end
-        end
-        if value ~= nil then
-            position = after
+        local value
+        local tag = packed:sub(position, position)
+        position = position + 1
+        if tag == "d" then
+            if not (delta and delta > -math.huge and delta < math.huge) then return end
+            value = delta
+        elseif tag == "t" or tag == "f" then
+            value = tag == "t"
         else
-            local tag = packed:sub(position, position)
-            position = position + 1
-            if tag == "d" then
-                if not (delta and delta > -math.huge and delta < math.huge) then return end
-                value = delta
-            elseif tag == "t" or tag == "f" then
-                value = tag == "t"
-            else
-                local last = packed:find(";", position, true)
-                if not last then return end
-                local token = packed:sub(position, last - 1)
-                if tag == "n" then
-                    value = tonumber(token)
-                    if not (value and value > -math.huge and value < math.huge) then return end
-                elseif tag == "s" then
-                    value = strings[tonumber(token) or 0]
-                    if type(value) ~= "string" then return end
-                elseif tag == "r" then
-                    if token ~= "+" and token ~= "-" and not token:match("^%d+$") then return end
-                    value = reference .. token
-                else return end
-                if tokenKey then routeTokens[tokenKey] = value end
-                position = last + 1
-            end
+            local last = packed:find(";", position, true)
+            if not last then return end
+            local token = packed:sub(position, last - 1)
+            if tag == "n" then
+                value = tonumber(token)
+                if not (value and value > -math.huge and value < math.huge) then return end
+            elseif tag == "s" then
+                value = strings[tonumber(token) or 0]
+                if type(value) ~= "string" then return end
+            elseif tag == "r" then
+                if token ~= "+" and token ~= "-" and not token:match("^%d+$") then return end
+                value = reference .. token
+            else return end
+            position = last + 1
         end
         if key == nil then key = value
         elseif fields[key] == nil then fields[key], key = value, nil
@@ -2352,34 +2342,88 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
     if type(record.nodeCount) ~= "number" or #record.nodes ~= record.nodeCount or type(record.root) ~= "string" then return end
     local nodes, decoded, bad = record.nodes, {}, false
     local delta = type(record.deltaText) == "string" and tonumber(record.deltaText)
-    local routeTokens
-    local function packedTable(code, checkpoint)
-        local id = type(code) == "string" and code:sub(1, 1) == reference and tonumber(code:sub(2))
-        local node = id and nodes[id]
-        if type(node) == "string" then return unpackFields(node, record.strings, checkpoint, nil, routeTokens) end
+    -- Older pages have no filter projection. Walk just the references linking
+    -- a row to its paths, without decoding seller, item and recipe subtrees.
+    -- A match still runs the normal character and single-path filters.
+    local tokens,indexed = {},0
+    local function fieldToken(field,step)
+        if tokens[field] then return tokens[field] end
+        while indexed < #record.strings do
+            if step and indexed%32==0 then step() end
+            indexed = indexed+1
+            local text = record.strings[indexed]
+            if type(text)~="string" then return end
+            tokens[text]="s"..indexed..";"
+            if text==field then return tokens[field] end
+        end
     end
-    local function matchesPreparedZone(fields, zone, zones, phase, checkpoint)
-        if not fields then return end
-        local options = packedTable(fields.access_options, checkpoint)
-        if not options then return end
-        for _, option in pairs(options) do
-            local value = packedTable(option, checkpoint)
-            local context = value and packedTable(value._path_context, checkpoint)
-            local paths = context and context.phase == phase and packedTable(context.paths, checkpoint)
-            if not paths then return end
-            for _, path in pairs(paths) do
-                local prepared = packedTable(path, checkpoint)
-                local candidate = prepared and packedTable(prepared.candidate, checkpoint)
+    local function validPairs(body)
+        -- Strip whole pairs in native string code. No table allocation or
+        -- dictionary resolution for the hundreds of unrelated row fields.
+        return body:gsub("s%d+;[tf]",""):gsub("s%d+;[nsr][%+%-%d%.eE]+;","")==""
+    end
+    local function fieldValue(node,field,kind,step)
+        local token = fieldToken(field,step)
+        if not token then return end
+        local first,last = node:find(token,2,true)
+        if not first or node:find(token,last+1,true) then return end
+        local code,after = node:match("^"..kind.."(%d+);()",last+1)
+        if not code or not validPairs(node:sub(2,first-1)) or not validPairs(node:sub(after)) then return end
+        return tonumber(code)
+    end
+    local function packedTable(index)
+        local node = nodes[index]
+        if type(node)=="string" and node:sub(1,1)=="t" then return node end
+    end
+    local function matchesPreparedZone(node, zone, zones, phase, step)
+        -- A string token may also appear as a value. Parse complete key/value
+        -- pairs and let the normal matcher handle gaps or damaged references.
+        if type(node) ~= "string" or type(record.strings) ~= "table" then return end
+        local options = packedTable(fieldValue(node,"access_options","r",step))
+        if not options or #options < 2 then return end
+        local offset, ordinal = 2, 0
+        while offset <= #options do
+            ordinal = ordinal + 1
+            local n, index, after = options:match("^n(%d+);r(%d+);()", offset)
+            local option = index and nodes[tonumber(index)]
+            if tonumber(n) ~= ordinal or type(option) ~= "string" or option:sub(1,1)~="t" then return end
+            offset = after
+            local context = packedTable(fieldValue(option,"_path_context","r",step))
+            if not context or fieldValue(context,"phase","n",step) ~= phase then return end
+            local paths = packedTable(fieldValue(context,"paths","r",step))
+            if not paths or #paths < 2 then return end
+            local pos, count = 2, 0
+            while pos <= #paths do
+                count = count + 1
+                local j, id, nextPos = paths:match("^n(%d+);r(%d+);()", pos)
+                local path = id and nodes[tonumber(id)]
+                if tonumber(j) ~= count or type(path) ~= "string" or path:sub(1,1)~="t" then return end
+                pos = nextPos
+                local candidate = packedTable(fieldValue(path,"candidate","r",step))
                 if not candidate then return end
-                local single = not zone or candidate.zone == zone
-                local multiple = not zones or candidate.zone ~= nil and zones[candidate.zone]
-                if candidate.zones then
-                    local list = packedTable(candidate.zones, checkpoint)
-                    if not list then return end
-                    for _, area in pairs(list) do
-                        single = single or area == zone
-                        multiple = multiple or zones and zones[area]
-                    end
+                local zonesToken = fieldToken("zones",step)
+                local zoneToken = fieldToken("zone",step)
+                local areas,name
+                if zonesToken and candidate:find(zonesToken,2,true) then
+                    areas = packedTable(fieldValue(candidate,"zones","r",step))
+                    if not areas then return end
+                end
+                if zoneToken and candidate:find(zoneToken,2,true) then
+                    name = record.strings[fieldValue(candidate,"zone","s",step)]
+                    if type(name)~="string" then return end
+                end
+                if not name and (not areas or #areas<2) then return end
+                local single = not zone or name == zone
+                local multiple = not zones or name and zones[name]
+                local cursor, size = 2, 0
+                while areas and cursor <= #areas do
+                    size = size + 1
+                    local k,value,nextArea = areas:match("^n(%d+);s(%d+);()", cursor)
+                    local area = value and record.strings[tonumber(value)]
+                    if tonumber(k) ~= size or type(area) ~= "string" then return end
+                    cursor = nextArea
+                    single = single or area == zone
+                    multiple = multiple or zones and zones[area]
                 end
                 if single and multiple then return true end
             end
@@ -2395,11 +2439,19 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
             condition = decode(values.condition), situations = decode(values.situations)}
     end
     local function fill(value, fields, checkpoint)
+        local count = 0
         for key, field in pairs(fields) do
-            if checkpoint then checkpoint() end
+            -- Nested tables checkpoint on entry. Batch scalar reads inside
+            -- one saved row to avoid consulting the clock for each string.
+            if checkpoint and (not endgame or count % 8 == 0) then checkpoint() end
+            count = count + 1
             local resolved = decode(key, checkpoint)
+            -- Rebuild the derived path cache from its sources when needed.
+            -- It repeats the full option graph, including every recipe path.
             if resolved == nil then bad = true
-            else value[resolved] = decode(field, checkpoint) end
+            elseif not endgame or resolved ~= "_path_context" then
+                value[resolved] = decode(field, checkpoint)
+            end
         end
     end
     function decode(value, checkpoint)
@@ -2455,9 +2507,7 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                     -- The saved path context came from the same access matcher.
                     -- Use it only to reject rows that cannot match the zone.
                     function meta.matchZone(zone, zones, phase, step)
-                        routeTokens = routeTokens or {}
-                        fields = fields or unpackFields(node, record.strings, step, nil, routeTokens)
-                        return matchesPreparedZone(fields, zone, zones, phase, step)
+                        return matchesPreparedZone(node, zone, zones, phase, step)
                     end
                 end
                 local unreadable
@@ -2508,7 +2558,7 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                 local actions = fields.actions
                 local lazy = {actions = actions, gains = fields.gains}
                 fields.actions, fields.gains = nil, nil
-                local encodedRows = type(record.browseProjection) == "table" and fields.rows
+                local encodedRows = fields.rows
                 if type(encodedRows) == "string" then
                     local rowNode = nodes[tonumber(encodedRows:sub(2)) or 0]
                     local rowFields = type(rowNode) == "string" and unpackFields(rowNode, record.strings, checkpoint)
@@ -2516,6 +2566,24 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                     fields.rows = nil
                     function out.readPreparedRow(index, step)
                         return decode(rowFields[index], step)
+                    end
+                    function out.readZoneRows(zone,zones,phase,step)
+                        local matches, ordinals = {}, {}
+                        for i=1,#rowFields do
+                            if step then step() end
+                            local code = rowFields[i]
+                            local id = type(code)=="string" and code:match("^" .. reference .. "(%d+)$")
+                            local node = id and nodes[tonumber(id)]
+                            if not node then return end
+                            local view = record.viewport and record.viewport[tonumber(id)]
+                            if type(view)~="table" or view.catalogOnly
+                                or matchesPreparedZone(node,zone,zones,phase,step) ~= false then
+                                local row = decode(code,step)
+                                if not row then return end
+                                matches[#matches+1], ordinals[#matches+1] = row,i
+                            end
+                        end
+                        return matches,ordinals
                     end
                     lazy.rows = encodedRows
                 end
@@ -3993,7 +4061,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
             -- Publish the completed answer before encoding so a logout or a
             -- replacement consumer can finish the same write.
             local write, queued = queueComparisonWrite(self, recordKey, inventory, result, save, fresh and debugprofilestop ~= nil)
-            if not (self.work and self.work.visibleBadge) then
+            if not (self.work and (self.work.visibleBadge or self.work.badgePhase == "hover")) then
                 if job and fresh then
                     request.phase = "save"
                     coroutine.yield()

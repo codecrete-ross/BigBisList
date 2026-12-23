@@ -130,3 +130,26 @@ Reapply the changed sections to published main, retain conflicting sections
 and regenerate there. Preserve the normalized availability snapshots until
 ingestion and process the next qualified cycle separately. An isolated replay
 does not establish player acceptance or authorize publication.
+
+## Focus, filters and restoration
+
+The search Tab stop leads to phase, gear and results. The active EditBox lives
+on the addon body so an exclusive Details page can hide the list without
+hiding keyboard focus. Resolve the current section and item key on every
+publication. Escape returns through Compare, Details and the prior item.
+The focus marker must disappear on loss of focus. Native dispatch, combat
+and actual text bounds still require the player check.
+
+The pinned live SimpleEditBoxAPIDocumentation.lua declares ClearFocus at 20,
+HasFocus at 408, SetAutoFocus at 616, SetFocus at 668 and SetMaxLetters at 769.
+UI.lua StartBrowseFocus and CreateFilterSearch bind only on explicit input.
+SimpleScriptRegionAPIDocumentation.lua line 257 declares GetScript. Resolve
+the handler only on a visible, enabled addon control and tolerate a missing
+handler. Keep the filter choice query distinct from item search. The crowded
+replay chooses Ring 2, Missing and Vendor, closes Filters, removes Vendor
+on the list and checks the physical comparison baseline and keyboard return.
+
+The packed zone prefilter must keep empty options and uncertain references
+for the normal matcher. Saved row references always use original ordinals.
+An interrupted hover writer must retain a complete numerical answer across
+logout even while the comparison explanation is expanding.

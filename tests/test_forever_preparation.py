@@ -1392,6 +1392,74 @@ assert(rating:CompareOnce(context,item,"item:9479","ring-update",nil,compare).de
 assert(calls==2, "An unknown generation reused a stale calculation")
 """)
 
+    def test_hover_result_survives_partial_writer_and_logout(self):
+        setup = r'''
+local owned=ui:GetOwnedSnapshot()
+local context=rating:GetContext("Paladin","Retribution","LEVELING",49,owned)
+local item=context.catalog.items["9479"]
+local calls=0
+local function ask()
+    local value=rating:CompareOnce(context,item,"item:9479","held-hover",nil,function()
+        calls=calls+1
+        return {delta=34,comparisonTrace={before={},after={},hasEffects=false}}
+    end)
+    assert(value.delta==34 and value.comparisonTrace.before and value.comparisonTrace.after)
+    return value
+end
+'''
+        seed = self.lua_run(setup + r'''
+rating.work={badgePhase="hover"}
+local answer=ask()
+rating.work=nil
+local _,write=next(assert(rating.comparisonWrites))
+assert(write and coroutine.resume(write.thread))
+assert(coroutine.status(write.thread)=="suspended")
+answer.comparisonTrace.explanation={raw={strength=7}}
+assert(ask()==answer and calls==1)
+rating:FlushCompletedComparisons()
+assert(not next(rating.comparisonWrites))
+''' + SERIALIZE)
+        self.lua_run(setup+"addon:GetCharacterDB().guideComparisons = "+seed+r'''
+local restored=ask()
+assert(calls==0)
+local explanation=restored.comparisonTrace.explanation
+assert(not explanation or explanation.raw.strength==7)
+''')
+
+    def test_packed_zone_pruning_preserves_fallback_and_original_ordinals(self):
+        self.lua_run(r'''
+local owned = ui:GetOwnedSnapshot()
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function row(id,paths)
+    local options = paths and {{_path_context={phase=1,paths=paths}}} or {}
+    return {item_id=id,name="Case "..id,access_options=options,zone="Target",slot="Head"}
+end
+local target = {candidate={zone="Other",zones={"Target"}}}
+local other = {candidate={zone="Other",zones={"Other"}}}
+local empty, missing = row(2), row(3,{})
+local rows = {row(1,{other}), empty, missing, row(4,{target}), row(5,{other})}
+rows[5].catalogOnly=true
+local page = {workspaceKey="endgame/By Slot",rows=rows,actions={}}
+local record = assert(rating:SavePreparedPage(owned,"zones",page,inputs,function() return true end))
+local function read()
+    local restored = assert(rating:GetSavedPreparedPage(owned,"zones"))
+    local visible,positions = restored.readZoneRows("Target",nil,1)
+    assert(visible and positions)
+    for i,r in ipairs(visible) do
+        assert(r==restored.readPreparedRow(positions[i]) and r.item_id==positions[i])
+    end
+    return table.concat(positions,",")
+end
+assert(read()=="2,3,4,5")
+local token
+for i,name in ipairs(record.strings) do if name=="zones" then token="s"..i..";r%d+;" end end
+assert(token)
+for i,n in ipairs(record.nodes) do
+    if type(n)=="string" then record.nodes[i]=n:gsub(token,function(v) return v:gsub("r%d+;","r99999;") end) end
+end
+assert(read()=="1,2,3,4,5","Corrupt zones incorrectly rejected a possible match")
+''')
+
     def test_prior_acquisition_revision_keeps_comparisons(self):
         setup = """
 GetBuildInfo = function() return "1.60.1", "71619" end

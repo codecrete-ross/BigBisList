@@ -3276,7 +3276,8 @@ function UI:GetFilterAvailabilitySnapshot()
         for _, routes in pairs(tier.guides and tier.guides.routes or {}) do
             for _, route in ipairs(routes) do
                 if route.method then sources[route.method] = true end
-                if route.activity then zones[route.activity] = true end
+                if route.activity and (not route.wowhead or route.activity:lower()~=route.method) then zones[route.activity] = true end
+                if route.reputation then reputations[route.reputation] = true end
             end
         end
         for _, routes in pairs(tier.routes) do
@@ -4877,6 +4878,171 @@ function UI:UseMyCharacter()
     self:SetStatusMessage("Now viewing your current character")
     self:Invalidate("query", "character-context")
     self:ScheduleRefresh(nil, "character-context")
+end
+
+-- Only an explicit Tab from search acquires keyboard input. Keep logical keys,
+-- never row frames, across a rebind, a group collapse or a trip through Compare.
+function UI:StartBrowseFocus()
+    if self:GetViewKey() ~= "bisList" or not self.body:IsVisible() then return false end
+    local focus = self.browseFocus
+    if not focus then
+        focus = CreateFrame("EditBox",nil,self.body)
+        self.browseFocus = focus
+        focus:SetSize(1,1)
+        focus:SetPoint("TOPLEFT")
+        focus:SetAutoFocus(false)
+        focus:EnableMouse(false)
+        focus:SetMaxLetters(1)
+        focus:SetFontObject(GameFontNormalSmall)
+        local mark = CreateFrame("Frame",nil,self.body)
+        mark:EnableMouse(false)
+        mark:Hide()
+        focus.mark = mark
+        for _,side in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
+            local edge = mark:CreateTexture(nil,"OVERLAY")
+            edge:SetColorTexture(.46,.88,1,1)
+            if side=="TOP" or side=="BOTTOM" then
+                edge:SetPoint(side.."LEFT"); edge:SetPoint(side.."RIGHT"); edge:SetHeight(2)
+            else
+                edge:SetPoint("TOP"..side); edge:SetPoint("BOTTOM"..side); edge:SetWidth(2)
+            end
+        end
+        function focus:Leave()
+            self.key,self.group,self.section,self.returnKey,self.context = nil,nil,nil,nil,nil
+            mark:Hide()
+            mark:ClearAllPoints()
+            UI.keyboardCaption = nil
+            UI:UpdateStatusBar()
+            if self:HasFocus() then self:ClearFocus() end
+        end
+        local function choices(group)
+            local list = {}
+            local function add(frame,key,caption,section)
+                if frame and key and frame:IsVisible() and (not frame.IsEnabled or frame:IsEnabled()) then
+                    list[#list+1]={frame=frame,key=key,caption=caption,section=section}
+                end
+            end
+            if group=="gear" then
+                local gear = UI.compactGear
+                if gear and gear:IsVisible() then
+                    add(gear.all,"all","All slots")
+                    for _,slot in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
+                        add(gear.buttons[slot.key],slot.key,UI:WornSlotLabel(slot))
+                    end
+                    add(gear.full,"full","My Gear")
+                end
+            elseif group=="details" then
+                for _,action in ipairs({"Back","Compare","Save","Hide"}) do
+                    local button = UI["details"..action.."Button"]
+                    add(button,action,button and button.label:GetText())
+                end
+            elseif group=="compare" then
+                add(UI.comparisonBackButton,"return","Back to Details")
+            else
+                local top,bottom = UI.contentScroll:GetTop(),UI.contentScroll:GetBottom()
+                for _,frame in ipairs(UI.activeRenderFrames or {}) do
+                    local entry = frame.__bigBisBoundRenderEntry
+                    if entry and UI:IsCurrentRenderFrame(frame) and frame:IsVisible() and top and bottom
+                        and frame:GetTop() and frame:GetTop()<=top+0.5 and frame:GetBottom()>=bottom-0.5 then
+                        local section = entry.sectionKey or ""
+                        if entry.kind=="row" and frame.identity and frame.boundData then
+                            local row = UI:GetRowKey(frame.boundData,frame.boundMode)
+                            if row then add(frame,"row/"..section.."/"..row,frame.boundData.name,section) end
+                        elseif frame.disclosable and entry.kind=="section" then
+                            add(frame,"section/"..section,entry.title,section)
+                        end
+                    end
+                end
+            end
+            return list
+        end
+        function focus:Resolve(move)
+            if not self:HasFocus() or not self.group then return end
+            if self.context~=UI:GetNavigationContextKey() or UI.settingsSelection then self:Leave(); return end
+            if UI.slotComparison then self.group="compare"
+            elseif UI:IsInspectorVisible() then self.group="details"
+            elseif self.group=="compare" or self.group=="details" then
+                self.group,self.key="list",self.returnKey
+            end
+            local list = choices(self.group)
+            local index,ancestor,first
+            for i,choice in ipairs(list) do
+                if choice.key==self.key then index=i end
+                if choice.key=="section/"..(self.section or "") then ancestor=i end
+                if not first and choice.key:sub(1,4)=="row/" then first=i end
+            end
+            if #list==0 then
+                mark:Hide()
+                mark:ClearAllPoints()
+                if move and UI.searchBox:IsVisible() then self:Leave(); UI.searchBox:SetFocus() end
+                return
+            end
+            index=index or ancestor or first or 1
+            if move then index=(index-1+move)%#list+1 end
+            local choice=list[index]
+            self.key=choice.key
+            if self.group=="list" then self.section=choice.section end
+            mark:ClearAllPoints()
+            mark:SetAllPoints(choice.frame)
+            mark:SetFrameLevel(choice.frame:GetFrameLevel()+8)
+            mark:Show()
+            UI.keyboardCaption = choice.caption
+            UI:UpdateStatusBar()
+            return choice
+        end
+        local function activate()
+            local key=focus.key
+            local choice=focus:Resolve()
+            if not choice or choice.key~=key then return end
+            if focus.group=="list" then
+                focus.returnKey=key
+                if key:sub(1,4)=="row/" then
+                    UI:ShowInspectorFor(choice.frame.boundEntityId,choice.frame.boundData,choice.frame.boundMode)
+                else
+                    local click = choice.frame:GetScript("OnClick")
+                    if click then click(choice.frame,"LeftButton") end
+                end
+            else
+                local click = choice.frame:GetScript("OnClick")
+                if click then click(choice.frame,"LeftButton") end
+            end
+            focus:Resolve()
+        end
+        focus:SetScript("OnKeyDown",function(_,key)
+            if key=="LEFT" or key=="UP" then focus:Resolve(-1)
+            elseif key=="RIGHT" or key=="DOWN" then focus:Resolve(1) end
+        end)
+        focus:SetScript("OnEnterPressed",activate)
+        focus:SetScript("OnChar",function(edit,char)
+            edit:SetText("")
+            if char==" " then activate() end
+        end)
+        focus:SetScript("OnTabPressed",function()
+            if focus.group=="gear" then
+                focus.group,focus.key="list",nil
+                focus:Resolve(0)
+            elseif focus.group=="details" then focus:Resolve(1)
+            else
+                focus:Leave()
+                if UI.searchBox:IsVisible() then UI.searchBox:SetFocus() end
+            end
+        end)
+        focus:SetScript("OnEscapePressed",function()
+            if UI.slotComparison then UI:CloseSlotComparison()
+            elseif UI:IsInspectorVisible() then UI:SetInspectorVisible(false)
+            else focus:Leave(); return end
+            focus:Resolve()
+        end)
+        focus:SetScript("OnEditFocusLost",function() if focus.group then focus:Leave() end end)
+        focus:SetScript("OnHide",function() if focus.group then focus:Leave() end end)
+    end
+    local slot = self:CompactReference()
+    focus.context = self:GetNavigationContextKey()
+    focus.group = self.compactGear and self.compactGear:IsVisible() and "gear" or "list"
+    focus.key = slot and slot.key
+    focus:SetFocus()
+    focus:Resolve(0)
+    return focus:HasFocus()
 end
 
 function UI:SetInspectorVisible(visible)
@@ -8487,6 +8653,7 @@ function UI:UpdateVirtualList(force, cachedOnly)
         end
         self:CountPerformance("realizedEntries", realized)
     end)
+    if self.browseFocus then self.browseFocus:Resolve() end
     if started and not self.refreshInProgress then self:RecordAddonTime("visible rows", debugprofilestop() - started) end
     if self.viewportStarted and (model.rowCount or 0) > 0 and not self.firstRowsStarted then
         self:GetPerformanceStats().firstViewportMs = debugprofilestop() - self.viewportStarted
@@ -9805,7 +9972,9 @@ function UI:LayoutCompactGear(top, strip)
     gear.caption:SetHeight(27)
     gear.caption:SetText(reference and reference.label:gsub("Finger","Ring") or "Equipped")
     gear.caption:SetShown(not strip)
-    local size = strip and math.min(32,math.floor((self.body:GetWidth()-210)/#definitions)-2)
+    local columns = math.max(1,math.min(#definitions,math.floor((self.body:GetWidth()-210)/26)))
+    if strip and columns<#definitions then gear:SetHeight(6+28*math.ceil(#definitions/columns)) end
+    local size = strip and math.max(24,math.min(32,math.floor((self.body:GetWidth()-210)/columns)-2))
         or math.max(20,math.min(37,math.floor((height-41)/8)-2))
     for index, slot in ipairs(definitions) do
         local button = gear.buttons[slot.key]
@@ -9816,7 +9985,7 @@ function UI:LayoutCompactGear(top, strip)
         button:ClearAllPoints()
         button:SetSize(size,size)
         if strip then
-            button:SetPoint("LEFT",gear.all,"RIGHT",5+(index-1)*(size+2),0)
+            button:SetPoint("LEFT",gear.all,"RIGHT",5+((index-1)%columns)*(size+2),-math.floor((index-1)/columns)*28)
         elseif index <= 14 then
             local left = index <= 7
             local side = left and "TOPLEFT" or "TOPRIGHT"
@@ -13471,7 +13640,7 @@ function UI:CreatePhaseBar(frame)
         focus:SetScript("OnEscapePressed", leave)
         focus:SetScript("OnTabPressed", function()
             leave()
-            if self.searchBox:IsVisible() then self.searchBox:SetFocus() end
+            if not self:StartBrowseFocus() and self.searchBox:IsVisible() then self.searchBox:SetFocus() end
         end)
         focus:SetScript("OnEnterPressed", activate)
         focus:SetScript("OnChar", function(edit, char)
@@ -13614,7 +13783,10 @@ function UI:SetFilterDrawerOpen(open)
     if self.filterToggleButton then
         self.filterToggleButton:SetSelected(self:GetActiveFilterCount() > 0)
     end
-    if not self.filterDrawerOpen and self.filterDrawer then self.filterDrawer:Hide() end
+    if not self.filterDrawerOpen and self.filterDrawer then
+        self.filterDrawer:Hide()
+        if self.filterSearch then self.filterSearch:ClearFocus(); self.filterSearch:SetText("") end
+    end
     self.bodyLayoutSignature = nil
     if not self.filterDrawerOpen and BigBiSList.Widgets.CloseDropdownMenus then
         BigBiSList.Widgets:CloseDropdownMenus()
@@ -14020,6 +14192,114 @@ function UI:LayoutPrimaryControls()
 
 end
 
+-- Search inside the panel, independently of the item query. Reuse the same
+-- option builders and selection handlers as the native controls.
+function UI:ShowFilterMatches(keys,primary)
+    local input = self.filterSearch
+    if not input then return end
+    local query = trim(input:GetText() or ""):lower()
+    local host, pool = self.filterDrawerContent,self.filterMatches
+    for _,button in ipairs(pool) do button.choice=nil; button:Hide() end
+    self.filterMatchCount:Hide()
+    self.filterPrevious:Hide()
+    self.filterNext:Hide()
+    if query=="" then return end
+    local labels = {owned="Ownership",rank="Rank",usefulness="Useful",boe="Binding",slot="Slot",
+        situation="Situation",source="Source",cost="Cost",vendor="Vendor",zone="Zone",
+        reputation="Reputation",recommendationCategory="Category",enhancementApplied="Applied"}
+    local list = {}
+    for _,key in ipairs(keys) do
+        local control = self.filterDrawerControls[key]
+        if not primary[key] then
+            control:Hide()
+            if labels[key] and control.inlineChoices then
+                for _,item in ipairs(control.inlineChoices() or {}) do
+                    local text = labels[key] .. " · " .. item.text
+                    if item.value~="__empty" and not item.disabled and text:lower():find(query,1,true) then
+                        list[#list+1]={text=text,item=item,key=key,choose=control.chooseInline}
+                    end
+                end
+            end
+        end
+    end
+    self.filterItemHeader:Hide()
+    self.filterAcquisitionHeader:Hide()
+    local limit = 8
+    local page = math.min(self.filterMatchPage or 1,math.max(1,math.ceil(#list/limit)))
+    self.filterMatchPage = page
+    self.filterMatchCount:SetText(#list==0 and "No filter choices" or #list.." choices")
+    self.filterMatchCount:Show()
+    if #list>limit then
+        self.filterNext:SetEnabled(page*limit<#list)
+        self.filterPrevious:SetEnabled(page>1)
+        self.filterNext:Show(); self.filterPrevious:Show()
+    end
+    local context = self:GetNavigationContextKey()
+    for i=1,limit do
+        local value = list[(page-1)*limit+i]
+        if not value then break end
+        local button = pool[i]
+        if not button then
+            button = BigBiSList.Widgets:CreateTextButton(host,"",292,28,function(b)
+                local selection = b.choice
+                if not selection or not self.filterDrawerOpen or not b:IsVisible()
+                    or b.context~=self:GetNavigationContextKey() then return end
+                selection.choose(selection.item.value,selection.item)
+                self:RefreshFilterDrawer()
+            end)
+            button.label:SetJustifyH("LEFT")
+            button:SetPoint("TOPLEFT",host,"TOPLEFT",8,-36-(i-1)*30)
+            BigBiSList.Widgets:BindTooltip(button,function(b,tip) if b.choice then tip:SetText(b.choice.text) end end)
+            pool[i]=button
+        end
+        local checked=value.item.checked or value.item.isChecked and value.item.isChecked()
+        button.choice,button.context=value,context
+        button.label:SetText((checked and "On · " or "")..value.text)
+        button:SetSelected(checked and true or false)
+        button:Show()
+    end
+    host:SetHeight(44+math.min(limit,#list-(page-1)*limit)*30)
+    BigBiSList.Widgets:UpdateScrollOverflow(self.filterDrawerScroll)
+    return true
+end
+
+function UI:CreateFilterSearch(overlay,host)
+    local widgets = BigBiSList.Widgets
+    local edit = CreateFrame("EditBox",nil,overlay,"SearchBoxTemplate")
+    self.filterSearch,self.filterMatches=edit,{}
+    edit:SetSize(180,22)
+    edit:SetPoint("TOPLEFT",overlay,"TOPLEFT",123,-7)
+    edit:SetAutoFocus(false)
+    edit:SetMaxLetters(96)
+    if edit.Instructions then edit.Instructions:SetText("Find a filter") end
+    self.filterMatchCount=widgets:CreateLabel(host,"","GameFontNormalSmall")
+    self.filterMatchCount:SetPoint("TOPLEFT",host,"TOPLEFT",8,-10)
+    self.filterPrevious=widgets:CreateTextButton(host,"Previous",82,26,function()
+        self.filterMatchPage=math.max(1,self.filterMatchPage-1)
+        self:RefreshFilterDrawer()
+    end)
+    self.filterNext=widgets:CreateTextButton(host,"Next",63,26,function()
+        self.filterMatchPage=self.filterMatchPage+1
+        self:RefreshFilterDrawer()
+    end)
+    self.filterPrevious:SetPoint("TOPLEFT",host,"TOPLEFT",148,-4)
+    self.filterNext:SetPoint("LEFT",self.filterPrevious,"RIGHT",4,0)
+    edit:HookScript("OnTextChanged",function()
+        if not self.filterDrawerOpen then return end
+        self.filterMatchPage=1
+        self.filterDrawerScroll:SetVerticalScroll(0)
+        self:RefreshFilterDrawer()
+    end)
+    edit:HookScript("OnEscapePressed",function() edit:SetText(""); edit:ClearFocus() end)
+    edit:HookScript("OnEnterPressed",function()
+        local first,second = self.filterMatches[1],self.filterMatches[2]
+        if first and first.choice and not (second and second.choice) and first:IsVisible() then
+            local select = first:GetScript("OnClick")
+            if select then select(first,"LeftButton") end
+        end
+    end)
+end
+
 function UI:CreateFilterDrawer(parent)
     local widgets = BigBiSList.Widgets
     local overlay = widgets:CreatePanel(nil, parent, { 0.045, 0.045, 0.052, 1 }, { 0.30, 0.30, 0.34, 1 })
@@ -14050,7 +14330,9 @@ function UI:CreateFilterDrawer(parent)
     self.filterAcquisitionHeader:SetText("Acquisition")
 
     local function dropdown(name, getText, getItems, onSelect)
-        return widgets:CreateDropdown(name, drawer, 132, getText, getItems, onSelect)
+        local control = widgets:CreateDropdown(name, drawer, 132, getText, getItems, onSelect)
+        control.inlineChoices,control.chooseInline=getItems,onSelect
+        return control
     end
 
     self.ownedDropdown = dropdown("BigBiSListOwnedDropdown",
@@ -14161,6 +14443,7 @@ function UI:CreateFilterDrawer(parent)
         self:ClearFilters()
     end)
     self.clearFiltersButton:SetPoint("TOPLEFT", overlay, "TOPLEFT", 8, -4)
+    if BigBiSList.isForever then self:CreateFilterSearch(overlay,drawer) end
 end
 
 function UI:GetVisibleFilterControlKeys()
@@ -14211,6 +14494,14 @@ function UI:RefreshFilterDrawer(forceLayout)
     if removedControl then BigBiSList.Widgets:CloseDropdownMenus() end
     self.enhancementTypeDropdown:Hide()
     self.visibleFilterControlKeys = desired
+    if self.filterSearch and self.filterSearch.context~=self:GetNavigationContextKey() then
+        self.filterSearch.context=self:GetNavigationContextKey()
+        if self.filterSearch:GetText()~="" then self.filterSearch:SetText("") end
+    end
+    if self:ShowFilterMatches(keys,primary) then
+        self:LayoutPrimaryControls()
+        return
+    end
     local host = self.filterDrawerContent
     local acquisitionKeys = { source = true, cost = true, vendor = true, zone = true, reputation = true }
     local itemKeys, acquisition = {}, {}
@@ -14644,7 +14935,7 @@ function UI:UpdateStatusBar()
     local message = self.transientStatusMessage or (self.gearWorkError and "Gear could not be refreshed.")
     local progress, tail
     if not message and BigBiSList.isForever then progress, tail = self:GetUpdateProgress() end
-    local text = message or (progress and updatingText(progress, tail)) or self:GetBankStatusText()
+    local text = message or self.keyboardCaption or (progress and updatingText(progress, tail)) or self:GetBankStatusText()
     if label:GetText() ~= text then label:SetText(text) end
     if not bar then return end
     local rating = BigBiSList.ForeverGearRating

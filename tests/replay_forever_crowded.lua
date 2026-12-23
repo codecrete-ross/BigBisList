@@ -98,9 +98,66 @@ return function(H, ui, addon, rating, mode)
     ui.compactGear.buttons.Finger1:Click(); H.settle()
     assert(ui:GetFocusedBrowseSlot()=="Rings" and ui.compactGear.buttons.Finger1.selected)
     assert(not ui.compactGear.buttons.Finger0.selected)
+    ui.filterToggleButton:Click(); H.settle()
+    local edit = assert(ui.filterSearch)
+    local function filter(text,key,value)
+        edit:SetFocus()
+        edit:HighlightText()
+        edit:Insert(text); H.settle()
+        assert(ui.filterDrawer:IsVisible() and edit:IsVisible() and ui.contentScroll:IsVisible())
+        for _,button in ipairs(ui.filterMatches) do
+            local choice=button.choice
+            if choice and choice.key==key and choice.item.value==value then
+                button:Click(); H.settle()
+                return
+            end
+        end
+        error("Expected inline "..text)
+    end
+    filter("missing","owned","missing")
+    filter("vendor","source","vendor")
+    assert(ui:GetFilters().sourceTypes.vendor and ui:GetFilters().ownedState=="missing")
+    ui.filterToggleButton:Click(); H.settle()
+    assert(not ui.filterDrawerOpen and ui:GetFocusedBrowseSlot()=="Rings")
+    local active = ui:GetActiveFilterChips()
+    local vendor
+    for _,chip in ipairs(active) do
+        if chip.label:lower():find("vendor",1,true) then vendor=chip end
+    end
+    assert(vendor and #active>=3,"The source choice disappeared with the panel")
+    local remove
+    for _,button in pairs(ui.fixedActiveFilterBar.chipButtons) do
+        if button:IsVisible() and button.chipLabel==vendor.label then remove=button.clear end
+    end
+    assert(remove,"No visible Vendor removal button"):Click(); H.settle()
+    assert(not ui:GetFilters().sourceTypes.vendor and ui:GetFilters().ownedState=="missing")
+    ui:SetFilter("ownedState","all"); H.settle()
     local _,ring=measure("rings")
     assert(ring, "no ring candidates")
     local y=ui.contentScroll:GetVerticalScroll()
+    ui.searchBox:SetFocus()
+    ui.searchBox:GetScript("OnTabPressed")(ui.searchBox)
+    ui.phaseFocus:GetScript("OnTabPressed")(ui.phaseFocus)
+    local keys = assert(ui.browseFocus)
+    assert(keys:HasFocus() and keys.group=="gear" and keys.key=="Finger1" and keys.mark:IsVisible())
+    keys:GetScript("OnTabPressed")(keys)
+    local expected=keys.key
+    assert(keys.group=="list" and expected:find("row/",1,true),tostring(expected))
+    ui:UpdateVirtualList(true); H.settle()
+    assert(keys.key==expected and keys.mark:IsVisible())
+    keys:GetScript("OnEnterPressed")(keys); H.settle()
+    assert(ui:IsInspectorVisible() and keys.key=="Back")
+    keys:GetScript("OnKeyDown")(keys,"RIGHT")
+    assert(keys.key=="Compare")
+    keys:GetScript("OnEnterPressed")(keys); H.settle()
+    assert(ui.slotComparison and keys.group=="compare")
+    keys:GetScript("OnEscapePressed")(keys); H.settle()
+    assert(not ui.slotComparison and ui:IsInspectorVisible())
+    keys:GetScript("OnEscapePressed")(keys); H.settle()
+    assert(not ui:IsInspectorVisible() and keys.key==expected and keys.mark:IsVisible())
+    keys:GetScript("OnEscapePressed")(keys)
+    assert(not keys:HasFocus() and not keys.mark:IsShown() and ui.contentScroll:GetVerticalScroll()==y)
+    _,ring=measure("keyboard")
     ring.identity:GetScript("OnMouseUp")(ring.identity,"LeftButton"); H.settle()
     assert(ui.detailsReference:GetText():find("Ring 2") and (ui.detailsReference:GetText():find("19325") or ui.detailsReference:GetText():find("Julio")))
     assert(ui.detailsSaveButton:IsVisible() and ui.detailsHideButton:IsVisible())
