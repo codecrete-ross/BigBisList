@@ -9468,6 +9468,19 @@ def inspected_viewport_installation(receipt, inspection):
     return inspection["client_build"]
 
 
+def inherited_viewport_seed(out, lua, package, inputs, seed, build, *, installed):
+    """Use each verified package's own cache format for the same populated history."""
+    guide = (package / "ForeverGuide.lua").read_text(encoding="utf-8")
+    versions = re.findall(r"^local CACHE_VERSION = (\d+)$", guide, re.MULTILINE)
+    if installed and versions == ["11"]:
+        return seed, None
+    if versions != ["12"]:
+        raise ValueError("Unreviewed cache format for the inherited viewport fixture")
+    # Plan 32 resets version 11 once. Re-encode the archived oracle through
+    # the measured package in its own process, never through the other build.
+    return repopulated_fixture(out, lua, package, inputs, seed, {"seed": digest(seed)}, build)
+
+
 def inherited_viewport_performance(out, lua, runtime, inputs):
     """Replay the inherited save on the verified installation and the candidate."""
     configured = os.getenv("BBL_FOREVER_INHERITED_VIEWPORT_FIXTURE")
@@ -9542,11 +9555,12 @@ def inherited_viewport_performance(out, lua, runtime, inputs):
                                      ("candidate", runtime, inputs["commit"], inputs["package"])):
         ledger = out / f"inherited-{role}.csv"
         key = {**evidence, "measured_commit": name, "measured_archive": sha}
-        seed = paths["save"]
-        if role == "candidate":
-            seed, key["prepared_baseline"] = repopulated_fixture(
-                out, lua, runtime, inputs, seed, {"seed": hashes["save"]}, numeric_build)
-            evidence["prepared_baseline"] = key["prepared_baseline"]
+        seed, prepared = inherited_viewport_seed(
+            installed_out if role == "installed" else out, lua, package,
+            {**inputs, "commit": name, "package": sha}, paths["save"], numeric_build, installed=role == "installed")
+        if prepared:
+            key["prepared_baseline"] = prepared
+            evidence["installed_prepared_baseline" if role == "installed" else "prepared_baseline"] = prepared
         result, log = run_once(out, f"inherited-{role}",
                                [lua, driver, "60", "By Slot", seed, "-", ledger, "180",
                                 numeric_build, "-", "default", "reload", package], key,
