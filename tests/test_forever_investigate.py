@@ -345,6 +345,22 @@ held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
                 qualify.investigate(out)
                 self.assertIn("deferred",message.call_args.args[0])
 
+    def test_ring_candidate_pin(self):
+        from tools import forever_ring_explore as ring
+        live = {"build": "1.60.1.71619", "commit": "b"*40}
+        pin = json.dumps({"live": live}).encode()
+        replay = b"current header"
+        with TemporaryDirectory() as tmp, patch.object(ring, "ROOT", Path(tmp)):
+            source = Path(tmp)/"tests/replay_forever_wishlist_ring.lua"
+            source.parent.mkdir()
+            source.write_bytes(replay)
+            with patch("subprocess.check_output", side_effect=[pin, replay]):
+                self.assertEqual(ring.candidate_inputs("a"*40), live)
+            source.write_bytes(b"old header")
+            with patch("subprocess.check_output", side_effect=[pin, replay]):
+                with self.assertRaisesRegex(ValueError, "Ring replay"):
+                    ring.candidate_inputs("a"*40)
+
     def test_ring_route(self):
         for seed in range(100):
             self.assertEqual(len(list(route(seed,120))),120)
