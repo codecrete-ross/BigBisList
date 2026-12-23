@@ -6407,10 +6407,10 @@ function BigBiSList:GetEquipmentComparisonContexts(className, specName, targetPh
                 unknown = true
             end
             local occupancy = itemId and "occupied" or (blocked and "blocked" or (unknown and "unknown" or "empty"))
-            local use = itemId and self:GetItemBestUseForSpec(itemId, className, specName, targetPhase, definition.slots)
+            local use = itemId and targetPhase ~= "raid-1" and self:GetItemBestUseForSpec(itemId, className, specName, targetPhase, definition.slots)
             local variantKey = itemId and self.isForever and self.ForeverGearRating
                 and self.ForeverGearRating:NormalizeLink(itemId, entry.item_link)
-            local history = itemId and self.isForever and targetPhase ~= LEVELING_PHASE_KEY
+            local history = itemId and self.isForever and targetPhase ~= "raid-1" and targetPhase ~= LEVELING_PHASE_KEY
                 and self:GetRecommendationHistory(itemId, className, specName, targetPhase, definition.key,
                     variantKey, nil, definition.inventorySlotId)
             contexts[#contexts + 1] = { slotKey = definition.key, slot = definition.label, dataSlots = definition.slots,
@@ -6861,7 +6861,7 @@ function BigBiSList:GetEquippedGearRows(className, specName, phaseKey, ownedItem
         local bestUse = not identityOnly and itemId and levelingMode
             and self:GetItemBestLevelingUseForSpec(itemId, className, specName, selectedLevel, slot.slots, nil, equipped.item_link)
             or nil
-        local history = not identityOnly and itemId and not levelingMode
+        local history = not identityOnly and phaseKey ~= "raid-1" and itemId and not levelingMode
             and self:GetRecommendationHistory(itemId, className, specName, phaseKey, slot.key,
                 service and service:NormalizeLink(itemId, equipped.item_link), nil, slot.inventorySlotId)
         local ratingCell = history and (history.selected and history.selected.matched and history.selected or history.latest_earlier)
@@ -7514,6 +7514,90 @@ function LEVELING_HELPERS.rankShortlist(items, purpose, checkpoint)
         end
     end
     return result
+end
+
+-- Raid guide identity is a presentation choice. Numerical comparison keys
+-- are determined by the character, purpose and exact gear alone.
+function BigBiSList:GetRaidPublisher()
+    local prefs = self:GetCharacterDB().raidPublishers
+    local selected = type(prefs) == "table" and prefs["raid-1"]
+    return (selected == "Method" or selected == "Icy Veins") and selected or "Wowhead"
+end
+
+function BigBiSList:GetRaidPage(class, spec, publisher)
+    local tier = BigBiSListData.runtime_indexes and BigBiSListData.runtime_indexes.raid
+    local profiles = tier and tier.guides and tier.guides.profiles
+    local pages = profiles and class and spec and profiles[class .. "/" .. spec]
+    return pages and pages[publisher or self:GetRaidPublisher()]
+end
+
+function BigBiSList:RaidGuideClaims(class, spec, publisher)
+    publisher = publisher or self:GetRaidPublisher()
+    local page = self:GetRaidPage(class, spec, publisher)
+    local domains = {Wowhead="https://www.wowhead.com/forever/", Method="https://www.method.gg/wow-forever/",
+        ["Icy Veins"]="https://www.icy-veins.com/wow-forever/"}
+    if not page or not domains[publisher] or not page.url or page.url:sub(1,#domains[publisher]) ~= domains[publisher] then return {} end
+    if page.byIdentity then return page.byIdentity end
+    local entries = {}
+    for _, claim in ipairs(page.claims) do
+        local key = claim.identity
+        local claims = entries[key] or {}
+        entries[key] = claims
+        claim.publisher, claim.phase = claim.publisher or publisher, claim.phase or "raid-1"
+        claim.source = "raid-1/" .. publisher .. "/" .. class .. "/" .. spec
+        claim.guide_rank = claim.grade
+        claim.guide_rank_tone = claim.grade:lower():match("^bis") and "bis" or "muted"
+        claim.condition = claim.conditions and table.concat(claim.conditions, " · ") or nil
+        claims[#claims + 1] = claim
+    end
+    page.byIdentity = entries
+    return entries
+end
+
+function BigBiSList:RaidGuidePick(class, spec, key, publisher, outfit, purpose, faction)
+    publisher = publisher or self:GetRaidPublisher()
+    if not key then return end
+    local claims = self:RaidGuideClaims(class, spec, publisher)[key]
+    local best
+    for _, claim in ipairs(claims or {}) do
+        if claim.publisher == publisher and claim.phase == "raid-1" and claim.identity == key
+            and tostring(claim.item) == key:match("^%d+") and (not claim.faction or claim.faction == faction)
+            and (not outfit and not claim.outfit or outfit and claim.outfit == outfit)
+            and type(claim.order) == "number" and claim.order > 0 and claim.order == math.floor(claim.order) then
+            local label = claim.grade:lower()
+            local allowed = not (purpose == "survival" and label:find("offensive")
+                or purpose == "threat" and label:find("defensive"))
+            if allowed and (not best or best.kind ~= "ranked" and claim.kind == "ranked") then best = claim end
+        end
+    end
+    return best, claims
+end
+
+function BigBiSList:RaidConfirmed(key)
+    local indexes = BigBiSListData.runtime_indexes
+    local tier = indexes.raid
+    if not key or not tier or not tier.guides or tier.tokens[key] or tier.quarantine[key:match("^%d+")] then return false end
+    local record = indexes.discovery[key]
+    if record and record[4] then return false end
+    local item = tier.guides.items[key]
+    if item and item[5] then return false end
+    for _, route in ipairs(tier.routes[key] or tier.guides.routes[key] or {}) do
+        if route.verified then return true end
+    end
+    return false
+end
+
+function BigBiSList:RaidGuideLabel(claim, confirmed)
+    local label = claim.publisher .. " · " .. claim.grade
+    if claim.condition and claim.condition ~= claim.grade then label = label .. " · " .. claim.condition end
+    if not confirmed then label = label .. " · Acquisition unconfirmed" end
+    return label
+end
+
+function BigBiSList:RaidAccessOptions(route)
+    if route and route.verified and route.source then
+        return buildAccessOptions(nil, {route.source}, {})
+    end
 end
 
 function BigBiSList:GetPublishedGear(class, spec, phase)

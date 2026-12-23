@@ -885,9 +885,15 @@ def render_published_gear(gear: dict) -> str:
     catalog = json.loads((ROOT / CATALOG).read_text(encoding="utf8"))
     review = json.loads((ROOT / CATALOG).with_name("raid_progression.json").read_text(encoding="utf8"))
     records = search_index(catalog)
+    from tools.forever_raid_guides import compile_guides, corroborate_drops, read_snapshot
+    snapshot = read_snapshot()
+    guides = compile_guides(snapshot)
+    tier = compile_progression(catalog, review)
+    corroborate_drops(snapshot, catalog, tier, records)
     discovery = compact_lua({key: row for key, row in records.items()
                              if key.split(":")[0] not in review.get("quarantine", {})})
-    progression = compact_lua(compile_progression(catalog, review))
+    tier["guides"] = guides
+    progression = compact_lua(tier)
     revision = sha256((discovery + progression).encode()).hexdigest()
     return ("\n".join(lines) + render_spec_guides()
             + f"BigBiSListData.runtime_indexes.raid = {progression}\n"

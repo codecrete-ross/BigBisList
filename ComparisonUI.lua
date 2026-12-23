@@ -318,6 +318,27 @@ function UI:SetComparisonReference(reference)
     local state = self.slotComparison
     if not state then return end
     local matched
+    if state.phase == "raid-1" then
+        if type(reference) == "table" and reference.slotKey then
+            for _, context in ipairs(state.contexts) do
+                if context.slotKey == reference.slotKey then matched = context end
+            end
+        else
+            for _, row in ipairs(state.rows) do
+                if (row == reference or row.item_id == tonumber(reference)) and
+                    addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link) then
+                    matched = row
+                    break
+                end
+            end
+        end
+        if not matched then return false end
+        state.raidReference = not matched.slotKey and matched or nil
+        state.reference = matched
+        self:RefreshComparisonPool(true)
+        self:LayoutSlotComparison()
+        return true
+    end
     if state.compact and type(reference) == "table" and reference.stat_identity and not reference.dataSlots then
         if not reference.baselineEligible then return false end
         state.selectedBaseline = reference
@@ -474,7 +495,8 @@ function UI:RefreshComparisonPool(force)
     state.ownedSnapshot = self.currentOwned
     state.rows, state.contexts, state.poolSignature = rows, rows.contexts or {}, signature
     state.swapBasis = rows.swapBasis
-    if state.statRank then state.reference = rows.reference or state.reference
+    if state.phase == "raid-1" then state.reference = rows.reference
+    elseif state.statRank then state.reference = rows.reference or state.reference
     elseif type(state.reference) == "table" and state.reference.slotKey or state.reference == nil then state.reference = rows.reference
     else state.reference = rows.reference and (rows.reference.slotKey and rows.reference or rows.reference.item_id) end
     state.pinned = {}
@@ -587,7 +609,7 @@ function UI:RebuildComparisonEntries()
     for _, row in ipairs(state.rows) do
         if not (state.compact and row.is_reference) and not ignored[tostring(row.item_id)]
             and (state.ownership ~= "owned" or row.owned or row.owned_state and row.owned_state ~= "missing") then
-        if not state.statRank and row.comparisonReferenceKey ~= referenceKey then
+        if not state.statRank and state.phase ~= "raid-1" and row.comparisonReferenceKey ~= referenceKey then
             row.comparison = addon:CompareRecommendationItems(row.item_id, referenceId(state.reference), state.class, state.spec, state.phase, state.slot, referenceContext)
             row.comparisonReferenceKey = referenceKey
         end
@@ -947,7 +969,7 @@ function UI:BindComparisonRow(row, entry, pinned)
         end
         if state.phase == "raid-1" then
             comparisonText = comparison.score_delta and addon.ForeverGearRating:EstimateSwapPoints(comparison.score_delta)
-                .. " vs best owned" or "Comparison unavailable"
+                .. (comparison.reference and " vs " .. comparison.reference or " vs best owned") or "Comparison unavailable"
             if data.discoveryPending then comparisonText = "Provisional · " .. comparisonText end
             hover = data.discoveryRoute or comparisonText
         end
@@ -1069,7 +1091,7 @@ function UI:CreateSlotComparisonFrame()
             elseif not state.statRank then
                 for _, row in ipairs(state.rows or {}) do
                     if not addon:GetCharacterDB().ignoredItems[tostring(row.item_id)] then
-                        items[#items + 1] = { value = row.item_id, text = itemName(row), checked = state.reference == row.item_id }
+                        items[#items + 1] = { value = state.phase == "raid-1" and row or row.item_id, text = itemName(row), checked = state.reference == row.item_id or state.raidReference == row }
                     end
                 end
             end

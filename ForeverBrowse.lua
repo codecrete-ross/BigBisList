@@ -2428,7 +2428,11 @@ function UI:CheckEndgameUpgrades()
         for index, row in ipairs(check.rows) do
             step()
             local key = gearIdentity(row)
-            if checkable(row) and not check.results[key] and rating:HydrateSavedRow(row,step) then
+            if check.raid and not check.results[key] then
+                local swap, waiting = self:RaidSwap(row, target.owned, true)
+                for id in pairs(waiting or {}) do pending[id] = true end
+                if swap then check.results[key] = swap end
+            elseif checkable(row) and not check.results[key] and rating:HydrateSavedRow(row,step) then
                 local verdict = rating:GetGuideTargetVerdict(row, check.context, player, target.owned)
                 for id in pairs(verdict.pending or {}) do pending[id] = true end
                 if verdict.kind ~= "loading" and verdict.kind ~= "unavailable" and not verdict.reference
@@ -4644,7 +4648,15 @@ local function raidRoute(route)
 end
 
 local function tierRow(key, selection, route, pending, description)
-    local record = BigBiSListData.runtime_indexes.discovery[key]
+    local indexes = BigBiSListData.runtime_indexes
+    local record = indexes.discovery[key]
+    if not record and indexes.raid.guides then
+        local item = indexes.raid.guides.items[key]
+        if item then
+            local quality = ({"common", "uncommon", "rare", "epic", "legendary"})[item[3]]
+            record = {item[1], item[2], quality, not addon:RaidConfirmed(key), item[4]}
+        end
+    end
     if not record then return end
     local id = tonumber(key:match("^%d+"))
     local tier = BigBiSListData.runtime_indexes.raid
@@ -4707,6 +4719,116 @@ function UI:TierProgress(group, owned, class)
     return progress
 end
 
+function UI:RaidGuideDetails(row)
+    local lines = {}
+    local confirmed = addon:RaidConfirmed(row.stat_identity)
+    if row.slot ~= "Acquisition" then
+        if row.raidDelta then
+            lines[#lines+1] = rating:EstimateSwapPoints(row.raidDelta) .. " vs best owned"
+        elseif not addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link) then
+            lines[#lines+1] = "Personal comparison unavailable · Exact stats or effects unverified"
+        end
+    end
+    for _, publisher in ipairs({"Wowhead", "Method", "Icy Veins"}) do
+        local page = addon:GetRaidPage(row.class, row.spec, publisher)
+        local items = addon:RaidGuideClaims(row.class, row.spec, publisher)[row.stat_identity]
+        if not items then
+            lines[#lines+1] = publisher .. " · " .. (page and page.gap or "No matching entry")
+        else
+            local seen = {}
+            for _, claim in ipairs(items) do
+                local label = addon:RaidGuideLabel(claim, confirmed)
+                if claim.reported then label = label .. " · Guide lists " .. claim.reported end
+                if not seen[label] then
+                    lines[#lines+1], seen[label] = label, true
+                    for _, id in ipairs(claim.token or {}) do
+                        local key = tostring(id)
+                        local token = BigBiSListData.runtime_indexes.raid.tokens[key]
+                        local owned = self.currentOwned or {}
+                        local state = owned.variants and owned.variants[key] or owned[id]
+                        lines[#lines+1] = "Token #" .. key .. " · " .. (state or "not seen") .. " · "
+                            .. (token and token.quest or "Quest unknown") .. " · Exchange unconfirmed"
+                    end
+                end
+            end
+            lines[#lines+1] = (page.revision or "Revision unavailable") .. " · " .. page.url
+        end
+    end
+    return lines
+end
+
+local function eligibleRank(claim, class)
+    if claim.kind ~= "ranked" or claim.conditional or not addon:RaidConfirmed(claim.identity) then return false end
+    local rules = BigBiSListData.runtime_indexes.raid.restrictions[claim.identity]
+    return not rules or not rules.classes or applies(rules.classes, class)
+end
+
+function UI:BindRaidClaim(row, claim, page)
+    if not claim or not row or row.stat_identity ~= claim.identity or row.item_id ~= claim.item then return end
+    if row.slot ~= claim.slot then
+        local hand = {["One Hand"]=true, ["Main Hand"]=true, ["Off Hand"]=true}
+        if not hand[row.slot] or not hand[claim.slot] then return end
+        row.slot = claim.slot
+    end
+    row.raidClaim, row.source_url = claim, page.url
+    local confirmed = not row.discoveryPending and addon:RaidConfirmed(row.stat_identity)
+    row.raidGuideText = addon:RaidGuideLabel(claim, confirmed)
+    if not confirmed then row.acquisition_display.source_label = "Unconfirmed" end
+    if claim.reported then row.discoveryRoute = row.discoveryRoute .. "\nGuide lists " .. claim.reported end
+    if confirmed and eligibleRank(claim, row.class) then
+        row.published_pick, row.catalogOnly, row.discoveryOnly = claim, false, false
+    end
+end
+
+-- The prepared page holds only independent, exact numerical outcomes. Route
+-- eligibility, publisher grades and ownership labels are projected on display.
+function UI:RaidCheckScope(selection, filters)
+    local target = self.currentWorkspaceTarget
+    if not target or target.phase ~= "raid-1" or target.tab ~= "By Slot" then return end
+    self.browseDisplayRevision = self.browseDisplayRevision or 0
+    local revision = BigBiSListData.runtime_indexes.discovery_revision
+    local request = target.request or {state="ready"}
+    target.request, request.factsRevision = request, revision
+    local key = self:PreparedViewKey("checked-upgrades", selection, "raid-1", 60,
+        filters, target.owned, "raid/1", target)
+    local check = request.upgradeScope
+    if not check or check.key ~= key or check.facts ~= revision or check.scoring ~= addon.ForeverScoring.revision then
+        check = {target=target, facts=revision, key=key, scoring=addon.ForeverScoring.revision, results={}, raid=true}
+        if key then
+            local saved, inputs = rating:GetSavedPreparedPage(target.owned, key, function() end, {current=target.current})
+            if saved and type(saved.assessments) == "table" then check.results, check.inputs = saved.assessments, inputs end
+        end
+        request.upgradeScope = check
+    end
+    if not check.job then
+        check.rows, check.seen, check.revision = {}, {}, self.browseDisplayRevision
+    end
+    return check
+end
+
+function UI:ProjectRaidCheck(row, filters, check, state)
+    if not check or row.slot == "Acquisition" then return not state.availableNow end
+    local key = row.stat_identity
+    if not check.job and not check.seen[key] then
+        check.seen[key] = true
+        check.rows[#check.rows+1] = row
+    end
+    local result = check.results[key]
+    if result and type(result.delta) == "number" then
+        row.raidDelta = result.delta
+        row.raidGuideText = (row.raidGuideText and row.raidGuideText .. " · " or "")
+            .. rating:EstimateSwapPoints(result.delta) .. " vs best owned"
+        if filters.hideWorseThanOwned and rating:IsWorseThanOwned({preparedLoss=result.loss,
+            published_pick=row.raidClaim},filters) then return false end
+        if state.availableNow and not row.discoveryPending and result.delta > 0 then
+            row.hasCurrent, row.planner_swap = true, {delta=result.delta}
+            row.access_options = addon:RaidAccessOptions(row.raidRoute)
+            return row.access_options and self:GetNextUpgradeActions({row},check.target)[1] ~= nil
+        end
+    end
+    return not state.availableNow
+end
+
 function UI:ApplyRaidWishlist(rows, selection)
     local indexes = BigBiSListData.runtime_indexes
     for _, row in ipairs(rows) do
@@ -4715,12 +4837,17 @@ function UI:ApplyRaidWishlist(rows, selection)
         local record = indexes.discovery[key]
         row.spec_rankings, row.relevant_spec_rankings = {}, {}
         row.selected_spec_ranking, row.best_use, row.published_pick = nil, nil, nil
-        if record then
+        row.raidGuideText, row.raidClaim, row.source_url = nil, nil, nil
+        local outfit = self:GetRaidOutfit(selection)
+        local claim = addon:RaidGuidePick(selection.class, selection.spec, key, nil, outfit and outfit.number,
+            self:GetBisPurpose(selection), addon:GetPlayerFactionName())
+        if record or claim then
             local lines = {}
-            for _, route in ipairs(indexes.raid.routes[key] or {}) do
+            for _, route in ipairs(indexes.raid.routes[key] or indexes.raid.guides.routes[key] or {}) do
                 lines[#lines + 1] = (route.verified and "" or "Provisional · ") .. raidRoute(route)
             end
-            local item = tierRow(key, selection, nil, record[4], table.concat(lines, "\n"))
+            local item = tierRow(key, selection, nil, not addon:RaidConfirmed(key), table.concat(lines, "\n"))
+            self:BindRaidClaim(item, claim, addon:GetRaidPage(selection.class, selection.spec))
             for field, value in pairs(item or {}) do row[field] = value end
         end
     end
@@ -4732,6 +4859,8 @@ function UI:RaidSwap(row, owned, evaluate)
     local player = addon:GetTooltipPlayerContext()
     if not player or player.class ~= row.class or player.level ~= 60 or not owned or owned.equippedOnly
         or row.slot == "Acquisition" or self.ownershipUpdating then return end
+    local guideItem = BigBiSListData.runtime_indexes.raid.guides.items[row.stat_identity]
+    if guideItem and guideItem[5] then return end
     local rules = BigBiSListData.runtime_indexes.raid.restrictions[row.stat_identity]
     if rules and (rules.classes and not applies(rules.classes, row.class)
         or rules.required_level and rules.required_level > player.level) then return end
@@ -4754,26 +4883,75 @@ function UI:RaidSwap(row, owned, evaluate)
     local context = rating:ForPurpose(rating:GetContext(row.class, row.spec, "PR", 60, owned), purpose, player)
     if not context or context.missingBuild then return end
     local result = rating:CompareTooltipItem(context, candidate, false, nil, false, {skipPlacement = true})
-    if result and result.status ~= "loading" and not result.conditional and not result.buildUnknownSplit
+    if result and result.status ~= "loading" and not result.blocker and not result.conditional and not result.buildUnknownSplit
         and type(result.delta) == "number" and not next(result.pending or {}) then
-        cache[key] = {delta = result.delta}
+        cache[key] = {delta=result.delta, loss=rating:PreparedOwnedLoss(row, {swap=result})}
         return cache[key]
     end
+    return nil, result and result.pending
 end
 
 function UI:RaidComparisonRows(state)
     local model = state.origin.model
     local rows = {contexts = addon:GetEquipmentComparisonContexts(state.class, state.spec, state.phase, self.currentOwned, state.slot),
         target_phase = state.phase, slot = state.slot}
-    local seen = {}
+    local seen, candidates = {}, {}
     for _, entry in ipairs(model and (model.sourceModel or model).entries or {}) do
         local row = entry.data
-        if row and row.phase == state.phase and row.slot == state.slot and not seen[row.stat_identity] then
+        if row and row.phase == state.phase and row.slot == state.slot and row.stat_identity and not seen[row.stat_identity] then
+            candidates[#candidates+1], seen[row.stat_identity] = row, true
+        end
+    end
+    if #candidates == 0 then
+        local tier = BigBiSListData.runtime_indexes.raid
+        local page = addon:GetRaidPage(state.class, state.spec)
+        local outfit = self:GetRaidOutfit(state)
+        for key in pairs(addon:RaidGuideClaims(state.class, state.spec)) do
+            local claim = addon:RaidGuidePick(state.class, state.spec, key, nil, outfit and outfit.number, self:GetBisPurpose(state), addon:GetPlayerFactionName())
+            if claim and claim.slot == state.slot then
+                local route = (tier.routes[key] or tier.guides.routes[key] or {})[1]
+                local row = tierRow(key, state, route, not addon:RaidConfirmed(key), route and raidRoute(route) or "Acquisition unconfirmed")
+                self:BindRaidClaim(row, claim, page)
+                if row then candidates[#candidates+1] = row end
+            end
+        end
+    end
+    local physical = rows.contexts[1] and rows.contexts[1].slotKey
+    local manual = state.raidReference
+    if type(state.reference) == "table" and state.reference.slotKey then
+        for _, context in ipairs(rows.contexts) do
+            if context.slotKey == state.reference.slotKey then
+                physical, rows.reference = context.slotKey, context
+            end
+        end
+    end
+    local live = addon:GetTooltipPlayerContext()
+    local scoring = live and live.level == 60 and live.class == state.class and physical
+        and rating:ForPurpose(rating:GetContext(state.class, state.spec, "PR", 60, self.currentOwned),
+            self:GetBisPurpose(state), live)
+    if scoring and scoring.missingBuild then scoring = nil end
+    if manual and scoring then
+        local facts = addon.ForeverItemDisplays:ReviewedComparisonFacts(manual.item_id, manual.item_link)
+        scoring = facts and rating:GetComparisonBaseline(scoring, {stat_rank={item=facts}, slot=manual.slot,
+            copyIdentity=manual.copyIdentity, item_link=manual.item_link}, physical)
+        rows.reference = manual
+    end
+    for _, row in ipairs(candidates) do
+        if row.stat_identity then
             seen[row.stat_identity] = true
             local copy = {}
             for field, value in pairs(row) do copy[field] = value end
-            local swap = self:RaidSwap(row, self.currentOwned, true)
-            copy.comparison = {score_delta = swap and swap.delta}
+            local swap
+            if manual or rows.reference then
+                local facts = scoring and addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link)
+                if facts and facts.key == row.stat_identity then
+                    swap = rating:GetGuideSwap(scoring, facts, physical, row.slot, row.item_link)
+                    if swap and (swap.blocker or swap.conditional or next(swap.pending or {})) then swap = nil end
+                end
+            else
+                swap = self:RaidSwap(row, self.currentOwned, true)
+            end
+            copy.comparison = {score_delta = swap and swap.delta, reference = rows.reference and rows.reference.name}
             rows[#rows + 1] = copy
         end
     end
@@ -4908,20 +5086,30 @@ function UI:RenderRaidTier(selection, filters)
         end
         local top = self:TopThreeActive(filters)
         local eligible, claims = {}, {}
-        for slot, picks in pairs(addon:GetPublishedGear(selection.class, selection.spec, "raid-1") or {}) do
-            for _, claim in ipairs(picks) do
-                local source = BigBiSListData.published_gear.sources[claim.source]
-                if source and source.url and source.url:match("^https://www%.wowhead%.com/forever/")
-                    and claim.kind == "ranked" and claim.slot == slot and claim.identity
-                    and type(claim.order) == "number" and claim.order > 0 and claim.order == math.floor(claim.order)
-                    and claim.id and sameFaction(claim, filters.faction)
-                    and (not claim.purpose or claim.purpose == filters.purpose)
-                    and not claims[claim.identity] then
-                    claims[claim.identity] = claim
+        local publisher = addon:GetRaidPublisher()
+        local page = addon:GetRaidPage(selection.class, selection.spec, publisher)
+        local outfit = self:GetRaidOutfit(selection)
+        if outfit then top = false end
+        local check = self:RaidCheckScope(selection, filters)
+        local references, paths = {}, {}
+        for key, routes in pairs(tier.routes) do paths[key] = routes end
+        if page then
+            for key in pairs(addon:RaidGuideClaims(selection.class, selection.spec, publisher)) do
+                local claim = addon:RaidGuidePick(selection.class, selection.spec, key, publisher,
+                    outfit and outfit.number, filters.purpose, filters.faction)
+                if claim then
+                    references[key] = claim
+                    paths[key] = paths[key] or tier.guides.routes[key] or {false}
+                    if eligibleRank(claim, selection.class) then claims[key] = claim end
+                end
+            end
+            if not filters.guideOnly and not outfit then
+                for key, routes in pairs(tier.guides.routes) do
+                    if not paths[key] then paths[key] = routes end
                 end
             end
         end
-        if not top and grouping == "slot" and not state.newOnly then
+        if not top and not outfit and grouping == "slot" and not state.newOnly and not state.availableNow then
             for key, token in pairs(tier.tokens) do
                 if not tier.routes[key] and applies(token.classes, selection.class) then
                     local row = tierRow(key, selection, nil, true, token.quest .. " · Unknown loot")
@@ -4932,25 +5120,24 @@ function UI:RenderRaidTier(selection, filters)
                 end
             end
         end
-        for _, key in ipairs(keys(tier.routes)) do
-            for _, route in ipairs(tier.routes[key]) do
-                local row = tierRow(key, selection, route, not route.verified, raidRoute(route))
-                local claim = claims[key]
-                local rules = tier.restrictions[key]
-                if rules and rules.classes and not applies(rules.classes, selection.class) then claim = nil end
-                if row and not row.discoveryPending and claim and claim.item == row.item_id and claim.slot == row.slot
-                    and not tier.tokens[key] and row.slot ~= "Acquisition" then
-                    row.published_pick, row.catalogOnly, row.discoveryOnly = claim, false, false
-                    row.source_url = BigBiSListData.published_gear.sources[claim.source].url
-                end
-                if row and matches(row) and (not top or row.published_pick) then
+        for _, key in ipairs(keys(paths)) do
+            for _, route in ipairs(paths[key]) do
+                local reference = references[key]
+                local row = tierRow(key, selection, route or nil, not route or not route.verified,
+                    route and raidRoute(route) or "Acquisition unconfirmed")
+                if row and reference then self:BindRaidClaim(row, reference, page) end
+                if row and outfit and grouping == "slot" and not reference then row = nil end
+                if row and not reference and not tier.routes[key] then row.addonAlternative = true end
+                local name = grouping == "raids" and route and route.activity
+                    or grouping == "dungeons" and route and route.method == "dungeon" and route.activity
+                    or grouping ~= "dungeons" and row and row.slot
+                if row and name and (grouping ~= "raids" or groups[name]) and matches(row)
+                    and self:ProjectRaidCheck(row, filters, check, state) and (not top or row.published_pick) then
                     if top then
                         eligible[row.slot] = eligible[row.slot] or {}
-                        eligible[row.slot][key] = claim.order
+                        eligible[row.slot][key] = row.published_pick.order
                     end
-                    local name = grouping == "raids" and route.activity or grouping == "dungeons" and route.method == "dungeon" and route.activity
-                        or grouping ~= "dungeons" and row.slot
-                    if name and (grouping ~= "raids" or groups[name]) then
+                    do
                         groups[name] = groups[name] or {}
                         local bucket = groups[name]
                         local identity = grouping == "raids" and key .. "/" .. row.discoveryRoute or key
@@ -4980,9 +5167,21 @@ function UI:RenderRaidTier(selection, filters)
                 end
             end
         end
-        note(top and "Top 3 includes only published Raid Tier 1 rankings."
-            or "Incomplete loot coverage · Check encounter access and requirements separately.")
-        if not next(groups) then note(top and "No supported rankings for this selection." or "No supported routes for this selection.") end
+        self:UpdateUpgradeCheck()
+        local status = top and "Top 3 · Confirmed rankings only" or page and page.gap
+            or outfit and (outfit.name .. (outfit.partial and " · Partial" or "") .. " · Unconfirmed pieces excluded from set credit")
+            or page and not page.hasRanks and "No slot rankings · See named outfits"
+            or "Incomplete loot coverage · Check encounter access separately."
+        note(publisher .. " · " .. status)
+        if page and outfit and outfit.partial then
+            local missing = {}
+            for i, position in ipairs(outfit.missing) do missing[i] = "#" .. position end
+            note("No verified piece for " .. table.concat(missing, ", "))
+        end
+        if not next(groups) then
+            if state.availableNow then note("No verified upgrade available · Check upgrades to compare eligible items.")
+            else note(top and "No supported rankings for this selection." or "No supported routes for this selection.") end
+        end
         for _, name in ipairs(keys(groups)) do
             local bucket = groups[name]
             if next(bucket) or grouping == "raids" and (filters.search or "") == "" then
@@ -4992,6 +5191,8 @@ function UI:RenderRaidTier(selection, filters)
                         if gap[1] == name then note(gap[2] .. " · Unknown loot", parent) end
                     end
                 end
+                if grouping == "slot" and not outfit and name ~= "Acquisition" and page and page.hasRanks
+                    and page.coverage[name] ~= "ranked" then note(publisher .. " · No verified slot ranking", parent) end
                 if grouping == "raids" or grouping == "dungeons" then
                     local targets, unknown, guideSlots, missing = {}, {}, {}, {}
                     local guideItems, equipped = dungeonOwnership(filters.ownedItems)
@@ -5020,23 +5221,44 @@ function UI:RenderRaidTier(selection, filters)
                         .. (next(unknown) and " · " .. #keys(unknown) .. " comparisons pending" or ""), parent)
                 elseif grouping == "slot" and name ~= "Acquisition" then parent.compareSlot = name end
                 local ordered = keys(bucket)
+                local sort = state.sort or "stat_rank"
+                local desc = (state.sortDirection or self:GetDefaultSortDirection(sort)) == "desc"
+                local values = {}
+                for id, row in pairs(bucket) do
+                    if sort == "best_upgrade" then values[id] = row.raidDelta
+                    elseif sort == "stat_rank" then values[id] = row.raidClaim and row.raidClaim.order
+                    else values[id] = self:GetDisplaySortValue(row, sort, "phase") end
+                end
                 table.sort(ordered, function(a,b)
-                    local left, right = bucket[a], bucket[b]
-                    if left.published_pick and right.published_pick and left.published_pick.order ~= right.published_pick.order then
-                        return left.published_pick.order < right.published_pick.order
+                    local left, right, first, second = bucket[a], bucket[b], values[a], values[b]
+                    if first ~= second then
+                        if not first or not second then return first ~= nil end
+                        if desc then return first > second end
+                        return first < second
                     end
-                    if (left.published_pick == nil) ~= (right.published_pick == nil) then return left.published_pick ~= nil end
                     local x, y = left.discoveryRoute .. left.name, right.discoveryRoute .. right.name
                     if x == y then return a < b end
                     return x < y
                 end)
-                for _, kind in ipairs({"Published", "Unranked", "Provisional"}) do
+                for _, kind in ipairs({"Published", "Guide references", "Unranked", "Provisional"}) do
                     local heading
                     for _, id in ipairs(ordered) do
                         local row = bucket[id]
-                        if (row.discoveryPending and "Provisional" or row.published_pick and "Published" or "Unranked") == kind then
+                        if (row.published_pick and "Published" or row.raidClaim and "Guide references" or row.discoveryPending and "Provisional" or "Unranked") == kind then
                             heading = heading or section(kind, name .. "/" .. kind, parent, kind == "Provisional" and (filters.search or "") == "")
-                            add(row)
+                            if outfit and row.raidClaim then
+                                for _, entry in ipairs(addon:RaidGuideClaims(selection.class, selection.spec)[row.stat_identity]) do
+                                    if entry.outfit == outfit.number then
+                                        local piece = {}
+                                        for field,value in pairs(row) do piece[field]=value end
+                                        piece.outfitPosition = entry.positions[1]
+                                        piece.raidClaim = entry
+                                        piece.raidGuideText = "#" .. piece.outfitPosition .. " · " .. piece.ownership_state
+                                            .. (entry.choice and " · Alternative" or "") .. " · " .. row.raidGuideText
+                                        add(piece)
+                                    end
+                                end
+                            else add(row) end
                             parent.count = parent.count + 1
                         end
                     end

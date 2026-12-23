@@ -21,13 +21,12 @@ return function(H, ui, addon, rating)
     ui:SetFilter("search", ""); H.settle()
     ui.upgradesViewButton:Click(); H.settle()
     assert(ui:GetViewState().newOnly)
-    local published = BigBiSListData.published_gear
-    local profile = published.profiles.Paladin.Retribution
-    local original = profile["raid-1"]
-    published.sources.raidFixture = {url = "https://www.wowhead.com/forever/guide/test"}
-    local injected = {source = "raidFixture", identity = "17064", item = 17064, id = "injected",
-        kind = "ranked", order = 1, slot = "Trinket"}
-    profile["raid-1"] = {Trinket = {injected}}
+    local page = addon:GetRaidPage("Paladin", "Retribution", "Wowhead")
+    local original = page.byIdentity
+    local injected = {publisher="Wowhead", phase="raid-1", source="raidFixture",
+        identity="17064", item=17064, id="injected", grade="BiS", guide_rank="BiS",
+        kind="ranked", order=1, slot="Trinket", positions={13,14}}
+    page.byIdentity = {["17064"]={injected}}
     ui.topThreeButton:Click(); H.settle()
     assert(ui.renderModel.rowCount == 0, "Provisional top three")
     local index = BigBiSListData.runtime_indexes
@@ -42,8 +41,15 @@ return function(H, ui, addon, rating)
     injected.order, route.new = 4, true
     ui:RenderRaidTier(selection, ui:BuildFilterPayload())
     assert(ui.renderModel.rowCount == 1, "Eligible fourth choice lost after filtering the first three")
+    for _, key in ipairs({"publisher","phase","conditional"}) do
+        local before = injected[key]
+        injected[key] = ({publisher="Method", phase="PR", conditional=true})[key]
+        ui:RenderRaidTier(selection, ui:BuildFilterPayload())
+        assert(ui.renderModel.rowCount == 0, "Admitted " .. key .. " conflict")
+        injected[key] = before
+    end
     item[4], route.verified = priorStatus, priorRoute
-    profile["raid-1"], published.sources.raidFixture = original, nil
+    page.byIdentity = original
     ui.topThreeButton:Click(); H.settle()
     ui:ToggleFacetFilter("zones", "Barrow Deeps", "zone"); H.settle()
     assert(ui.renderModel.rowCount > 0)
@@ -232,8 +238,47 @@ return function(H, ui, addon, rating)
             addon:SetSelection(class, spec.name, "raid-1", "By Slot")
             ui:LayoutStatPriorityLine(36)
             assert(ui.statPriority:IsShown(), class .. "/" .. spec.name)
-            ui:RenderRaidTier(ui:GetSelection(), ui:BuildFilterPayload())
-            assert(ui.renderModel.raid)
+            local char = addon:GetCharacterDB()
+            char.raidPublishers, char.raidOutfits = {}, {}
+            for _, publisher in ipairs({"Wowhead", "Method", "Icy Veins"}) do
+                char.raidPublishers["raid-1"] = publisher
+                local page = assert(addon:GetRaidPage(class, spec.name))
+                ui:GetViewState().newOnly = false
+                ui:RenderRaidTier(ui:GetSelection(), ui:BuildFilterPayload())
+                assert(ui.renderModel.raid)
+                for _, entry in ipairs((ui.renderModel.sourceModel or ui.renderModel).entries) do
+                    local row = entry.data
+                    if row and row.raidClaim then
+                        assert(row.raidClaim.publisher == publisher and row.raidClaim.phase == "raid-1")
+                        if row.published_pick then
+                            assert(not row.discoveryPending and not row.raidClaim.conditional)
+                            assert(row.raidClaim.kind == "ranked" and addon:RaidConfirmed(row.stat_identity))
+                        end
+                    end
+                end
+                local _, key = ui:GetRaidOutfit(ui:GetSelection())
+                for _, outfit in ipairs(page.outfits) do
+                    char.raidOutfits[key] = outfit.name
+                    ui:RenderRaidTier(ui:GetSelection(), ui:BuildFilterPayload())
+                    local expected = {}
+                    for _, claim in ipairs(page.claims) do
+                        if claim.outfit == outfit.number and (not claim.faction or claim.faction == "Alliance") then
+                            expected[claim.identity .. "/" .. claim.positions[1]] = true
+                        end
+                    end
+                    for _, entry in ipairs((ui.renderModel.sourceModel or ui.renderModel).entries) do
+                        local row = entry.data
+                        if row then
+                            assert(not row.published_pick and row.raidClaim.publisher == publisher)
+                            local identity = row.stat_identity .. "/" .. row.outfitPosition
+                            assert(expected[identity], identity)
+                            expected[identity] = nil
+                        end
+                    end
+                    assert(not next(expected), class .. "/" .. spec.name .. "/" .. publisher .. "/" ..
+                        outfit.name .. " missing " .. tostring(next(expected)))
+                end
+            end
         end
     end
     assert(specs == 28 and calls == 0, "Raid browsing invoked scoring or missed a spec")

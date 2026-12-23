@@ -175,18 +175,32 @@ check(GameTooltip, nil, "Earlier pick")
 excludes(GameTooltip, "Guide rank")
 showNative(ItemRefTooltip, "item:272409"); H.settle()
 check(ItemRefTooltip, nil, "Earlier pick")
-profile["raid-1"] = claim("Tier pick")
+-- The approved raid guide is stored separately from the legacy Pre-Raid table.
+local page = addon:GetRaidPage("Paladin", "Protection", "Wowhead")
+local exact = assert(addon:RaidGuideClaims("Paladin","Protection","Wowhead")["272409"])[1]
+assert(exact.grade == "BIS" and exact.kind == "ranked")
+local publishedLabel = "Wowhead · BIS · Acquisition unconfirmed"
 for _, phase in ipairs({"PR", "raid-1", "PR"}) do
     addon:SetSelection(nil, nil, phase); H.settle()
     for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do
-        check(tooltip, phase == "PR" and "Earlier pick" or "Tier pick",
-            phase == "PR" and "Tier pick" or "Earlier pick")
+        check(tooltip, phase == "PR" and "Earlier pick" or publishedLabel,
+            phase == "PR" and publishedLabel or "Earlier pick")
     end
 end
 BigBiSListData.runtime_indexes.discovery["272409"] = {"Ring of Awareness", "Ring", "rare", true}
 addon:SetSelection(nil, nil, "raid-1"); H.settle()
-check(GameTooltip, "Provisional", "Tier pick")
+check(GameTooltip, "Provisional", "Earlier pick")
+includes(GameTooltip, publishedLabel)
 excludes(GameTooltip, "Guide rank")
+local ui = addon.UI
+ui:ChooseRaidGuide("Method"); H.settle()
+for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do
+    check(tooltip, nil, publishedLabel)
+end
+ui:ChooseRaidGuide("Wowhead"); H.settle()
+for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do
+    check(tooltip, publishedLabel, "Earlier pick")
+end
 ''', full_catalog=True)
 
     def test_alt_names_the_displaced_ring_without_wide_columns(self):

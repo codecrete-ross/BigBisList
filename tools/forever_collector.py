@@ -78,6 +78,9 @@ def independent(root, state, run, day, online, full):
     results["availability"] = stage(run, "availability", availability)
     results["guides"] = stage(run, "guides", lambda: weekly.guide_intake(
         root, state, log, online=online, today=day, icy_proof=None))
+    if (root / "data/canonical/forever/raid_guides.json").is_file():
+        from tools.forever_raid_guides import audit_cycle
+        results["raid_guides"] = stage(run, "raid-guides", lambda: audit_cycle(root, state, run, day, full))
     if (root / "tools/forever_enhancement_sources.py").is_file():
         def enhancements():
             from tools.forever_enhancement_sources import weekly_refresh
@@ -232,6 +235,9 @@ def execute(args):
         report["review"] = {"effects": weekly.effect_review_blocked(stages.get("effects", {})),
                             "enhancement_changes": len(stages.get("enhancements", {}).get("changed", [])),
                             "guide_changes": len(guides.get("changed", [])), "guide_errors": len(guides.get("errors", []))}
+        raid = stages.get("raid_guides", {})
+        report["review"].update(raid_changes=len(raid.get("changed", [])),
+                                raid_unavailable=len(raid.get("unavailable", [])))
         catalog, evidence = collect(ROOT, state, day, args.online, args.item, 1500 if full else 380)
         save(run / "discovery.json", evidence)
         save(run / "catalog.json", catalog)

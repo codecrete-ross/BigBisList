@@ -249,6 +249,12 @@ function Widgets:PublishedGuideRank(claim)
 end
 
 function Widgets:AddGuideRecommendation(tooltip, decision, expanded, showAlternative)
+    if decision and decision.raidLabel then
+        tooltip:AddLine("  " .. decision.raidLabel, .86, .89, .95, true)
+        local claim = decision.recommendation
+        if expanded and claim.reported then tooltip:AddLine("  Guide lists " .. claim.reported, .76, .8, .86, true) end
+        return
+    end
     local claim = decision and decision.recommendation
     if claim or showAlternative then
         local label, r, g, b = self:PublishedGuideRank(claim)

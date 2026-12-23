@@ -611,7 +611,7 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
         widgets:AddTooltipSpec(tooltip, row.class, row.spec, spec)
         local raid = prepared.phase == "raid-1"
         local phase = raid and prepared.phase or row.context and row.context.phase or prepared.phase
-        local evidence = not raid and row.guideEvidence or not prepared.discoverySlot and (not prepared.preview or row.result)
+        local evidence = row.guideEvidence or (raid or not prepared.discoverySlot) and (not prepared.preview or row.result)
             and rating:GetPublishedSituations(row.class, row.spec, phase, prepared.itemId, prepared.itemLink, row.result)
         local guideRank = phase ~= LEVELING_PHASE_KEY and evidence and evidence.recommendation and evidence.recommendation.guide_rank
         if phase ~= LEVELING_PHASE_KEY then widgets:AddGuideRecommendation(tooltip, evidence, expanded)
@@ -819,9 +819,10 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         if source then source.rawMatches = rawMatches end
     end
     local guidePreview
-    if not pendingDiscovery and self.ForeverGearRating and (not statBlock or #statBlock.rows == 0) then
+    if (effectivePhaseKey == "raid-1" or not pendingDiscovery) and self.ForeverGearRating and (not statBlock or #statBlock.rows == 0) then
         local context = comparisonContext or live or (not addonTooltip(tooltip) and self:GetTooltipPlayerContext()) or selection
         local class, spec = context.class, context.spec
+        if raidRow then class, spec = row.class, row.spec end
         local phase = effectivePhaseKey == "raid-1" and effectivePhaseKey or context.phase or effectivePhaseKey
         if phase ~= LEVELING_PHASE_KEY and class and spec
             and tooltipSpecEnabled(settings, class, spec) then
@@ -1192,7 +1193,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         or state.updating ~= not not ui.ownershipUpdating or state.unverifiedBank ~= unverifiedBank
     if changed then
         stopTooltipWork(state, "tooltip inputs changed")
-        if state.player and player and state.player.guidePhase ~= player.guidePhase then
+        if state.player and player and (state.player.guidePhase ~= player.guidePhase or state.player.raidPresentation ~= player.raidPresentation) then
             addon.Widgets:InvalidateTooltipSection(tooltip)
             oldNormal, oldExpanded = nil, nil
         elseif state.adviceStage == "authored advice" and state.player and player

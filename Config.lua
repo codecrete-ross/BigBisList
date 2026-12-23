@@ -1001,6 +1001,9 @@ function BigBiSList:GetTooltipPlayerContext()
     cached = { character = character, class = class, spec = active, specs = specs, level = level,
         phase = level == cap and "PR" or LEVELING_PHASE_KEY }
     cached.guidePhase = externalGuidePhase(self, character.selection, cached.phase)
+    if cached.guidePhase and self.GetRaidPublisher then
+        cached.raidPresentation = self:GetRaidPublisher() .. "/" .. tostring(character.raidPresentationRevision or 0)
+    end
     self.tooltipPlayerContext = cached
     return cached
 end

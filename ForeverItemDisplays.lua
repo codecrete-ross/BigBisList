@@ -449,6 +449,9 @@ function displays:PendingDiscoverySlot(itemId, link)
     if not index or not index.discovery or not itemId then return end
     local key = link and addon.ForeverGearRating:NormalizeLink(itemId, link) or tostring(itemId)
     local record = index.discovery[key]
+    local raid = index.raid and index.raid.guides
+    if raid and raid.items[key] and addon:GetEffectivePhaseKey(addon:GetCharacterDB().selection) == "raid-1"
+        and not addon:RaidConfirmed(key) then return raid.items[key][2] end
     return record and record[4] and record[2] or nil
 end
 

@@ -2818,12 +2818,12 @@ function rating:BuildBadgeInputs(owned, player)
     table.sort(ownedObservations)
     local scorer = addon.ForeverScoring
     local encounter = addon:GetEncounterSignature()
-    local characterKey = self:SavedInputKey(groups["*"], waiting.all, player.class, player.spec, player.guidePhase or player.phase, player.level,
+    local characterKey = self:SavedInputKey(groups["*"], waiting.all, player.class, player.spec, (player.raidPresentation or player.guidePhase or player.phase), player.level,
         player.specs, scorer.talentSignature, scorer.adviceModelRevision, addon.UI:GetDefenseSignature(), addon:GetPlayerRaceName(),
         addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand, encounter)
     -- Keep the exact persisted namespace readable across upgrades. Runtime
     -- reconciliation can also transfer decisions proved invariant in a group.
-    local common = self:SavedInputKey(global, groups["*"], waiting.all, player.class, player.spec, player.guidePhase or player.phase, player.level,
+    local common = self:SavedInputKey(global, groups["*"], waiting.all, player.class, player.spec, (player.raidPresentation or player.guidePhase or player.phase), player.level,
         player.specs, scorer.talentSignature, addon.UI:GetDefenseSignature(), addon:GetPlayerRaceName(),
         addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase), owned.equippedTwoHand)
     local inputs = {owned = owned, player = player, legacyCommon = common, characterKey = characterKey, groups = groups, waiting = waiting, positions = positions,
@@ -2838,7 +2838,7 @@ function rating:BuildBadgeInputs(owned, player)
         local prior = {worn = previousWorn, groups = previousGroups, wornGroups = wornGroups,
             waiting = waiting, player = player, inventory = inventory, scopes = {}}
         prior.characterKey = self:SavedInputKey(previousGroups["*"], waiting.all, player.class, player.spec,
-            player.guidePhase or player.phase, player.level, player.specs, scorer.talentSignature, scorer.adviceModelRevision, addon.UI:GetDefenseSignature(),
+            (player.raidPresentation or player.guidePhase or player.phase), player.level, player.specs, scorer.talentSignature, scorer.adviceModelRevision, addon.UI:GetDefenseSignature(),
             addon:GetPlayerRaceName(), addon:GetPlayerFactionName(), addon:GetAvailabilityPhaseIndex(player.phase),
             owned.equippedTwoHand, encounter)
         addon.BadgeDependencies:WornProjection(prior, previousWornFacts)
@@ -3486,14 +3486,14 @@ function rating:AdviceScope(owned, player, entry, priorFormat)
     local talents, defense = addon.ForeverScoring.talentSignature, addon.UI:GetDefenseSignature()
     local tooltips, locale = addon:GetAccountDB().profile.tooltips, GetLocale and GetLocale()
     local encounter, version = addon:GetEncounterSignature(), priorFormat or self.adviceFormatVersion
-    local inputs = self:SavedInputKey(version, player.class, player.level, player.specs, player.guidePhase or player.phase,
+    local inputs = self:SavedInputKey(version, player.class, player.level, player.specs, (player.raidPresentation or player.guidePhase or player.phase),
         race, faction, phase, talents, defense, tooltips, locale, encounter)
     local field = priorFormat and "previousAdviceScope" or "adviceScope"
     local previous = inventory[field]
     if previous and previous.inputs == inputs then return previous.scope end
     if not inventory.adviceSignature then inventory.adviceSignature = self:SavedInputKey(inventory.nativeInputs or {}) end
     local scope = "advice/" .. self:SavedInputKey(version, inventory.adviceSignature, self:SavedGearKey(owned), player.class,
-        player.level, player.specs, player.guidePhase or player.phase, race, faction, phase, talents, defense, tooltips, locale, encounter,
+        player.level, player.specs, (player.raidPresentation or player.guidePhase or player.phase), race, faction, phase, talents, defense, tooltips, locale, encounter,
         ownedEffectKey(owned, self:GetWorkCheckpoint()))
     inventory[field] = {inputs = inputs, scope = scope}
     return scope

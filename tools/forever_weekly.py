@@ -372,6 +372,23 @@ def guide_intake(worktree: Path, state: Path, log: Path, *, online: bool, today:
         "coverage_error": coverage_error, "icy_qualification": str(icy_proof) if icy_proof else None,
         "gaps": [{key: page[key] for key in ("profile", "publisher", "gap")} for page in candidate["sources"] if page.get("gap")],
     }
+    # An origin outage can leave the browser receipt arriving after the daily
+    # collector run. Reconcile its article and link proofs on this same retry.
+    if icy_proof and (worktree / release.CANONICAL / "raid_guides.json").is_file():
+        from tools.forever_raid_guides import audit_cycle
+        from tools.forever_collector import stage
+        directory = icy_proof.parent
+        run = state / "raid-review" / today
+        run.mkdir(parents=True, exist_ok=True)
+        def browser_review():
+            if load_json(icy_proof).get("checked_day") != today:
+                raise ValueError("Stale browser capture")
+            return audit_cycle(worktree, state, run, today, date.fromisoformat(today).weekday() == 2,
+                               browser=directory)
+        raid = stage(run, "raid-browser", browser_review)
+        report["raid_review"] = {k: len(raid.get(k, [])) for k in ("changed", "unavailable")}
+        if raid.get("failed"):
+            report["raid_review"]["failed"] = True
     json_file(state / "guide-intake.json", report)
     return report
 

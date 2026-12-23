@@ -519,7 +519,7 @@ local function samePlayerContext(first, second)
     if first == second then return true end
     if not first or not second or first.character ~= second.character or first.class ~= second.class
         or first.spec ~= second.spec or first.level ~= second.level or first.phase ~= second.phase
-        or first.guidePhase ~= second.guidePhase or #first.specs ~= #second.specs then return false end
+        or first.guidePhase ~= second.guidePhase or first.raidPresentation ~= second.raidPresentation or #first.specs ~= #second.specs then return false end
     for index, spec in ipairs(first.specs) do
         local other = second.specs[index]
         if spec.name ~= other.name or spec.role ~= other.role or spec.icon ~= other.icon then return false end

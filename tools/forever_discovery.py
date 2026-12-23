@@ -244,6 +244,11 @@ def guide_leads(state):
     pages = state / "cache/endgame-guides"
     index = pages / "fetch.json"
     found = set()
+    raid_links = state / "raid-guide-links.json"
+    if raid_links.is_file():
+        for key in load_json(raid_links):
+            if isinstance(key, str) and re.fullmatch(r"(?:item|npc|spell|quest|object)/[1-9][0-9]{0,8}", key):
+                found.add(key)
     if index.exists():
         for receipt in load_json(index)["publishers"].get("Wowhead", {}).values():
             sha = receipt.get("source_content_digest", "")
