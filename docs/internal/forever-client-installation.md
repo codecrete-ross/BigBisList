@@ -13,6 +13,14 @@ cumulative build. Reconcile its source with the shared tip and the actual
 installed baseline before rehearsal. Skip superseded intermediate packages.
 Never downgrade the player or treat a source-only result as an installation.
 
+Before replacing the live addon for a redesign, follow the
+[populated visual review](adr/2026-12-23-complete-plan-handoffs-and-visual-review.md#visual-review-before-installation).
+The delivery owner checks the player's decision relayed by Planning and
+matches the reviewed design to the candidate. Keep the live installation
+unchanged if approval is missing or the design has materially changed.
+This applies to the next Plan 39 replacement. Staging, isolated rehearsal
+and rollback checks can proceed independently.
+
 1. **Build on the Mac.** Use a clean named checkout at the full commit verified for the plan. Run that commit’s Forever prerelease checks and stage its Camelot TOC, runtime and assets. Retain the ZIP, its SHA-256 and the per-file manifest. The candidate determines the expected file count.
 2. **Check the current installation.** Transfer the package and manifest through the configured, host-key-pinned SSH/SFTP connection into a fresh private Windows staging directory. Inspect the live addon against its most recent successful installation receipt. Resolve any extra, missing or changed files before replacing it.
 3. **Rehearse the update.** Install the candidate into a staging copy and exercise rollback there. Verify the returned rehearsal receipt against the candidate commit, archive hash and every manifest entry. For a new commit, use the Mac package as built. The migration’s same-commit reinstall has a separate procedure for reproducing historical line endings.
