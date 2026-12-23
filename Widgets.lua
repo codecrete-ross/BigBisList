@@ -240,8 +240,14 @@ end
 
 local guideRankQuality = {near = 4, great = 3, good = 2, option = 1}
 
+function Widgets:GuideGradeLabel(label)
+    if label == "Defensive BiS" then return "BiS Defensive" end
+    if label == "Offensive BiS" then return "BiS Offensive" end
+    return (label:gsub("%f[%a][Bb][Ii][Ss]%f[%A]", "BiS"))
+end
+
 function Widgets:PublishedGuideRank(claim)
-    local label = claim and claim.guide_rank or "Addon alternative"
+    local label = claim and claim.guide_rank and self:GuideGradeLabel(claim.guide_rank) or "Addon alternative"
     local tone = claim and claim.guide_rank_tone
     if tone == "bis" then return label, unpack(self.Theme.bisRank) end
     if guideRankQuality[tone] then return label, self:GetRankColor(guideRankQuality[tone]) end
@@ -2123,7 +2129,13 @@ local function paintButton(button)
         border = theme.border
     elseif button.hovered and not selected and not button.focused then border = theme.muted end
     if disabled then border = theme.border end
-    if button.segmentEdges then
+    if button.subtle then
+        local active = not disabled and (button.hovered or button.pressed)
+        button.tint:SetColorTexture(1, .66, .21, active and (button.pressed and .23 or .13) or 0)
+        if not button.ownsLabelColor then
+            button.label:SetTextColor(unpack(disabled and theme.disabled or active and theme.text or theme.accent))
+        end
+    elseif button.segmentEdges then
         setBackdrop(button, background, { 0, 0, 0, 0 })
         for side, edge in pairs(button.segmentEdges) do
             edge:SetColorTexture(border[1], border[2], border[3], border[4])
@@ -2135,12 +2147,16 @@ local function paintButton(button)
         setBackdrop(button, background, border)
     end
     local foreground = disabled and theme.disabled or (selected and theme.accent or theme.text)
-    if button.label and not button.ownsLabelColor then button.label:SetTextColor(unpack(foreground)) end
+    if button.label and not button.ownsLabelColor and not button.subtle then button.label:SetTextColor(unpack(foreground)) end
     if button.icon then button.icon:SetVertexColor(foreground[1], foreground[2], foreground[3], foreground[4]) end
     if button.focusRing then
         if button.focused and not disabled then button.focusRing:Show() else button.focusRing:Hide() end
     end
     if button.selectionUnderline then button.selectionUnderline:SetShown(button.selected == true) end
+    if button.toggleMark then
+        button.toggleMark:SetText(button.selected and "[x]" or "[ ]")
+        button.toggleMark:SetTextColor(unpack(disabled and theme.disabled or theme.accent))
+    end
 end
 
 function Widgets:StylePhaseButton(button)
@@ -2177,9 +2193,15 @@ function Widgets:UseSelectionUnderline(button)
     paintButton(button)
 end
 
-function Widgets:CreateTextButton(parent, text, width, height, onClick)
+function Widgets:CreateTextButton(parent, text, width, height, onClick, subtle)
     local button
-    if BigBiSList.isForever then
+    if BigBiSList.isForever and subtle then
+        -- Secondary in-panel actions keep the native hit area and focus cue.
+        button = CreateFrame("Button", nil, parent)
+        button.subtle = true
+        button.tint = button:CreateTexture(nil, "BACKGROUND")
+        button.tint:SetAllPoints(button)
+    elseif BigBiSList.isForever then
         local ok, native = pcall(CreateFrame, "Button", nil, parent, "UIPanelButtonTemplate")
         if ok and native then button = native; button.nativePanel = true end
     end
@@ -2347,9 +2369,9 @@ function Widgets:CreateSegmentedControl(parent, options, onSelect)
     return control
 end
 
-function Widgets:CreateUtilityButton(parent, iconKey, size, onClick, tooltip)
+function Widgets:CreateUtilityButton(parent, iconKey, size, onClick, tooltip, subtle)
     size = math.max(28, tonumber(size) or 28)
-    local button = self:CreateTextButton(parent, "", size, size, onClick)
+    local button = self:CreateTextButton(parent, "", size, size, onClick, subtle)
     button.label:Hide()
     button.icon = button:CreateTexture(nil, "ARTWORK")
     button.icon:SetSize(20, 20)

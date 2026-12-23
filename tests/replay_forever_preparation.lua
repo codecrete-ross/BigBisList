@@ -1104,7 +1104,7 @@ if cycleSpecs then
   H.fireEvent('TRAIT_CONFIG_UPDATED',1)
   local selected, addButton = nil, UIDropDownMenu_AddButton
   UIDropDownMenu_AddButton = function(info)
-   if info.value == spec and not info.disabled then selected = info.func end
+   if info.value == (ui.classDropdown and spec or "Paladin/"..spec) and not info.disabled then selected = info.func end
   end
   assert(ui.specDropdown and ui.specDropdown.clickCover:IsVisible(), 'The spec menu is unavailable')
   ui.specDropdown.clickCover:Click()

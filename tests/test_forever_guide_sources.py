@@ -60,7 +60,7 @@ local function check(label)
 end
 ui:Open()
 local request=check("open")
-assert(ui.recommendationDropdown:IsVisible())
+assert(ui.showAlternatives:IsVisible())
 if case=="advisor" then
     ui:SetTab("Equipped");check("My Gear")
     assert(ui.gearFrame.countButtons[4]:IsVisible())
@@ -78,10 +78,12 @@ elseif case=="guide" then
     ui:ChooseRecommendationSource(nil,"Wrist")
     check("collapse")
     assert(old.Wrist and not ui.currentWorkspaceTarget.filters.alternativeSlots)
-    ui:ChooseRecommendationSource("combined")
+    ui.showAlternatives:Click()
     request=check("all")
+    assert(ui.showAlternatives.selected)
     assert(packed>0 and requests==0 and scores==0)
-    ui:ChooseRecommendationSource("guide");check("guide restored")
+    ui.showAlternatives:Click();check("guide restored")
+    assert(not ui.showAlternatives.selected)
 elseif case=="search" then
     for _,query in ipairs({"280061","item:280061","Bracers",""}) do
         local filters=ui:GetFilters()

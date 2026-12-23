@@ -47,9 +47,9 @@ H.settle()
 
 local preRaid = assert(ui.phaseButtons.PR)
 local tier = assert(ui.phaseButtons["raid-1"])
-assert(#ui.phaseSelector.buttons == 2 and tier:IsVisible() and not tier.selected
-    and tier.label:GetText() == "Raid Tier 1" and preRaid:IsVisible() and preRaid.selected
-    and preRaid.label:GetText() == "Pre-Raid" and preRaid.caption:GetText() == "Selected + live",
+assert(#ui.phaseSelector.buttons == 3 and ui.levelingModeButton:IsVisible() and not ui.levelingModeButton.selected and tier:IsVisible() and not tier.selected
+    and tier.label:GetText() == "Tier 1" and preRaid:IsVisible() and preRaid.selected
+    and preRaid.label:GetText() == "Pre-Raid" and not preRaid.caption:IsVisible() and preRaid.selectionUnderline:IsVisible(),
     "Forever showed an unsupported phase or lost the live Pre-Raid choice")
 preRaid:GetScript("OnEnter")(preRaid)
 local phaseHelp = H.tooltipText(GameTooltip)

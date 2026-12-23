@@ -64,7 +64,7 @@ return function(H, ui, addon, rating, mode)
             if not baseline then
                 assert(ui.compactGear and ui.compactGear:IsVisible(),"no equipment beside results")
                 assert(row.cells.personal and row.cells.personal:IsVisible(),"missing separate personal column")
-                assert(row.cells.personal:GetText()=="Unchecked" or row.cells.personal:GetText()=="Equipped",
+                assert(row.cells.personal:GetText()=="" or row.cells.personal:GetText()=="Equipped",
                     "passive display looked like a personal verdict")
                 assert(row.cells.acquisition:IsVisible() and row.cells.stat_rank:IsVisible())
                 local headings = {}
@@ -275,7 +275,8 @@ return function(H, ui, addon, rating, mode)
     assert(ui.filterDrawerOpen)
     ui.clearFiltersButton:Click(); H.settle()
     assert(not ui.filterDrawerOpen and not ui.filterToggleButton.selected and ui.compactGear:IsVisible())
-    ui.compactGear.full:Click(); H.settle()
+    assert(ui.tabButtons.Equipped:IsVisible() and not ui.compactGear.full)
+    ui.tabButtons.Equipped:Click(); H.settle()
     assert(ui:GetSelection().tab=="Equipped")
     assert(#H.errors==0,table.concat(H.errors,"\n"))
 end

@@ -792,7 +792,7 @@ if frame.TitleContainer then
     assert(frame.TitleContainer.TitleText:GetText() == addon.displayName)
     assert(frame.CloseButton:GetParent() == frame and frame.TitleContainer:GetScript("OnDragStart"))
     assert(ui.settingsButton:GetTop() <= frame.TitleContainer:GetBottom())
-    assert(ui.classDropdown:GetTop() <= frame.PortraitContainer.portrait:GetBottom())
+    assert(ui.specDropdown:GetTop() <= frame.PortraitContainer.portrait:GetBottom())
 else assert(ui.titleBar:GetScript("OnDragStart")) end
 ui:SetFilter("slots",{Head=true}); H.settle()
 ui.slotContextFrame.compareButton:Click(); H.settle()
@@ -1567,15 +1567,15 @@ local function feedback(button)
     button:GetScript("OnLeave")(button)
     assert(not button.hovered and not button.pressed and not button.nativePressed)
 end
-underline(ui.endgameModeButton, true)
+assert(not ui.endgameModeButton and #ui.phaseSelector.buttons==3)
 underline(ui.levelingModeButton, false)
 underline(ui.tabButtons["By Slot"], true)
 underline(ui.phaseButtons.PR, true)
 assert(ui.phaseButtons.PR.label == ui.phaseButtons.PR:GetFontString())
 feedback(ui.phaseButtons.PR)
-local live = ui.phaseButtons[addon:GetCurrentPhaseKey()].liveCaption
-assert(live:GetText() == (addon:GetCurrentPhaseKey()=="PR" and "Selected + live" or "Live") and live.textColor[3] > live.textColor[1])
-assert(ui.phaseButtons.PR.caption:GetText():find("Selected",1,true))
+local live = ui.phaseButtons[addon:GetCurrentPhaseKey()]
+assert(not live.liveCaption:IsShown() and (live.label:GetText():find("Live",1,true)~=nil)==(not live.selected))
+assert(not ui.phaseButtons.PR.caption:IsVisible() and ui.phaseButtons.PR.selectionUnderline:IsVisible())
 local addMenuItem, checkedSort, checkedDirection = UIDropDownMenu_AddButton
 UIDropDownMenu_AddButton = function(info)
     if info.checked and not info.notCheckable then

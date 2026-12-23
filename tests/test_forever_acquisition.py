@@ -5,6 +5,29 @@ from tools import forever_acquisition as grants, forever_discovery as discovery
 
 
 class Sources(unittest.TestCase):
+    def test_historical_seller_requires_exact_currency_stock_identity(self):
+        names = {"272409":"Ring of Awareness"}
+        currency = {"272409":{(3469,"Tarnished Undermine Real")}}
+        vendors = {227853:dict(name="Pix Xizzix",flavor="forever")}
+        cost = dict(amount=75,currencyId=3469,name="Tarnished Undermine Real")
+        stock = dict(name=names["272409"],itemId=272409,stack=1,costItems=[cost])
+        edge = dict(object_type="item",object_id=272409,relation="sells",subject_type="npc",
+                    subject_id=227853,stock=stock,confidence="eg_link_observation",
+                    source_url="https://raw.githubusercontent.com/JIVESCORP/eg-link-output-wowf/"
+                               + "a"*40 + "/data/wowf/1.60.1.70959/vendors.json#gear-guide")
+        def offer(**change):
+            return grants.stock_offer(dict(edge,**change),names,currency,vendors)
+        self.assertEqual(offer(),("272409","75 Tarnished Undermine Real","Pix Xizzix"))
+        for field,value in (("itemId",272408),("stack",2),("name","Another item"),
+                            ("costItems",[dict(cost,currencyId=1)]),("costItems",[dict(cost,amount=0)])):
+            self.assertIsNone(offer(stock=dict(stock,**{field:value})))
+        self.assertIsNone(offer(object_id=272408))
+        self.assertIsNone(offer(relation="drops"))
+        self.assertIsNone(offer(source_url="https://example.invalid/"))
+        self.assertIsNone(offer(subject_id=2))
+        self.assertNotEqual(offer(stock=dict(stock,costItems=[dict(cost,amount=50)]))[1],offer()[1])
+
+
     def test_guide_source_not_an_unrelated_link(self):
         self.assertEqual(grants.cell("Tailoring BoE", []), [{"method":"crafted","profession":"Tailoring","binding":"BoE"}])
         self.assertEqual(grants.cell("World drop", []), [{"method":"world_drop"}])

@@ -63,7 +63,7 @@ local function observe()
 end
 
 local actions = {
-    {name = "endgame", mode = "E", button = ui.endgameModeButton},
+    {name = "endgame", mode = "E", button = ui.phaseButtons.PR},
     {name = "leveling", mode = "L", button = ui.levelingModeButton},
     {name = "by-slot", tab = "By Slot", button = ui.tabButtons["By Slot"]},
     {name = "gear-guide", tab = "Gear Guide", button = ui.tabButtons["Gear Guide"]},

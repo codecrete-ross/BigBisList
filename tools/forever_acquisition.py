@@ -460,6 +460,30 @@ def encounter_conflicts(snapshot):
     return tokens | {k for k, ids in actors.items() if len(ids)>1}
 
 
+def stock_offer(edge, names, currencies, vendors):
+    """Historical seller evidence for an exact current price, never current access."""
+    key = str(edge.get("object_id"))
+    stock = edge.get("stock") or {}
+    seller = vendors.get(edge.get("subject_id"), {})
+    if (edge.get("confidence") != "eg_link_observation" or edge.get("subject_type") != "npc"
+            or edge.get("object_type") != "item" or edge.get("relation") != "sells"
+            or not re.fullmatch(r"https://raw\.githubusercontent\.com/JIVESCORP/eg-link-output-wowf/"
+                                r"[a-f0-9]{40}/data/wowf/[0-9.]+/vendors\.json(?:#gear-guide)?",edge.get("source_url",""))
+            or key not in names or stock.get("itemId") != edge.get("object_id")
+            or stock.get("name") != names[key] or stock.get("stack") != 1
+            or not name(seller.get("name")) or seller.get("flavor") != "forever"):
+        return
+    parts = []
+    for cost in stock.get("costItems",[]):
+        amount, currency = cost.get("amount"), cost.get("currencyId")
+        if (not currency or cost.get("itemId") or type(amount) is not int or amount<=0
+                or (currency,cost.get("name")) not in currencies.get(key,set())):
+            return
+        parts.append(f"{amount} {cost['name']}")
+    if parts:
+        return key, " + ".join(parts), seller["name"]
+
+
 def build(root, snapshot, catalog, tier, guides, records):
     """Project source facts across item families without passing them through the numerical Guide."""
     from tools import forever
@@ -467,6 +491,7 @@ def build(root, snapshot, catalog, tier, guides, records):
     facts, holds, names = defaultdict(list), defaultdict(list), {}
     disputed = encounter_conflicts(snapshot)
     tokens, encounters = defaultdict(set), defaultdict(set)
+    currencies, offers = defaultdict(set), defaultdict(set)
     for key,item in snapshot["items"].items():
         names[key] = item["name"]
     for key,item in catalog["items"].items():
@@ -489,10 +514,19 @@ def build(root, snapshot, catalog, tier, guides, records):
                         encounters[key].add(n)
                 if publisher == "Wowhead" and page["url"].startswith(WEB+"guide/"):
                     facts[key].extend(route.get("facts",[]))
+                    for kind,identifier,title in route.get("links",[]):
+                        if kind=="currency":
+                            currencies[key].add((identifier,title))
     snapshots = forever.read_snapshots(root / "data/raw/wowhead/forever")
     vendors = {s["entity_id"]:s for url,s in snapshots.items() if url.startswith(WEB+"npc=")
                and s.get("entity_id") and re.search(r"\b(?:Supply Officer|Trader|Vendor|Quartermaster|Merchant)\b",
                                                    s.get("description") or "",re.I)}
+    for path in sorted((root / "data/raw/forever/eg_link").glob("*-vendors-*.json")):
+        for edge in load_json(path).get("relationships",[]):
+            offer = stock_offer(edge,names,currencies,vendors)
+            if offer:
+                key,price,actor = offer
+                offers[key,price].add(actor)
     sources = Counter()
     for origin,stream in (("archive",checked_assertions(catalog)),("database",forever.acquisition_facts(snapshots)),
                           ("pre_raid",pre_facts(load_json(root / SNAPSHOT)))):
@@ -559,7 +593,10 @@ def build(root, snapshot, catalog, tier, guides, records):
             is_raid = f.get("zone") in RAIDS
             kind = "dungeon" if f["method"] == "drop" and f.get("zone") in DUNGEONS else f["method"]
             confirmed = grant(f)
+            sellers = offers.get((key,f.get("price")),set())
+            historical = next(iter(sellers)) if len(sellers)==1 and not confirmed and kind=="vendor" else None
             paths.append(clean(verified=confirmed, new=is_raid and confirmed, method=kind,
+                               price=f.get("price"),standing=f.get("standing"),reportedSeller=historical,
                                encounter=f.get("name") or f.get("profession") or LABELS[f["method"]],
                                activity=f.get("zone") or LABELS[f["method"]], reputation=f.get("faction"),
                                description=lines[-1], side=f.get("side"), wowhead=True))

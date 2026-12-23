@@ -1432,6 +1432,18 @@ function UI:SetBrowsePurpose(value)
     elseif value ~= "__empty" then
         selected[value] = not selected[value] or nil
     end
+    if self:IsRaidTier() then
+        local selection = self:GetSelection()
+        local state = self:GetViewState("By Slot")
+        state.purposes = state.purposes or {}
+        local profile = selection.class.."/"..selection.spec
+        state.purposes[profile] = selectedValuesCount(selected)==1 and firstSelectedValue(selected) or nil
+        BigBiSList:RefreshTooltipPlayerContext()
+        if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
+        self:Invalidate("query","raid purposes")
+        self:ScheduleRefresh(nil,"raid purposes")
+        return
+    end
     self:RefreshListChoice("comparison purposes")
 end
 
@@ -1440,7 +1452,12 @@ function UI:SetBisPurpose(id)
     local selection = comparison and comparison.compact and comparison or self:GetSelection()
     local state = self:GetViewState("By Slot")
     local purpose, label = BigBiSList.ForeverGearRating:GetEndgamePurpose(selection.class, selection.spec, id)
-    if self:GetBisPurpose(selection) == purpose then return end
+    if self:GetBisPurpose(selection)==purpose and (not self:IsRaidTier() or self:GetRaidBrowsePurpose(selection)==purpose) then return end
+    if self:IsRaidTier() then
+        local selected=self:GetBrowsePurposes(selection)
+        for key in pairs(selected) do selected[key]=nil end
+        selected[purpose]=true
+    end
     state.purposes = state.purposes or {}
     state.purposes[selection.class .. "/" .. selection.spec] = purpose
     if self:IsRaidTier() then
@@ -3490,6 +3507,12 @@ function UI:GetRecommendationSource(phase)
     return preferences and preferences[phase] == "combined" and "combined" or "guide"
 end
 
+function UI:GetRaidBrowsePurpose(selection)
+    local purposes=self:GetBrowsePurposes(selection)
+    if selectedValuesCount(purposes)>1 then return "both" end
+    return firstSelectedValue(purposes) or self:GetBisPurpose(selection)
+end
+
 function UI:GetExpandedRecommendationSlots(selection)
     local scope = self.expandedRecommendationScope
     if scope and scope.class == selection.class and scope.spec == selection.spec
@@ -3568,6 +3591,7 @@ function UI:CreateFilterPayload(tab, selection, mode, owned, snapshot)
             payload.alternativeSlots = payload.guideOnly and self:GetExpandedRecommendationSlots(selection) or nil
         end
         payload.purpose = self:GetBisPurpose(selection)
+        if selection.phase=="raid-1" then payload.purpose=self:GetRaidBrowsePurpose(selection) end
         if filters.situation and filters.situation ~= "all" then
             local _, labels = self:GetSituationChoices(selection)
             payload.situation = labels[filters.situation] and filters.situation or nil
@@ -4093,6 +4117,16 @@ end
 
 function UI:GetSpecDropdownItems()
     local selection = self:GetSelection()
+    if BigBiSList.isForever then
+        local index, items = BigBiSList:GetClassSpecIndex(), {}
+        for _, class in ipairs(index.classNames) do
+            for _, spec in ipairs(index.specsByClass[class]) do
+                items[#items+1]={value=class.."/"..spec.name,text=class.." · "..spec.name,
+                    checked=selection.class==class and selection.spec==spec.name}
+            end
+        end
+        return items
+    end
     local specs = BigBiSList:GetClassSpecIndex().specsByClass[selection.class] or {}
     local items = {}
     for _, spec in ipairs(specs) do
@@ -4486,10 +4520,10 @@ function UI:LayoutResultStatus()
     local status, total = self.resultCountText, self.resultTotal
     if not total then return end
     status:ClearAllPoints()
-    local long = status:GetStringWidth() > total:GetWidth() and self.viewMenu
+    local long = BigBiSList.isForever and status:GetStringWidth() > total:GetWidth() and not self.raidInline
     if long then
-        status:SetPoint("RIGHT", self.viewMenu, "LEFT", -8, 0)
-        status:SetWidth(math.max(120, self.titleBar:GetWidth() - 420))
+        status:SetPoint("RIGHT", self.settingsButton, "LEFT", -8, 0)
+        status:SetWidth(math.max(120, self.titleBar:GetWidth() - (self.tabBar.inHeader and 590 or 420)))
         total:Show()
     else
         status:SetPoint("LEFT", total, "LEFT", 0, 0)
@@ -4515,6 +4549,9 @@ function UI:UpdateDisclosureControls(layoutOnly)
         local count = model.rowCount or 0
         local text = visible and active.visible < count and (active.visible .. " of " .. count)
             or count .. (count == 1 and " result" or " results")
+        if model.raid and self.raidInline and visible and active.visible<count then
+            text=active.visible.." shown · "..count.." total"
+        end
         self.resultTotal:SetText(text)
         self.resultCountText:SetText(model.resultText or text)
         self:LayoutResultStatus()
@@ -4923,7 +4960,8 @@ function UI:StartBrowseFocus()
         local function choices(group)
             local list = {}
             local function add(frame,key,caption,section)
-                if frame and key and frame:IsVisible() and (not frame.IsEnabled or frame:IsEnabled()) then
+                local retain=key=="checkUpgradesButton" and focus.key==key and group=="gear"
+                if frame and key and frame:IsVisible() and (retain or not frame.IsEnabled or frame:IsEnabled()) then
                     list[#list+1]={frame=frame,key=key,caption=caption,section=section}
                 end
             end
@@ -4932,10 +4970,25 @@ function UI:StartBrowseFocus()
                 if gear and gear:IsVisible() then
                     add(gear.all,"all","All slots")
                     for _,slot in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
-                        add(gear.buttons[slot.key],slot.key,UI:WornSlotLabel(slot))
+                        local button=gear.buttons[slot.key]
+                        add(button,slot.key,UI:WornSlotLabel(slot) .. " · " .. gear.publisher .. " · " .. button.gradeText
+                            .. (button.condition and " · "..button.condition or ""))
                     end
-                    add(gear.full,"full","My Gear")
                 end
+                add(UI.tabButtons.Equipped,"full",UI.tabButtons.Equipped.label:GetText())
+                for _, name in ipairs({"filterToggleButton","checkUpgradesButton","raidAvailable","showAlternatives",
+                    "expandSections","collapseSections","topThreeButton","upgradesViewButton"}) do
+                    local control=UI[name]
+                    add(control,name,control and control.label:GetText())
+                end
+            elseif group=="filters" then
+                for _, button in ipairs(UI.filterMatches or {}) do
+                    local choice=button.choice
+                    if choice then add(button,choice.key.."/"..tostring(choice.item.value),button.label:GetText()) end
+                end
+                add(UI.filterNext,"next","Next filter page")
+                add(UI.filterPrevious,"previous","Previous filter page")
+                add(UI.filterToggleButton,"close","Close filters")
             elseif group=="details" then
                 for _,action in ipairs({"Back","Compare","Save","Hide"}) do
                     local button = UI["details"..action.."Button"]
@@ -5062,6 +5115,11 @@ function UI:StartBrowseFocus()
             elseif move then index=(index-1+move)%#list+1 end
             local choice=list[index]
             self.key=choice.key
+            if self.group=="filters" and choice.frame.choice then
+                local scroll=UI.filterDrawerScroll
+                local shift=math.max(0,choice.frame:GetTop()-scroll:GetTop())+math.min(0,choice.frame:GetBottom()-scroll:GetBottom())
+                if shift~=0 then scroll:SetVerticalScroll(math.max(0,scroll:GetVerticalScroll()-shift)) end
+            end
             if self.group=="list" then self.section=choice.section end
             mark:ClearAllPoints()
             mark:SetAllPoints(choice.frame)
@@ -5074,7 +5132,7 @@ function UI:StartBrowseFocus()
         local function activate()
             local key=focus.key
             local choice=focus:Resolve()
-            if not choice or choice.key~=key then return end
+            if not choice or choice.key~=key or choice.frame.IsEnabled and not choice.frame:IsEnabled() then return end
             if focus.group=="list" then
                 focus.returnKey=key
                 if key:sub(1,4)=="row/" then
@@ -5083,6 +5141,15 @@ function UI:StartBrowseFocus()
                     local click = choice.frame:GetScript("OnClick")
                     if click then click(choice.frame,"LeftButton") end
                 end
+            elseif key=="filterToggleButton" or focus.group=="filters" and key=="close" then
+                local open=not UI.filterDrawerOpen
+                UI:SetFilterDrawerOpen(open)
+                if open then
+                    focus:Leave()
+                    UI.filterSearch:SetFocus()
+                    return
+                end
+                focus.group,focus.key="gear","filterToggleButton"
             elseif focus.group=="compare" and choice.frame.comparisonData then
                 focus.compareKey=key
                 UI:ShowComparisonDetails(choice.frame.comparisonData)
@@ -5103,10 +5170,13 @@ function UI:StartBrowseFocus()
         end)
         focus:SetScript("OnTabPressed",function()
             local reverse=IsShiftKeyDown and IsShiftKeyDown()
-            if focus.group=="gear" and not reverse then
+            if focus.group=="filters" then
+                focus:Leave()
+                if UI.filterSearch:IsVisible() then UI.filterSearch:SetFocus() end
+            elseif focus.group=="gear" and not reverse then
                 focus.group,focus.key="list",nil
                 focus:Resolve(0)
-            elseif focus.group=="list" and reverse and UI.compactGear and UI.compactGear:IsVisible() then
+            elseif focus.group=="list" and reverse and UI:GetViewKey()=="bisList" then
                 local slot=UI:CompactReference()
                 focus.group,focus.key="gear",slot and slot.key
                 focus:Resolve(0)
@@ -5117,7 +5187,10 @@ function UI:StartBrowseFocus()
             end
         end)
         focus:SetScript("OnEscapePressed",function()
-            if UI.slotComparison and UI.slotComparison.detailsOpen then UI:BackToSlotComparison()
+            if focus.group=="filters" then
+                UI:SetFilterDrawerOpen(false)
+                focus.group,focus.key="gear","filterToggleButton"
+            elseif UI.slotComparison and UI.slotComparison.detailsOpen then UI:BackToSlotComparison()
             elseif UI.slotComparison then focus.compareKey=nil; UI:CloseSlotComparison()
             elseif UI:IsInspectorVisible() then UI:SetInspectorVisible(false)
             else focus:Leave(); return end
@@ -5128,7 +5201,7 @@ function UI:StartBrowseFocus()
     end
     local slot = self:CompactReference()
     focus.context = self:GetNavigationContextKey()
-    focus.group = self.compactGear and self.compactGear:IsVisible() and "gear" or "list"
+    focus.group = self:GetViewKey()=="bisList" and "gear" or "list"
     focus.key = slot and slot.key
     focus:SetFocus()
     focus:Resolve(0)
@@ -5216,14 +5289,28 @@ end
 function UI:SetSpec(specName)
     self:BeginNavigationChange("spec")
     BigBiSList:MarkClassSpecSelectionManual()
-    BigBiSList:SetSelection(nil, specName, nil, nil)
+    local class, spec = specName:match("^([^/]+)/(.+)$")
+    BigBiSList:SetSelection(class, spec or specName, nil, nil)
     self:Invalidate("query", "spec")
     self:ScheduleRefresh(nil, "spec")
 end
 
 function UI:SetPhase(phaseKey)
-    if phaseKey == self:GetSelection().phase then return end
-    self:BeginNavigationChange("phase")
+    if BigBiSList.isForever then
+        if phaseKey==LEVELING_PHASE_KEY then
+            if not self:IsLevelingMode() then self:SetContentMode("leveling") end
+            return
+        end
+        if self:IsLevelingMode() then
+            if phaseKey==self:GetSelection().phase then self:SetContentMode("endgame"); return end
+            self:BeginNavigationChange("phase")
+            BigBiSList:SetContentMode("endgame")
+        elseif phaseKey==self:GetSelection().phase then return
+        else self:BeginNavigationChange("phase") end
+    else
+        if phaseKey==self:GetSelection().phase then return end
+        self:BeginNavigationChange("phase")
+    end
     BigBiSList:SetSelection(nil, nil, phaseKey, nil)
     if BigBiSList.isForever then
         self:SyncSearchBox()
@@ -7313,7 +7400,11 @@ end
 function UI:PersonalColumn(data, ownership)
     if self.ownershipUpdating then return "Updating" end
     if ownership == "equipped" then return "Equipped" end
-    if data.slot == "Acquisition" then return "Token" end
+    if data.slot == "Acquisition" then
+        local tier = BigBiSListData.runtime_indexes.raid
+        if tier and tier.tokens[data.stat_identity] then return "Token" end
+        return data.discoveryPending and "Unconfirmed" or "Not gear"
+    end
     local target = self.currentWorkspaceTarget
     local request = target and target.request
     local scope = request and request.upgradeScope
@@ -7321,13 +7412,33 @@ function UI:PersonalColumn(data, ownership)
         and scope.revision == self.browseDisplayRevision and scope.facts == request.factsRevision
         and scope.scoring == BigBiSList.ForeverScoring.revision then
         local result = scope.results[data.stat_identity or data.variant_id or tostring(data.item_id)]
+        local service = BigBiSList.ForeverGearRating
+        if scope.raid and result and result.purposes then
+            local function score(purpose)
+                local value=result.purposes[purpose]
+                return value and service:EstimateSwapPoints(value):gsub(" points$","") or "N/A"
+            end
+            if result.purposes.survival or result.purposes.threat then
+                return "Survival "..score("survival").."\nThreat "..score("threat")
+            end
+            return "Sustained "..score("sustained").."\nBurst "..score("throughput")
+        end
         local delta = result and (scope.raid and result.delta or result.gain)
         if type(delta) == "number" then
-            return BigBiSList.ForeverGearRating:EstimateSwapPoints(delta)
+            local points=service:EstimateSwapPoints(delta)
+            local old=result.replaces
+            if old and (old:find("^Ring ") or old:find("^Trinket ")) then
+                return points.."\nSwap "..old
+            end
+            return points
         end
-        if scope.job then return "Checking" end
+        if scope.raid then
+            if scope.job then return "" end
+            local id=data.stat_identity or data.variant_id or tostring(data.item_id)
+            if scope.attempted and scope.attempted[id] then return scope.attempted[id] end
+        elseif scope.job then return "Checking" end
     end
-    return "Unchecked"
+    return data.phase=="raid-1" and "" or "Unchecked"
 end
 
 function UI:UpdateRowOwnership(row, data, state, measurements)
@@ -7399,7 +7510,7 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
             local bound = button.boundRow
             local saved = bound and UI:IsWishlisted(bound.boundData)
             tooltip:AddLine(saved and "Remove from Wishlist" or "Add to Wishlist")
-        end)
+        end, true)
         row.actionButton.boundRow = row
         row.iconButton:HookScript("OnEnter", function() row:SetHovered(true) end)
         row.iconButton:HookScript("OnLeave", function() row:SetHovered(false) end)
@@ -7527,16 +7638,21 @@ function UI:FillDataRow(row, preparedOnly, measurements)
     elseif gearView and gearView.today then
         slot = self:GearRowText(gearView, data, nameWidth)
     end
-    if data.outfitPosition then
+    if data.showIdentity then
+        slot = "#" .. data.stat_identity
+    elseif data.outfitPosition then
         slot = data.slot .. (data.raidClaim.choice and " · Alternative" or "")
-    elseif data.raidGuideText then slot = data.raidGuideText
+    elseif data.raidGuideText and not data.published_pick then
+        local claim=data.raidClaim
+        slot = claim and claim.conditional and "Conditional" or claim and claim.kind=="ranked" and "" or "Guide reference"
     elseif data.discoveryPending then slot = "Provisional" .. (slot ~= "" and " · " .. slot or "") end
     if data.addonAlternative then slot = slot ~= "" and ("Addon alternative · " .. slot) or "Addon alternative" end
     if data.wishlist_any then slot = slot ~= "" and (slot .. " · Any version") or "Any version" end
     -- The secondary slot line has a reserved budget; item names never overlap it.
     row.nameText.guideBounds = data.guidePreview
     local smallText = measurements and measurements.small
-    layoutDataRowName(row, iconSize, maxLines, slot ~= "", measurements and measurements.normal)
+    local nameLines = data.phase=="raid-1" and rowHeight>=36 and 2 or maxLines
+    layoutDataRowName(row, iconSize, nameLines, slot ~= "", measurements and measurements.normal)
     row.subText:SetTextColor(widgets:RecommendationColor(gearView, gearView and gearView.swap))
     widgets:SetCellText(row.subText, slot, 1, 12, nameWidth, smallText)
     row.subText:SetShown(slot ~= "")
@@ -7614,11 +7730,13 @@ function UI:FillDataRow(row, preparedOnly, measurements)
         local placement = data.stat_rank
         local tier = placement and placement.tier
         if mode == "phase" and data.phase == "raid-1" and data.raidClaim and not data.published_pick then
-            local label = data.raidClaim.choice and "Alternative" or data.raidClaim.grade
-            local status = data.discoveryPending and "Unconfirmed" or data.raidClaim.conditional and "Conditional"
-            bindCell("stat_rank", status and label .. "\n" .. status or label, nil, 2)
+            local claim = data.raidClaim
+            local label = claim.choice and "Alternative" or widgets:GuideGradeLabel(claim.grade)
+            if claim.kind=="ranked" then label="#"..claim.order.." · "..label end
+            bindCell("stat_rank",label,nil,2)
         elseif mode == "phase" and guideRow then
             local rank, r, g, b = widgets:PublishedGuideRank(data.published_pick)
+            if data.raidClaim and not data.outfitPosition then rank = "#" .. data.raidClaim.order .. " · " .. rank end
             if data.gearEffectCondition then rank = rank .. "\n" .. data.gearEffectCondition end
             bindCell("stat_rank", rank, {r, g, b}, 2)
         elseif mode == "phase" and data.slotRank and tier then
@@ -7662,9 +7780,41 @@ function UI:FillDataRow(row, preparedOnly, measurements)
     if availableAction and (availableAction.priority == 1 or not nextStep) then
         nextStep, where = availableAction.reason, availableAction.source
     end
-    if nextStep then
-        if where and where ~= "" then nextStep = nextStep .. "\n" .. where end
+    local path=data.phase=="raid-1" and data.raidRoute
+    if path and path.price then
+        -- Display the current assertion even when its seller is only
+        -- historical. Never borrow a seller from a different option.
+        local seller=path.reportedSeller and (path.reportedSeller.." (reported)")
+            or path.verified and path.encounter or "Seller unconfirmed"
+        local price=path.price
+        if #price>32 then price=price:gsub(" %+ ","\n")
+        else price=seller.."\n"..price end
+        bindCell("acquisition",price,path.verified and {0.91,0.87,0.76} or {1,.75,.39},2)
+    elseif path and path.standing and path.reputation then
+        bindCell("acquisition",path.encounter.."\n"..path.reputation.." · "..path.standing,{0.91,0.87,0.76},2)
+    elseif nextStep then
+        local who, cost=nextStep:match("^Buy from (.-) · (.+)$")
+        if data.phase=="raid-1" and who and cost then
+            local locationText = where and where~="" and (who.." · "..where)
+            nextStep=(locationText and #locationText<=32 and locationText or who).."\n"..cost
+        elseif where and where ~= "" and where~=data.name and where~=nextStep then
+            nextStep = nextStep .. "\n" .. where
+        end
         bindCell("acquisition", nextStep, {0.91,0.87,0.76}, 2)
+    elseif data.phase=="raid-1" and source:find("Conflicting token or direct drop",1,true) then
+        bindCell("acquisition","Drop or token disputed",{1,.75,.39},2)
+    elseif data.phase=="raid-1" then
+        source=source:gsub("^Conflicting encounter · Check source$", "Encounter disputed")
+        local route=source
+        if data.discoveryPending and source=="Unconfirmed" and (location=="" or location==source) then
+            route="Source unconfirmed"
+        elseif location~="" and source~=location then
+            route=source.."\n"..location
+            if data.discoveryPending and not source:find("disputed") then
+                route=source.."\nUnconfirmed · "..location
+            end
+        elseif data.discoveryPending then route=source .. "\nSource unconfirmed" end
+        bindCell("acquisition",route,data.discoveryPending and {1,.75,.39} or {0.84,0.86,0.9},2)
     elseif gearView and gearView.acquisition then
         bindCell("acquisition", source .. "\n" .. gearView.acquisition, {0.70,0.77,0.84}, 2)
     else
@@ -7729,7 +7879,7 @@ function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
             if UI:IsCurrentRenderFrame(owner) and owner.compareSlot and UI.OpenSlotComparison then
                 UI:OpenSlotComparison({ slot = owner.compareSlot }, owner.__bigBisBoundRenderEntry.compareMode or "phase")
             end
-        end)
+        end, true)
         header.compareButton:SetPoint("RIGHT", header, "RIGHT", -4, 0)
         header.__bigBisManaged = true
         self:CountPerformance("widgetsCreated")
@@ -7743,11 +7893,16 @@ function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
     header.highlight:Hide()
     header.chevron:SetShown(not not header.disclosable)
     header:SetEnabled(not not header.disclosable)
-    widgets:BindTooltip(header, header.disclosable and (entry.collapsed and "Expand section" or "Collapse section") or nil)
+    -- The disclosure chevron already describes this action. A tooltip on
+    -- this full-width button obscures the adjacent gear and Details panes.
+    widgets:HideTooltipFor(header)
     header.compareButton:SetShown(header.compareSlot ~= nil and self.OpenSlotComparison ~= nil)
     header.label:ClearAllPoints()
     header.label:SetPoint("LEFT", header, "LEFT", 28, 0)
-    local controlsWidth = header.compareSlot and 110 or 8
+    local raid=entry and entry.compareSlot and self:IsRaidTier()
+    header.compareButton.label:SetText(raid and "Compare" or "Compare slot")
+    header.compareButton:SetWidth(raid and 78 or 98)
+    local controlsWidth = header.compareSlot and (raid and 88 or 110) or 8
     local sourceSlot = entry and entry.alternativeSlot
     if sourceSlot and not header.alternativeButton then
         header.alternativeButton = widgets:CreateTextButton(header, "Addon picks", 104, 26, function(button)
@@ -7755,14 +7910,18 @@ function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
             if UI:IsCurrentRenderFrame(owner) then
                 UI:ChooseRecommendationSource(nil, owner.__bigBisBoundRenderEntry.alternativeSlot)
             end
-        end)
+        end, true)
         header.alternativeButton:SetPoint("RIGHT", header.compareButton, "LEFT", -4, 0)
     end
     if header.alternativeButton then
         header.alternativeButton:SetShown(sourceSlot ~= nil)
         if sourceSlot then
-            header.alternativeButton.label:SetText(entry.alternativesShown and "Hide picks" or "Addon picks")
-            controlsWidth = controlsWidth + 108
+            header.alternativeButton.label:SetText(raid and (entry.alternativesShown and "Fewer" or "More")
+                or entry.alternativesShown and "Hide picks" or "Addon picks")
+            header.alternativeButton:SetWidth(raid and 58 or 104)
+            widgets:BindTooltip(header.alternativeButton,raid and ((entry.alternativesShown and "Hide" or "Show")
+                .." addon alternatives for "..sourceSlot) or nil)
+            controlsWidth = controlsWidth + (raid and 62 or 108)
         end
     end
     local ties = entry and entry.tieCount
@@ -9995,7 +10154,9 @@ function UI:WornSlotLabel(definition)
     end
     local name = copy.item_link and copy.item_link:match("|h%[(.-)%]|h")
     local item = not name and BigBiSList:GetItemData(copy.item_id)
-    return label .. " · " .. (name or item and item.name or "Item " .. copy.item_id)
+    local key = not (name or item) and BigBiSList.ForeverGearRating:NormalizeLink(copy.item_id,copy.item_link)
+    local facts = key and BigBiSList.ForeverGearRating:GetPublishedFacts(key)
+    return label .. " · " .. (name or item and item.name or facts and facts.name or "Item " .. copy.item_id)
 end
 
 function UI:CreateCompactGear()
@@ -10003,16 +10164,47 @@ function UI:CreateCompactGear()
     local gear = widgets:CreatePanel(nil, self.contentRegion, nil, nil, "InsetFrameTemplate")
     gear:Hide()
     gear.buttons = {}
-    gear.full = widgets:CreateTextButton(gear,"My Gear",96,26,function() self:SetTab("Equipped") end)
     gear.all = widgets:CreateTextButton(gear,"All slots",84,26,function() self:ChooseCompactSlot(nil) end)
+    local fallback = CreateFrame("Frame",nil,gear)
+    fallback:SetPoint("TOPLEFT",gear,"TOPLEFT",97,-38)
+    fallback:SetPoint("BOTTOMRIGHT",gear,"BOTTOMRIGHT",-97,66)
+    fallback.portrait = fallback:CreateTexture(nil,"ARTWORK")
+    fallback.portrait:SetSize(76,76)
+    fallback.portrait:SetPoint("BOTTOM",fallback,"CENTER",0,2)
+    fallback.label = widgets:CreateWrappedLabel(fallback,"","GameFontHighlightSmall")
+    fallback.label:SetJustifyH("CENTER")
+    fallback.label:SetPoint("TOP",fallback,"CENTER",0,-4)
+    fallback.label:SetWidth(122)
+    gear.fallback = fallback
     local ok, model = pcall(CreateFrame, "PlayerModel", nil, gear)
     if ok and model and model.SetUnit then
         model:EnableMouse(false)
-        model:SetPoint("TOPLEFT",gear,"TOPLEFT",53,-42)
-        model:SetPoint("BOTTOMRIGHT",gear,"BOTTOMRIGHT",-53,49)
+        model:SetPoint("TOPLEFT",gear,"TOPLEFT",95,-34)
+        model:SetPoint("BOTTOMRIGHT",gear,"BOTTOMRIGHT",-95,62)
         model:Hide()
         gear.model = model
     end
+    gear:SetScript("OnShow",function() self:RefreshCompactModel(gear) end)
+    gear:SetScript("OnHide",function()
+        gear.binding = nil
+        gear:UnregisterEvent("UNIT_MODEL_CHANGED")
+        if gear.model then gear.model:Hide() end
+    end)
+    gear:SetScript("OnEvent",function(_,event,unit)
+        if event~="UNIT_MODEL_CHANGED" or not BigBiSList.IsReadableValue(unit) or unit~="player" then return end
+        local prior = gear.binding
+        if not prior or prior.pending or not gear:IsVisible() then return end
+        prior.pending=true
+        local service=BigBiSList.ForeverGearRating
+        local function active() return prior==gear.binding and gear:IsVisible() end
+        local job=service:QueueWork(1,function()
+            if active() then
+                gear.binding=nil
+                if not self.ownershipUpdating then self:RefreshCompactModel(gear) end
+            end
+        end,active)
+        service:TagWork(job,"view layout","player appearance","bisList")
+    end)
     gear.caption = widgets:CreateWrappedLabel(gear,"","GameFontNormalSmall")
     for _, definition in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
         local slot = definition
@@ -10028,11 +10220,67 @@ function UI:CreateCompactGear()
             button.label:SetJustifyV("BOTTOM")
         end
         widgets:UseSelectionUnderline(button)
-        widgets:BindTooltip(button,function(_, tip) tip:SetText(self:WornSlotLabel(slot)) end)
+        button.grade = widgets:CreateLabel(button,"","GameFontHighlightSmall")
+        widgets:BindTooltip(button,function(_, tip)
+            tip:SetText(self:WornSlotLabel(slot))
+            tip:AddLine(gear.publisher .. " · " .. button.gradeText,1,.82,.28,true)
+            if button.condition then tip:AddLine(button.condition,1,.94,.82,true) end
+        end)
         gear.buttons[slot.key] = button
     end
     self.compactGear = gear
     return gear
+end
+
+-- Like the Camelot paper doll, invalidate on effective hide and bind on
+-- show. Keep the static equipment and portrait until a model actually loads.
+function UI:RefreshCompactModel(gear)
+    local model, fallback = gear.model, gear.fallback
+    if not gear:IsVisible() then return end
+    if gear.strip or gear:GetHeight()<212 then
+        gear.binding=nil
+        gear:UnregisterEvent("UNIT_MODEL_CHANGED")
+        if model then model:Hide() end
+        fallback:Hide()
+        return
+    end
+    local prior=gear.binding
+    local slots=not self.ownershipUpdating and self.currentOwned and self.currentOwned.equippedSlots
+    if slots and prior and prior.appearance==gear.appearance then return end
+    local binding={appearance=gear.appearance}
+    gear.binding=binding
+    fallback:Show()
+    fallback.portrait:SetShown(SetPortraitTexture and pcall(SetPortraitTexture,fallback.portrait,"player") or false)
+    if not model or not slots then
+        gear.binding=nil
+        gear:UnregisterEvent("UNIT_MODEL_CHANGED")
+        if model then model:Hide() end
+        return
+    end
+    gear:RegisterUnitEvent("UNIT_MODEL_CHANGED","player")
+    local function ready()
+        if gear.binding~=binding or not model:IsVisible() then return end
+        binding.loaded=true
+        if binding.bound then
+            if model.RefreshCamera then pcall(model.RefreshCamera,model) end
+            fallback:Hide()
+        end
+    end
+    model:Show()
+    if not model:IsVisible() or model:GetWidth()<=0 or model:GetHeight()<=0 then
+        gear.binding=nil
+        model:Hide()
+        return
+    end
+    pcall(model.SetScript,model,"OnModelLoaded",ready)
+    local ok, result=pcall(model.SetUnit,model,"player",false)
+    binding.bound=ok and BigBiSList.IsReadableValue(result) and result==true
+    if not binding.bound then model:Hide(); return end
+    if binding.loaded then ready()
+    elseif model.GetModelFileID then
+        local valid,file=pcall(model.GetModelFileID,model)
+        if valid and BigBiSList.IsReadableValue(file) and type(file)=="number" and file>0 then ready() end
+    end
 end
 
 function UI:LayoutCompactGear(top, strip)
@@ -10052,21 +10300,33 @@ function UI:LayoutCompactGear(top, strip)
         gear:SetWidth(DETAILS_WIDTH)
         gear:SetPoint("BOTTOMRIGHT",self.contentRegion,"BOTTOMRIGHT")
     end
-    gear.full:ClearAllPoints()
-    gear.full:SetPoint("TOPRIGHT",gear,"TOPRIGHT",-5,-4)
+    local selection=self:GetSelection()
+    local outfit=self:IsRaidTier() and self:GetRaidOutfit(selection)
+    gear.publisher=self:IsRaidTier() and BigBiSList:GetRaidPublisher() or "Wowhead"
+    local purpose,faction=self:GetBisPurpose(selection),BigBiSList:GetPlayerFactionName()
+    if self:IsRaidTier() then purpose=self:GetRaidBrowsePurpose(selection) end
+    local filtered=tableHasAnyEnabled(self:GetFilters().slots)
+    gear.all:SetShown(not not filtered)
     gear.all:ClearAllPoints()
-    gear.all:SetPoint("TOPLEFT",gear,"TOPLEFT",5,-4)
-    gear.all:SetSelected(not next(self:GetFilters().slots or {}))
+    gear.all:SetPoint("TOPLEFT",gear,"TOPLEFT",5,strip and -9 or -4)
     gear.caption:ClearAllPoints()
-    gear.caption:SetPoint("TOPLEFT",gear.all,"TOPRIGHT",3,0)
-    gear.caption:SetPoint("TOPRIGHT",gear.full,"TOPLEFT",-3,0)
+    gear.caption:SetPoint("TOPLEFT",gear,"TOPLEFT",filtered and 94 or 8,-4)
+    gear.caption:SetPoint("TOPRIGHT",gear,"TOPRIGHT",strip and -5 or -97,-4)
     gear.caption:SetHeight(27)
-    gear.caption:SetText(reference and reference.label:gsub("Finger","Ring") or "Equipped")
-    gear.caption:SetShown(not strip)
-    local columns = math.max(1,math.min(#definitions,math.floor((self.body:GetWidth()-210)/26)))
-    if strip and columns<#definitions then gear:SetHeight(6+28*math.ceil(#definitions/columns)) end
-    local size = strip and math.max(24,math.min(32,math.floor((self.body:GetWidth()-210)/columns)-2))
-        or math.max(20,math.min(37,math.floor((height-41)/8)-2))
+    gear.caption:SetText("Equipped · " .. gear.publisher .. (outfit and " outfit" or ""))
+    gear.caption:Show()
+    local offset=filtered and 94 or 4
+    if strip then
+        gear.caption:ClearAllPoints()
+        gear.caption:SetPoint("LEFT",gear,"LEFT",offset,0)
+        gear.caption:SetWidth(74)
+        gear.caption:SetText("Equipped\n"..gear.publisher)
+        offset=offset+76
+    end
+    local pitch=(self.body:GetWidth()-offset-4)/#definitions
+    if strip then gear:SetHeight(46) end
+    local size=strip and 28 or math.max(19,math.min(36,math.floor((height-58)/8)-2))
+    local worn,ranked,unknown,links=0,0,0,{}
     for index, slot in ipairs(definitions) do
         local button = gear.buttons[slot.key]
         local copy = slots[slot.key]
@@ -10075,25 +10335,81 @@ function UI:LayoutCompactGear(top, strip)
         button:SetSelected(reference==slot)
         button:ClearAllPoints()
         button:SetSize(size,size)
+        local label,claim,ordinal=self:WornGuideGrade(slot,copy,selection,purpose,outfit,faction)
+        links[index]=copy and copy.item_link or "-"
+        local published=claim and (label==claim.guide_rank or label==claim.grade)
+        local order=ordinal
+        local rank=order and ("#"..order.." ") or ""
+        if published then label=BigBiSList.Widgets:GuideGradeLabel(label) end
+        local warning=claim and (label=="Conditional" or label=="Unverified")
+        local gradeName=warning and BigBiSList.Widgets:GuideGradeLabel(claim.guide_rank or claim.grade)
+        button.gradeText=published and rank..label or warning and rank..gradeName.." · "..label or label
+        button.condition=claim and claim.condition
+        if label=="Unknown" then unknown=unknown+1 end
+        if button:IsVisible() and GameTooltip and GameTooltip:IsShown() and GameTooltip:IsOwned(button) then
+            BigBiSList.Widgets:ShowBoundTooltip(button)
+        end
+        if copy then worn=worn+1 end
+        local grade=button.grade
+        grade:ClearAllPoints()
+        grade:SetJustifyH("CENTER")
+        local width=strip and pitch-2 or 54
         if strip then
-            button:SetPoint("LEFT",gear.all,"RIGHT",5+((index-1)%columns)*(size+2),-math.floor((index-1)/columns)*28)
-        elseif index <= 14 then
-            local left = index <= 7
-            local side = left and "TOPLEFT" or "TOPRIGHT"
-            button:SetPoint(side,gear,side,left and 6 or -6,-34-((index-1)%7)*(size+2))
+            button:SetPoint("TOPLEFT",gear,"TOPLEFT",offset+(index-.5)*pitch-size/2,-2)
+            grade:SetPoint("TOP",button,"BOTTOM",0,-1)
+        elseif index<=14 then
+            local left=index<=7
+            local side=left and "TOPLEFT" or "TOPRIGHT"
+            button:SetPoint(side,gear,side,left and 5 or -5,-34-((index-1)%7)*(size+2))
+            grade:SetPoint(left and "LEFT" or "RIGHT",button,left and "RIGHT" or "LEFT",left and 1 or -1,0)
         else
-            button:SetPoint("BOTTOM",gear,"BOTTOM",(index-16)*(size+4),5)
+            button:SetPoint("BOTTOM",gear,"BOTTOM",(index-16)*68,18)
+            grade:SetPoint("TOP",button,"BOTTOM",0,-1)
+        end
+        grade:SetWidth(width)
+        if published then
+            ranked=ranked+1
+            local _,r,g,b=BigBiSList.Widgets:PublishedGuideRank(claim)
+            grade:SetTextColor(math.max(.72,r),math.max(.66,g),b)
+        else grade:SetTextColor(.84,.82,.76) end
+        local displayed = published and rank..label or label
+        if warning and order and not strip and index<=14 and size>=26 then
+            displayed=rank..gradeName.."\n"..(label=="Conditional" and "Cond." or "Verify")
+        elseif published and strip and (label=="BiS Defensive" or label=="BiS Offensive") then
+            displayed=rank..(label=="BiS Defensive" and "BiS D" or "BiS O")
+        elseif published and not strip and index<=14 and size>=26 then
+            if label=="BiS Defensive" then displayed=rank.."BiS\nDefense"
+            elseif label=="BiS Offensive" then displayed=rank.."BiS\nOffense" end
+        end
+        grade:SetText(displayed)
+        if grade:GetStringWidth()>width then
+            local short={Unranked="No rank",Conditional="Cond.",Unverified="Verify",Checking="…",Unknown="?",
+                ["In outfit"]="In",["No data"]="N/A",["No ranks"]="N/A"}
+            grade:SetText(short[label] or published and order and "#"..order or label)
+            if grade:GetStringWidth()>width then grade:SetText(label=="Unranked" and "None" or "?") end
         end
     end
+    if not gear.reference then
+        gear.reference=BigBiSList.Widgets:CreateWrappedLabel(gear,"","GameFontHighlightSmall")
+        gear.reference:SetJustifyH("CENTER")
+        gear.reference:SetPoint("BOTTOM",gear,"BOTTOM",0,60)
+    end
+    gear.reference:SetShown(not strip and reference~=nil)
+    if reference and not strip then
+        gear.reference:SetWidth(218)
+        local button=gear.buttons[reference.key]
+        BigBiSList.Widgets:SetCellText(gear.reference,self:WornSlotLabel(reference).." · "..button.gradeText,2,13,218)
+    end
+    if gear.model then gear.model:SetPoint("BOTTOMRIGHT",gear,"BOTTOMRIGHT",-95,reference and 89 or 62) end
+    gear.appearance=owned and table.concat(links,"/") or nil
+    if self.browseFocus and self.browseFocus.group=="gear" then self.browseFocus:Resolve() end
+    local portraitSize=math.min(76,math.max(28,math.floor((height-100)/2)-4))
+    gear.fallback.portrait:SetSize(portraitSize,portraitSize)
+    local summary=not owned and "Checking gear" or unknown>0 and unknown.." unknown slots"
+        or worn.." equipped\n"..(outfit and "Outfit view" or ranked.." ranked")
+    gear.fallback.label:SetText(summary)
     gear:Show()
-    if gear.model then
-        local show = not strip and height>=248 and owned and true or false
-        if show and gear.boundSlots~=slots then
-            local ok, bound = pcall(gear.model.SetUnit,gear.model,"player")
-            gear.boundSlots = ok and BigBiSList.IsReadableValue(bound) and bound == true and slots or nil
-        end
-        gear.model:SetShown(show and gear.boundSlots==slots)
-    end
+    self:RefreshCompactModel(gear)
     return gear
 end
 
@@ -10318,7 +10634,10 @@ function UI:RefreshSlotContext()
     if not frame.compareButton then populateSlotContext(self, frame) end
     frame.slot = slot
     frame.label:SetText(frame.reference and frame.reference.slot or "Equipped")
+    local paired = self:IsRaidTier() and #contexts==2 and self:CompactReference()
     local compare = (BigBiSList.isForever or not self:IsLevelingMode()) and self.OpenSlotComparison ~= nil
+    if self:IsRaidTier() and self:GetViewState().groupBy=="slot" and self:CompactReference()
+        and not self:GetRaidOutfit(selection) then compare=false end
     frame.compareButton:SetShown(compare)
     local width = self.contentRegion:GetWidth()
     local labelWidth = math.max(68, math.ceil(frame.label:GetStringWidth()) + 17)
@@ -10338,7 +10657,9 @@ function UI:RefreshSlotContext()
                 item.name:SetTextColor(0.76, 0.76, 0.80)
             end
             item.name:SetPoint("LEFT", item, "LEFT", data.item_id and 27 or 0, 0)
-            BigBiSList.Widgets:SetCellText(item.name, item.name.fullText or data.name, 1, 13, math.max(1, itemWidth - (data.item_id and 33 or 6)))
+            local title=item.name.fullText or data.name
+            if paired then title=data.slot:gsub("^Finger","Ring").." · "..title end
+            BigBiSList.Widgets:SetCellText(item.name, title, 1, 13, math.max(1, itemWidth - (data.item_id and 33 or 6)))
         end
     end
     return true
@@ -11068,7 +11389,7 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress, target)
                 row.stat_identity = service:NormalizeLink(row.item_id, row.item_link)
                 local outfit = self:GetRaidOutfit(selection)
                 local pick = BigBiSList:RaidGuidePick(selection.class, selection.spec, row.stat_identity, nil, outfit and outfit.number,
-                    self:GetBisPurpose(selection), BigBiSList:GetPlayerFactionName())
+                    self:GetBisPurpose(selection), BigBiSList:GetPlayerFactionName(), row.inventorySlotId)
                 if pick then row.raidGuideText = BigBiSList:RaidGuideLabel(pick, BigBiSList:RaidConfirmed(row.stat_identity)) end
             end
             local action
@@ -13158,7 +13479,7 @@ function UI:RefreshControls()
     local selection = self:GetSelection()
     local leveling = self:IsLevelingMode()
     local settings = selection.tab == "Settings"
-    for _, control in ipairs({ self.classDropdown, self.specDropdown, self.phaseSelector, self.sortDropdown, self.groupDropdown }) do
+    for _, control in ipairs({ self.specDropdown, self.phaseSelector, self.sortDropdown, self.groupDropdown, self.classDropdown }) do
         checkpoint()
         if control and control.Refresh then control:Refresh() end
     end
@@ -13172,18 +13493,17 @@ function UI:RefreshControls()
     end
     self.settingsBackButton:SetShown(settings)
     self.settingsButton:SetSelected(settings)
-    if self.viewMenu then self.viewMenu:SetShown(not settings) end
     self.contextBar:SetShown(not settings)
     checkpoint()
-    self:LayoutContextControls()
-    if settings then self.contextBar:SetHeight(1) end
     self.tabBar:SetShown(not settings)
     self.tabBar:SetHeight(settings and 1 or 30)
-    self.endgameModeButton:SetSelected(not leveling)
+    if self.endgameModeButton then
+        self.endgameModeButton:SetSelected(not leveling)
+        self.endgameModeButton:SetShown(BigBiSList.supportsLeveling)
+    end
     self.levelingModeButton:SetSelected(leveling)
     self.levelingModeButton:SetShown(BigBiSList.supportsLeveling)
-    self.endgameModeButton:SetShown(BigBiSList.supportsLeveling)
-    self.phaseSelector:SetShown(not leveling)
+    self.phaseSelector:SetShown(BigBiSList.isForever or not leveling)
     if self.targetTierLabel then self.targetTierLabel:SetShown(not leveling) end
     self.levelControlContainer:SetShown(leveling)
     local level = leveling and BigBiSList:GetSelectedLevelingLevel() or nil
@@ -13194,25 +13514,16 @@ function UI:RefreshControls()
         if not self.levelInput:HasFocus() then self.levelInput:SetText(tostring(level)) end
         self.levelDownButton:SetEnabled(level > 1)
         self.levelUpButton:SetEnabled(level < MAX_LEVELING_LEVEL)
-        self.levelCurrentButton:SetShown(manualLevel == true)
+        self.levelCurrentButton:SetShown(not BigBiSList.isForever and manualLevel == true)
     end
     local detected = BigBiSList:GetDetectedPlayerSelection()
     local differs = detected and (detected.class ~= selection.class or detected.spec ~= selection.spec)
-    self.useCharacterButton:Show()
-    self.useCharacterButton:SetEnabled(BigBiSList.classSpecAutoSelectionActive == false or differs == true or (leveling and manualLevel == true))
-    local previous
-    for _, button in pairs(self.tabButtons) do button:Hide() end
-    for _, name in ipairs(self:GetActiveTabNames()) do
-        checkpoint()
-        local button = self.tabButtons[name]
-        if button then
-            button:Show(); button:ClearAllPoints()
-            button:SetPoint("LEFT", previous or self.tabBar, previous and "RIGHT" or "LEFT", previous and 6 or 0, 0)
-            button:SetSelected(name == selection.tab)
-            if button.tabUnderline then button.tabUnderline:SetShown(name == selection.tab) end
-            previous = button
-        end
-    end
+    local manual=BigBiSList.classSpecAutoSelectionActive == false or differs == true or (leveling and manualLevel == true)
+    self.useCharacterButton:SetShown(not BigBiSList.isForever or manual)
+    self.useCharacterButton:SetEnabled(manual)
+    self:LayoutContextControls()
+    if settings then self.contextBar:SetHeight(1) end
+    self:LayoutDestinations(false)
     if self.filterToggleButton then
         local count = self:GetActiveFilterCount()
         self.filterToggleButton.label:SetText(count > 0 and ("Filters (" .. count .. ")") or "Filters")
@@ -13222,6 +13533,40 @@ function UI:RefreshControls()
     if self.undoButton then self.undoButton:SetShown(self.undoAction ~= nil) end
     checkpoint()
     self:ApplyBodyLayout()
+end
+
+function UI:LayoutDestinations(gear)
+    if not self.tabButtons then return end
+    local selection, previous = self:GetSelection()
+    local active={}
+    for _,name in ipairs(self:GetActiveTabNames()) do active[name]=true end
+    for name,button in pairs(self.tabButtons) do if not active[name] then button:Hide() end end
+    for _, name in ipairs(self:GetActiveTabNames()) do
+        local button=self.tabButtons[name]
+        if button then
+            local dock=gear and name=="Equipped"
+            local parent=dock and gear or self.tabBar
+            if button:GetParent()~=parent then button:SetParent(parent) end
+            button:ClearAllPoints()
+            if name=="Equipped" and BigBiSList.isForever then button.label:SetText(self:GetViewKey()=="bisList" and "Assess gear" or "My Gear") end
+            if dock then
+                button:SetPoint("TOPRIGHT",gear,"TOPRIGHT",-5,-3)
+                button:SetWidth(88)
+            else
+                button:SetPoint("LEFT",previous or self.tabBar,previous and "RIGHT" or "LEFT",previous and 6 or 0,0)
+                if name=="Equipped" then button:SetWidth(104) end
+                previous=button
+            end
+            button:SetSelected(name==selection.tab)
+            if button.tabUnderline then button.tabUnderline:SetShown(name==selection.tab) end
+            button:Show()
+        end
+    end
+    if self.outfitTitle then
+        self.outfitTitle:ClearAllPoints()
+        self.outfitTitle:SetPoint("LEFT",self.tabBar,"LEFT",gear and 228 or 340,0)
+        self.outfitTitle:SetPoint("RIGHT",self.tabBar,"RIGHT",self.raidInline and -146 or -4,0)
+    end
 end
 
 function UI:SetStatusMessage(message, undoAction)
@@ -13606,30 +13951,6 @@ function UI:CreateHeader(frame)
     self.settingsBackButton = widgets:CreateTextButton(bar, "Back to gear", 110, 28, function() self:ReturnFromSettings() end)
     self.settingsBackButton:SetPoint("RIGHT", self.settingsButton, "LEFT", -8, 0)
     self.settingsBackButton:Hide()
-    if BigBiSList.isForever then
-        local window = BigBiSList:GetAccountDB().profile.window
-        self.viewMenu = widgets:CreateDropdown("BigBiSListViewMenu", bar, 60,
-            function() return "View" end,
-            function()
-                return {
-                    {text="Compact", value="compact", checked=window.density=="compact"},
-                    {text="Comfortable", value="comfortable", checked=window.density~="compact"},
-                    {text="Lock window position", value="lock", checked=window.locked, isNotRadio=true},
-                    {text="Appearance settings", value="appearance", notCheckable=true},
-                }
-            end,
-            function(value)
-                if value == "appearance" then self:OpenSettings(value)
-                elseif value == "lock" then window.locked = not window.locked
-                elseif window.density ~= value then
-                    window.density = value
-                    self:Invalidate("presentation", "density")
-                    self:ScheduleRefresh(nil, "density")
-                end
-            end)
-        self.viewMenu:SetPoint("RIGHT", self.settingsButton, "LEFT", -6, 0)
-        self.viewMenu:Refresh()
-    end
     if not frame.CloseButton then
         local close = widgets:CreateUtilityButton(bar, "clear", 28, function() BigBiSList:CloseMainFrame() end, "Close")
         close:SetPoint("RIGHT", bar, "RIGHT", -5, 0)
@@ -13643,22 +13964,19 @@ function UI:CreateContextBar(frame)
     bar:SetHeight(CONTEXT_BAR_HEIGHT)
     bar:SetPoint("TOPLEFT", self.titleBar, "BOTTOMLEFT", 12, -2)
     bar:SetPoint("TOPRIGHT", self.titleBar, "BOTTOMRIGHT", -12, -2)
-    self.classDropdown = widgets:CreateDropdown("BigBiSListClassDropdown", bar, 112,
-        function() return self:GetSelection().class or "Class" end,
-        function() return self:GetClassDropdownItems() end, function(value) self:SetClass(value) end)
-    self.classDropdown:SetPoint("LEFT", bar, "LEFT", -16, -2)
-    self.specDropdown = widgets:CreateDropdown("BigBiSListSpecDropdown", bar, 130,
-        function() return self:GetSelection().spec or "Spec" end,
-        function() return self:GetSpecDropdownItems() end, function(value) self:SetSpec(value) end)
-    self.specDropdown:SetPoint("LEFT", self.classDropdown, "RIGHT", -22, 0)
-    self.endgameModeButton = widgets:CreateTextButton(bar, "Endgame", 78, 28, function() self:SetContentMode("endgame") end)
-    self.endgameModeButton:SetPoint("LEFT", self.specDropdown, "RIGHT", 0, 2)
-    self.levelingModeButton = widgets:CreateTextButton(bar, "Leveling", 78, 28, function() self:SetContentMode("leveling") end)
-    if BigBiSList.isForever then
-        widgets:UseSelectionUnderline(self.endgameModeButton)
-        widgets:UseSelectionUnderline(self.levelingModeButton)
+    if not BigBiSList.isForever then
+        self.classDropdown = widgets:CreateDropdown("BigBiSListClassDropdown", bar, 112,
+            function() return self:GetSelection().class or "Class" end,
+            function() return self:GetClassDropdownItems() end, function(value) self:SetClass(value) end)
+        self.endgameModeButton = widgets:CreateTextButton(bar,"Endgame",78,28,function() self:SetContentMode("endgame") end)
+        self.levelingModeButton = widgets:CreateTextButton(bar,"Leveling",78,28,function() self:SetContentMode("leveling") end)
     end
-    self.levelingModeButton:SetPoint("LEFT", self.endgameModeButton, "RIGHT", 0, 0)
+    self.specDropdown = widgets:CreateDropdown("BigBiSListSpecDropdown", bar, BigBiSList.isForever and 196 or 130,
+        function()
+            local selection = self:GetSelection()
+            if BigBiSList.isForever then return selection.class .. " · " .. selection.spec end
+            return selection.spec or "Spec"
+        end, function() return self:GetSpecDropdownItems() end, function(value) self:SetSpec(value) end)
     self.useCharacterButton = widgets:CreateTextButton(bar, "Current Spec", 108, 28, function() self:UseMyCharacter() end)
     widgets:BindTooltip(self.useCharacterButton, "Return to your character's current class, specialization, and level.")
     self.contextBar = bar
@@ -13668,22 +13986,25 @@ end
 function UI:CreatePhaseBar(frame)
     local widgets = BigBiSList.Widgets
     local host = CreateFrame("Frame", nil, self.contextBar)
-    host:SetPoint("LEFT", self.levelingModeButton, "RIGHT", 10, 0)
+    host:SetPoint("LEFT", self.contextBar, "LEFT")
     host:SetSize(280, 28)
     self.phaseBar = host
     self.phaseButtons = {}
     local widths = { ["raid-1"] = 108, PR = BigBiSList.isForever and 108 or 68, T4 = 54, T5 = 54, T6 = 54, ZA = 68, SWP = 60 }
     local options = {}
+    if BigBiSList.isForever then
+        options[1]={value=LEVELING_PHASE_KEY,text="Leveling",width=80,tooltip="Browse gear by level."}
+    end
     for _, phaseKey in ipairs(BigBiSList:GetPhaseOrder()) do
         local phase = phaseKey
         options[#options + 1] = {
             value = phase,
-            text = phase == "SWP" and "Sunwell" or BigBiSList:GetPhaseDisplayName(phase),
-            width = widths[phase] or 68,
+            text = phase == "SWP" and "Sunwell" or phase=="raid-1" and "Tier 1" or BigBiSList:GetPhaseDisplayName(phase),
+            width = BigBiSList.isForever and (phase=="PR" and 104 or 78) or widths[phase] or 68,
             tooltip = function()
                 local lines = { BigBiSList:GetPhaseDisplayName(phase) }
                 if phase == "PR" then lines[#lines + 1] = "Pre-Raid recommendations follow live content." end
-                if phase == self:GetSelection().phase then lines[#lines + 1] = "Selected for browsing." end
+                if not self:IsLevelingMode() and phase == self:GetSelection().phase then lines[#lines + 1] = "Selected for browsing." end
                 if phase == BigBiSList:GetCurrentPhaseKey() then lines[#lines + 1] = "Live content." end
                 return table.concat(lines, "\n")
             end,
@@ -13691,25 +14012,32 @@ function UI:CreatePhaseBar(frame)
     end
     self.phaseSelector = widgets:CreateSegmentedControl(host, options, function(value) self:SetPhase(value) end)
     self.phaseSelector:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
-    self.targetTierLabel = widgets:CreateLabel(host, "Target tier", "GameFontNormalSmall")
-    self.targetTierLabel:SetPoint("BOTTOMLEFT", self.phaseSelector, "TOPLEFT", 0, 2)
-    self.targetTierLabel:SetHeight(12)
-    self.targetTierLabel:SetTextColor(0.62, 0.62, 0.66)
+    if not BigBiSList.isForever then
+        self.targetTierLabel = widgets:CreateLabel(host, "Target tier", "GameFontNormalSmall")
+        self.targetTierLabel:SetPoint("BOTTOMLEFT", self.phaseSelector, "TOPLEFT", 0, 2)
+        self.targetTierLabel:SetHeight(12)
+        self.targetTierLabel:SetTextColor(0.62, 0.62, 0.66)
+    else
+        self.phaseSelector:SetHeight(28)
+    end
     for _, button in ipairs(self.phaseSelector.buttons) do
         if BigBiSList.isForever then widgets:StylePhaseButton(button) end
-        button.liveCaption = button.caption
+        button.liveCaption, button.phaseName = button.caption,button.label:GetText()
         self.phaseButtons[button.value] = button
     end
     self.phaseSelector.Refresh = function(control)
         control = control or self.phaseSelector
-        control:SetSelectedValue(self:GetSelection().phase)
+        local current = BigBiSList.isForever and self:IsLevelingMode() and LEVELING_PHASE_KEY or self:GetSelection().phase
+        control:SetSelectedValue(current)
         local livePhase = BigBiSList:GetCurrentPhaseKey()
         for _, button in ipairs(control.buttons) do
-            local selected = BigBiSList.isForever and button.value == self:GetSelection().phase
-            control:SetCaption(button.value, button.value == livePhase and (selected and "Selected + live" or "Live")
-                or selected and "Selected" or nil)
+            if BigBiSList.isForever then
+                local suffix=button.value==livePhase and current~=livePhase and " · Live" or ""
+                button.label:SetText(button.phaseName .. suffix)
+            else control:SetCaption(button.value, button.value==livePhase and "Live" or nil) end
         end
     end
+    if BigBiSList.isForever then self.levelingModeButton=self.phaseButtons[LEVELING_PHASE_KEY] end
     self.phaseSelector:Refresh()
     if BigBiSList.isForever then
         -- A local Tab stop owns input only while explicitly focused from search.
@@ -13732,7 +14060,7 @@ function UI:CreatePhaseBar(frame)
             focus:ClearFocus()
         end
         function focus:Start()
-            local button = UI.phaseButtons[UI:GetSelection().phase]
+            local button = UI.phaseButtons[UI:IsLevelingMode() and LEVELING_PHASE_KEY or UI:GetSelection().phase]
             if button and button:IsVisible() and button:IsEnabled() then
                 self:SetFocus()
                 choose(button)
@@ -13799,7 +14127,10 @@ function UI:CreatePhaseBar(frame)
     end)
     self.levelInput:SetScript("OnEditFocusLost", commitLevel)
     self.levelInput:SetScript("OnTabPressed", function(input)
-        if self.searchBox and self.searchBox:IsVisible() then
+        if self.phaseFocus and self.phaseSelector:IsVisible() then
+            input:ClearFocus()
+            self.phaseFocus:Start()
+        elseif self.searchBox and self.searchBox:IsVisible() then
             input:ClearFocus()
             self.searchBox:SetFocus()
         end
@@ -13818,6 +14149,38 @@ function UI:LayoutContextControls()
     local bar = self.contextBar
     local leveling = self:IsLevelingMode()
     local phaseWidth = self.phaseSelector:Layout()
+    if BigBiSList.isForever then
+        self.phaseBar:SetSize(phaseWidth,28)
+        local x, y, width = 0,0,bar:GetWidth()
+        local function fit(control)
+            if x>0 and x+control:GetWidth()>width then x,y=0,y+34 end
+            control:ClearAllPoints()
+            control:SetPoint("TOPLEFT",bar,"TOPLEFT",x,-y-(34-control:GetHeight())/2)
+            x=x+control:GetWidth()+5
+        end
+        fit(self.specDropdown)
+        if self.useCharacterButton:IsShown() then fit(self.useCharacterButton) end
+        local purpose=self.bisPurposeDropdown
+        local tab=self:GetSelection().tab
+        if purpose then
+            local show=not self.slotComparison and (tab=="By Slot" or tab=="Gear Guide" and self:IsPreparedBisList()
+                or tab=="Enhance" and self:GetEffectivePhaseKey()=="PR")
+            purpose:SetParent(bar)
+            purpose:SetShown(show)
+            if show then
+                UIDropDownMenu_SetWidth(purpose,120,50)
+                purpose:Refresh()
+                fit(purpose)
+            end
+        end
+        fit(self.phaseBar)
+        if leveling then
+            self.levelControlContainer:SetSize(146,28)
+            fit(self.levelControlContainer)
+        end
+        bar:SetHeight(self:LayoutStatPriorityLine(y+34))
+        return
+    end
     self.phaseBar:SetSize(leveling and 280 or phaseWidth, leveling and 28 or 40)
     local controls = { self.classDropdown, self.specDropdown, self.useCharacterButton }
     local x = 0
@@ -13861,8 +14224,14 @@ end
 function UI:CreateTabBar(frame)
     local widgets = BigBiSList.Widgets
     local bar = CreateFrame("Frame", nil, frame)
-    bar:SetPoint("TOPLEFT", self.contextBar, "BOTTOMLEFT", 0, -4)
-    bar:SetPoint("TOPRIGHT", self.contextBar, "BOTTOMRIGHT", 0, -4)
+    if BigBiSList.isForever and frame.nativePanel and frame.TitleContainer then
+        bar.inHeader=true
+        bar:SetPoint("TOPLEFT",self.titleBar,"TOPLEFT",66,0)
+        bar:SetPoint("TOPRIGHT",self.settingsButton,"TOPLEFT",-8,0)
+    else
+        bar:SetPoint("TOPLEFT", self.contextBar, "BOTTOMLEFT", 0, -4)
+        bar:SetPoint("TOPRIGHT", self.contextBar, "BOTTOMRIGHT", 0, -4)
+    end
     bar:SetHeight(30)
     self.tabBar = bar
     self.tabButtons = {}
@@ -13871,7 +14240,7 @@ function UI:CreateTabBar(frame)
             local name = tabName
             local label = TAB_DISPLAY_LABELS[name] or name
             local button = widgets:CreateTextButton(bar, label, name == "Enhance" and 124 or 104, 28,
-                function() self:SetTab(label == "BiS List" and label or name) end)
+                function() self:SetTab(label == "BiS List" and label or name) end, name=="Equipped")
             if BigBiSList.isForever then widgets:UseSelectionUnderline(button)
             else button.tabUnderline = widgets:CreateSelectionUnderline(button) end
             self.tabButtons[name] = button
@@ -13970,7 +14339,13 @@ function UI:CreateListToolbar(parent)
                     local selected = self:GetBrowsePurposes(selection)
                     local labels = {}
                     for _, item in ipairs(self:GetPurposeMenuItems(selection)) do labels[item.value] = item.text end
-                    return self:GetFacetDropdownText("All purposes", "Purposes", selected, labels)
+                    local count=selectedValuesCount(selected)
+                    if count==1 then return labels[firstSelectedValue(selected)] end
+                    if count==0 and self:IsRaidTier() then
+                        local _, name=self:GetBisPurpose(selection)
+                        return name
+                    end
+                    return self:GetFacetDropdownText("All purposes","Purposes",selected,labels)
                 end
                 local _, label = self:GetBisPurpose(selection)
                 return label
@@ -13983,22 +14358,31 @@ function UI:CreateListToolbar(parent)
                 for _, item in ipairs(items) do
                     values[#values + 1], labels[item.value] = item.value, item.text
                 end
-                return self:GetFacetDropdownItems(values, labels, self:GetBrowsePurposes(selection), "All purposes", "No purposes")
+                local selected=self:GetBrowsePurposes(selection)
+                local raid=self:IsRaidTier()
+                local choices=self:GetFacetDropdownItems(values,labels,selected,raid and "Default purpose" or "All purposes","No purposes")
+                if raid then
+                    for _,item in ipairs(choices) do
+                        local id=item.value
+                        if labels[id] then
+                            item.isChecked=function()
+                                return selected[id] or not next(selected) and self:GetBisPurpose(selection)==id or false
+                            end
+                        end
+                    end
+                end
+                return choices
             end,
             function(value)
                 if self:IsPreparedBisList() then self:SetBrowsePurpose(value) else self:SetBisPurpose(value) end
             end)
         self.bisPurposeDropdown:Hide()
-        self.recommendationDropdown = widgets:CreateDropdown("BigBiSListRecommendationSource", toolbar, 156,
-            function() return self:GetRecommendationSource(self:GetEffectivePhaseKey()) == "combined"
-                and (self.recommendationDropdown and self.recommendationDropdown:GetWidth()<160 and "Guide + addon" or "Guide + addon picks") or "Guide picks" end,
-            function()
-                local guide = self:GetRecommendationSource(self:GetEffectivePhaseKey()) == "guide"
-                return {{text="Guide picks", value="guide", checked=guide},
-                    {text="Guide + addon picks", value="combined", checked=not guide}}
-            end,
-            function(source) self:ChooseRecommendationSource(source) end)
-        self.recommendationDropdown:Hide()
+        self.showAlternatives = widgets:CreateTextButton(toolbar,"Show alternatives",142,28,function()
+            local combined = self:GetRecommendationSource(self:GetEffectivePhaseKey())=="combined"
+            self:ChooseRecommendationSource(combined and "guide" or "combined")
+        end, true)
+        widgets:UseSelectionUnderline(self.showAlternatives)
+        self.showAlternatives:Hide()
         self.raidPublisher = widgets:CreateDropdown("BigBiSListRaidPublisher", toolbar, 102,
             function() return BigBiSList:GetRaidPublisher() end,
             function()
@@ -14010,7 +14394,7 @@ function UI:CreateListToolbar(parent)
             end, function(value) self:ChooseRaidGuide(value) end)
         self.outfitTitle = widgets:CreateWrappedLabel(self.tabBar, "", "GameFontNormalSmall")
         self.outfitTitle:SetPoint("LEFT",self.tabBar,"LEFT",340,0)
-        self.outfitTitle:SetPoint("RIGHT",self.tabBar,"RIGHT",-4,0)
+        self.outfitTitle:SetPoint("RIGHT",self.tabBar,"RIGHT",self.raidInline and -146 or -4,0)
         self.outfitTitle:SetHeight(28)
         self.outfitTitle:Hide()
         self.raidOutfit = widgets:CreateDropdown("BigBiSListRaidOutfit", toolbar, 158,
@@ -14028,7 +14412,11 @@ function UI:CreateListToolbar(parent)
                 return list
             end, function(value) self:ChooseRaidGuide(nil, value) end)
         self.raidAvailable = widgets:CreateTextButton(toolbar, "Available now", 110, 28,
-            function() self:ToggleUpgradesView() end)
+            function() self:ToggleUpgradesView() end, true)
+        self.adviceHint = widgets:CreateWrappedLabel(toolbar, "", "GameFontHighlightSmall")
+        self.adviceHint:SetAllPoints(self.raidAvailable)
+        self.adviceHint:SetJustifyH("CENTER")
+        self.adviceHint:Hide()
         self.raidPublisher:Hide()
         self.raidOutfit:Hide()
         self.raidAvailable:Hide()
@@ -14039,7 +14427,7 @@ function UI:CreateListToolbar(parent)
         self.topThreeButton = widgets:CreateTextButton(toolbar, "Top 3", 64, 28, function()
             local active = self:GetViewState().topThree == true
             self:SetViewStateValue(nil, "topThree", not active)
-        end)
+        end, true)
         self.topThreeButton:Hide()
     end
     self.upgradeModeDropdown = widgets:CreateDropdown("BigBiSListUpgradeModeDropdown", toolbar, 132,
@@ -14064,8 +14452,8 @@ function UI:CreateListToolbar(parent)
         end,
         function() return self:GetWishlistRelevanceDropdownItems() end,
         function(value) self:SetViewStateValue("Wishlist", "relevance", value) end)
-    self.expandSections = widgets:CreateTextButton(toolbar, "Expand all", 84, 28, function() self:SelectGrouping("expand") end)
-    self.collapseSections = widgets:CreateTextButton(toolbar, "Collapse all", 88, 28, function() self:SelectGrouping("collapse") end)
+    self.expandSections = widgets:CreateTextButton(toolbar, "Expand all", 84, 28, function() self:SelectGrouping("expand") end, true)
+    self.collapseSections = widgets:CreateTextButton(toolbar, "Collapse all", 88, 28, function() self:SelectGrouping("collapse") end, true)
     self.expandSections:Hide()
     self.collapseSections:Hide()
     self.slotPickerButton = widgets:CreateTextButton(toolbar, "All slots", 112, 28, function()
@@ -14076,7 +14464,15 @@ function UI:CreateListToolbar(parent)
         if self:IsRaidTier() then
             self:SetViewStateValue(nil, "newOnly", not self:GetViewState().newOnly)
         else self:ToggleUpgradesView() end
-    end)
+    end, true)
+    if BigBiSList.isForever then
+        for _,control in ipairs({self.topThreeButton,self.upgradesViewButton,self.raidAvailable}) do
+            widgets:UseSelectionUnderline(control)
+            control.toggleMark=widgets:CreateLabel(control,"[ ]","GameFontHighlightSmall")
+            control.toggleMark:SetPoint("LEFT",control,"LEFT",2,0)
+            control.label:SetPoint("LEFT",control,"LEFT",18,0)
+        end
+    end
     self.upgradesViewButton:Hide()
     self.earlierCheckbox = widgets:CreateCheckbox(toolbar, "Include earlier recommendations", 224, function(value)
         self:SetFilter("includeEarlier", value)
@@ -14105,76 +14501,84 @@ function UI:LayoutPrimaryControls()
     local sortVisible = not showingActions and not dungeons and not (BigBiSList.isForever and tab == "Enhance")
     local groupVisible = not showingActions and (tab == "Upgrades" or tab == "By Slot" or tab == "Wishlist" or tab == "Gear Guide")
     local primary = tab == "Upgrades" and self.upgradeModeDropdown or (tab == "Wishlist" and self.wishlistRelevanceDropdown)
-    if self.bisPurposeDropdown then
-        self.bisPurposeDropdown:Hide()
-        if tab == "By Slot" or tab == "Enhance" and self:GetEffectivePhaseKey() == "PR" or browse and tab == "Gear Guide" then
-            primary = self.bisPurposeDropdown
-        end
-    end
     local rowHeight, rowGap, gap = TOOLBAR_HEIGHT, 2, 4
     local width = self.contentRegion:GetWidth() or 720
     local function place(control, x, row)
         control:ClearAllPoints()
         control:SetPoint("TOPLEFT", self.listToolbar, "TOPLEFT", x, -(row or 0) * (rowHeight + rowGap) - (rowHeight - control:GetHeight()) / 2)
     end
-    local compact = width < 920
+    local compact = width < 1000
     local tight = BigBiSList.isForever and width < 808 and tab=="By Slot" and not self:IsRaidTier()
     self.searchFrame:SetWidth(tight and 102 or compact and 132 or 172)
     self.filterToggleButton:SetWidth(tight and 54 or compact and 64 or 86)
     self.slotPickerButton:SetWidth(tight and 84 or compact and 98 or 112)
     self.upgradesViewButton:SetWidth(tight and 94 or compact and 106 or 116)
-    self.expandSections:SetWidth(tight and 74 or compact and 78 or 84)
-    self.collapseSections:SetWidth(tight and 82 or compact and 84 or 88)
-    -- Camelot UIDropDownMenu_SetWidth adds 50 units by default. Explicit
-    -- padding keeps the text region and full click cover in the same column.
-    if BigBiSList.isForever then
-        self.topThreeButton:SetWidth(tight and 46 or 64)
-        self.checkUpgradesButton:SetWidth(tight and 106 or 134)
-        UIDropDownMenu_SetWidth(self.groupDropdown, tight and 76 or compact and 86 or 110, 50)
-        UIDropDownMenu_SetWidth(self.sortDropdown, tight and 72 or compact and 98 or 110, 50)
-        UIDropDownMenu_SetWidth(self.bisPurposeDropdown, tight and 86 or compact and 96 or 126, 50)
-        UIDropDownMenu_SetWidth(self.recommendationDropdown, tight and 94 or compact and 122 or 156, 50)
+    local tierFilter = self:IsRaidTier() and tab == "By Slot"
+    local function fitLabel(button,minWidth)
+        button:SetWidth(math.max(minWidth,math.ceil(button.label:GetStringWidth())+18))
     end
-    local raidCompact = self:IsRaidTier() and tab == "By Slot" and width < 1200
-    self.expandSections.label:SetText(raidCompact and "Expand" or "Expand all")
-    self.collapseSections.label:SetText(raidCompact and "Collapse" or "Collapse all")
-    if raidCompact then
-        -- Keep both rows within the 808-unit workspace, including dropdown padding.
-        local extra = math.min(36, math.floor(math.max(0, width - (width>=950 and 834 or 808)) / 6))
-        self.searchFrame:SetWidth(84 + extra)
-        self.slotPickerButton:SetWidth(76 + extra)
-        self.filterToggleButton:SetWidth(width>=950 and 80 or 54)
-        self.upgradesViewButton:SetWidth(94)
-        self.topThreeButton:SetWidth(46)
-        self.checkUpgradesButton:SetWidth(110 + extra)
-        self.expandSections:SetWidth(54)
-        self.collapseSections:SetWidth(64)
-        UIDropDownMenu_SetWidth(self.raidPublisher, 60 + extra, 50)
-        UIDropDownMenu_SetWidth(self.raidOutfit, 118 + extra, 50)
-        UIDropDownMenu_SetWidth(self.groupDropdown, 62 + extra, 50)
-        UIDropDownMenu_SetWidth(self.sortDropdown, 46 + extra, 50)
-        UIDropDownMenu_SetWidth(self.bisPurposeDropdown, 66 + extra, 50)
-        UIDropDownMenu_SetWidth(self.recommendationDropdown, 74 + extra, 50)
-    elseif self.raidPublisher then
-        UIDropDownMenu_SetWidth(self.raidPublisher, 102, 50)
-        UIDropDownMenu_SetWidth(self.raidOutfit, 158, 50)
+    fitLabel(self.expandSections,88)
+    fitLabel(self.collapseSections,96)
+    fitLabel(self.filterToggleButton,compact and 68 or 88)
+    if BigBiSList.isForever then
+        self.topThreeButton:SetWidth(64)
+        self.checkUpgradesButton:SetWidth(compact and 124 or 138)
+        UIDropDownMenu_SetWidth(self.groupDropdown, compact and 80 or 106, 50)
+        UIDropDownMenu_SetWidth(self.sortDropdown, compact and 94 or 108, 50)
+        UIDropDownMenu_SetWidth(self.raidPublisher, compact and 64 or 98, 50)
+        UIDropDownMenu_SetWidth(self.raidOutfit, compact and 96 or 152, 50)
+        if tierFilter then
+            self.searchFrame:SetWidth(compact and 112 or 140)
+            self.upgradesViewButton:SetWidth(102)
+        end
+        self.inspectorToggleButton:SetShown(tab~="By Slot")
+    end
+    -- Keep the publisher beside the phase whenever the measured context
+    -- controls leave enough room. Manual browsing can expose Current Spec.
+    local inline, inlineTop
+    if self.raidPublisher then
+        local bar=self.contextBar
+        local origin=(self.phaseBar:GetRight() or 0)-(bar:GetLeft() or 0)+5
+        inline=tierFilter and origin>5 and origin+365<=math.min(width,bar:GetWidth())
+        inlineTop=inline and origin+427<=math.min(width,bar:GetWidth())
+        local function context(control, show)
+            local host=show and bar or self.listToolbar
+            if control:GetParent()~=host then control:SetParent(host) end
+            if show then
+                control:ClearAllPoints()
+                control:SetPoint("LEFT",self.phaseBar,"RIGHT",origin-(self.phaseBar:GetRight()-bar:GetLeft()),0)
+                origin=origin+control:GetWidth()+4
+            end
+        end
+        if inline then
+            UIDropDownMenu_SetWidth(self.raidPublisher,62,50)
+            UIDropDownMenu_SetWidth(self.raidOutfit,88,50)
+            UIDropDownMenu_SetWidth(self.groupDropdown,80,50)
+            UIDropDownMenu_SetWidth(self.sortDropdown,88,50)
+            self.topThreeButton:SetWidth(58)
+            self.checkUpgradesButton:SetWidth(126)
+            self.showAlternatives:SetWidth(130)
+        else self.showAlternatives:SetWidth(142) end
+        context(self.upgradesViewButton,inline)
+        context(self.raidPublisher,inline)
+        context(self.raidOutfit,inline)
+        context(self.topThreeButton,inlineTop)
     end
     local x, row = 4, 0
     local function fit(control)
-        if x > 4 and x + control:GetWidth() > width - (row == 0 and 36 or 4) then
+        if x > 4 and x + control:GetWidth() > width - (row == 0 and self.inspectorToggleButton:IsShown() and 36 or 4) then
             x, row = 4, row + 1
         end
         place(control, x, row)
         x = x + control:GetWidth() + gap
     end
-    local browseSlots = tab == "By Slot" or tab == "Gear Guide"
+    local browseSlots = not tierFilter and (tab == "By Slot" or tab == "Gear Guide")
     self.slotPickerButton:SetShown(browseSlots)
     if browseSlots then
         local focused = self:GetFocusedBrowseSlot()
         self.slotPickerButton.label:SetText(focused or self:GetSlotDropdownText())
         self:RefreshSlotPickerSelection()
     end
-    local tierFilter = self:IsRaidTier() and tab == "By Slot"
     if self.outfitTitle then
         local chosen = tierFilter and self:GetRaidOutfit(self:GetSelection())
         local text = chosen and chosen.name or ""
@@ -14187,6 +14591,10 @@ function UI:LayoutPrimaryControls()
         self.outfitTitle:SetText(text)
     end
     self.upgradesViewButton:SetShown(tierFilter or availabilityFilter or switchUpgradesView)
+    if self.upgradesViewButton.toggleMark then
+        self.upgradesViewButton.toggleMark:SetShown(tierFilter or availabilityFilter)
+        self.upgradesViewButton.label:SetPoint("LEFT",self.upgradesViewButton,"LEFT",(tierFilter or availabilityFilter) and 18 or 6,0)
+    end
     local suspended = availabilityFilter and (search or "") ~= ""
     self.upgradesViewButton:SetEnabled(not suspended)
     self.upgradesViewButton:SetSelected(not suspended and availabilityFilter and self:GetViewState().availableNow == true)
@@ -14198,6 +14606,40 @@ function UI:LayoutPrimaryControls()
     self.sortDropdown:SetShown(sortVisible)
     place(self.inspectorToggleButton, width - 32, 0)
     local optional = {}
+    local checkVisible = browse and self:IsPublishedBisList() and (tierFilter or self:GetEffectivePhaseKey()=="PR")
+        and not dungeons and (search or "")=="" and (not tierFilter or self:GetViewState().groupBy~="sets")
+    if self.showAlternatives then
+        self.raidPublisher:SetShown(tierFilter)
+        self.raidOutfit:SetShown(tierFilter)
+        self.raidAvailable:Hide()
+        self.adviceHint:Hide()
+        self.checkUpgradesButton:SetShown(checkVisible)
+        local shown = browse and self:IsPublishedBisList() and not dungeons
+            and (tierFilter and not self:GetRaidOutfit(self:GetSelection()) and self:GetViewState().groupBy~="sets"
+                or self:GetEffectivePhaseKey()=="PR")
+        self.showAlternatives:SetShown(shown)
+        if shown then
+            local combined = self:GetRecommendationSource(self:GetEffectivePhaseKey())=="combined"
+            self.showAlternatives:SetSelected(combined)
+            self.showAlternatives.label:SetText(combined and "Hide alternatives" or "Show alternatives")
+        end
+        if tierFilter then
+            self.raidPublisher:Refresh()
+            self.raidOutfit:Refresh()
+            fit(self.searchFrame)
+            fit(self.filterToggleButton)
+            if not inline then
+                fit(self.raidPublisher)
+                fit(self.raidOutfit)
+                fit(self.upgradesViewButton)
+                if checkVisible then fit(self.checkUpgradesButton) end
+                fit(self.raidAvailable)
+                if row==0 then x,row=4,1 end
+            end
+        end
+        if checkVisible or tierFilter then self:UpdateUpgradeCheck() end
+        if not tierFilter and checkVisible then optional[#optional+1]=self.checkUpgradesButton end
+    end
     if groupVisible then
         self.groupDropdown:SetParent(self.listToolbar)
         self.groupDropdown:Show(); self.groupDropdown:Refresh()
@@ -14207,48 +14649,18 @@ function UI:LayoutPrimaryControls()
             fit(self.collapseSections)
         end
     end
-    local checkVisible = browse and self:IsPublishedBisList() and (tierFilter or self:GetEffectivePhaseKey() == "PR")
-        and not dungeons and (search or "") == "" and (not tierFilter or self:GetViewState().groupBy ~= "sets")
-    if self.recommendationDropdown then
-        for _, control in ipairs({self.raidPublisher, self.raidOutfit, self.raidAvailable}) do
-            control:SetShown(tierFilter)
-            if tierFilter then
-                if control.Refresh then control:Refresh() end
-                fit(control)
-            end
-        end
-        if tierFilter then
-            self.raidAvailable:SetShown(self:GetViewState().groupBy ~= "sets")
-            self.raidAvailable:SetSelected(self:GetViewState().availableNow == true)
-        end
-        if raidCompact then
-            if checkVisible then fit(self.checkUpgradesButton) end
-            if row == 0 then x, row = 4, 1 end
-        end
-        local shown = browse and self:IsPublishedBisList() and (tierFilter or self:GetEffectivePhaseKey() == "PR") and not dungeons
-        self.recommendationDropdown:SetShown(shown)
-        if shown then
-            self.recommendationDropdown:Refresh()
-            fit(self.recommendationDropdown)
-        end
-    end
-    if self.checkUpgradesButton then
-        self.checkUpgradesButton:SetShown(checkVisible)
-        if checkVisible then
-            self:UpdateUpgradeCheck()
-            if not raidCompact then optional[#optional + 1] = self.checkUpgradesButton end
-        end
-    end
     if primary then
         primary:SetParent(self.listToolbar)
         primary:Show(); primary:Refresh()
         fit(primary)
     end
     if tight and self:OffersTopThree() then fit(self.topThreeButton) end
-    fit(self.searchFrame)
-    if browseSlots then fit(self.slotPickerButton) end
-    if self.upgradesViewButton:IsShown() then fit(self.upgradesViewButton) end
-    fit(self.filterToggleButton)
+    if not tierFilter then
+        fit(self.searchFrame)
+        if browseSlots then fit(self.slotPickerButton) end
+        if self.upgradesViewButton:IsShown() then fit(self.upgradesViewButton) end
+        fit(self.filterToggleButton)
+    end
     if sortVisible then fit(self.sortDropdown) end
     if self.topThreeButton then
         local showTopThree = not showingActions and self.OffersTopThree ~= nil and self:OffersTopThree()
@@ -14258,9 +14670,10 @@ function UI:LayoutPrimaryControls()
             self.topThreeButton:SetEnabled(enabled)
             self.topThreeButton:SetSelected(enabled and self:GetViewState().topThree == true)
             BigBiSList.Widgets:BindTooltip(self.topThreeButton, not enabled and (tierFilter and self:GetRaidOutfit(self:GetSelection()) and "Choose Slot rankings to use Top 3." or "Clear search to use Top 3.") or nil)
-            if not tight then optional[#optional + 1] = self.topThreeButton end
+            if not tight and not inlineTop then optional[#optional + 1] = self.topThreeButton end
         end
     end
+    if self.showAlternatives and self.showAlternatives:IsShown() then optional[#optional+1]=self.showAlternatives end
     -- Pre-Raid is the first Forever tier, so it has no earlier recommendations.
     local firstTier = BigBiSList.isForever and self:GetEffectivePhaseKey() == "PR"
     if self.earlierCheckbox and not tierFilter and not firstTier and ((tab == "Upgrades" and not showingActions) or tab == "By Slot") then
@@ -14293,8 +14706,14 @@ function UI:LayoutPrimaryControls()
         checkpoint()
         fit(control)
     end
-    self.resultTotal:SetWidth(raidCompact and math.min(120, 74 + math.floor(math.max(0, width - 808)/6)) or tight and 74 or compact and 108 or 120)
-    fit(self.resultTotal)
+    if inline and checkVisible then fit(self.checkUpgradesButton) end
+    self.raidInline=inline
+    self.resultTotal:SetWidth(inline and 134 or tight and 74 or compact and 100 or 120)
+    if inline then
+        self.resultTotal:ClearAllPoints()
+        self.resultTotal:SetPoint("RIGHT",self.tabBar,"RIGHT",-6,0)
+        fit(self.raidAvailable)
+    else fit(self.resultTotal) end
     self:LayoutResultStatus()
     self.listToolbar:SetHeight(rowHeight * (row + 1) + rowGap * row)
 
@@ -14398,7 +14817,20 @@ function UI:CreateFilterSearch(overlay,host)
         self.filterDrawerScroll:SetVerticalScroll(0)
         self:RefreshFilterDrawer()
     end)
-    edit:HookScript("OnEscapePressed",function() edit:SetText(""); edit:ClearFocus() end)
+    edit:HookScript("OnEscapePressed",function()
+        edit:ClearFocus()
+        self:SetFilterDrawerOpen(false)
+        if self:StartBrowseFocus() then
+            self.browseFocus.key="filterToggleButton"
+            self.browseFocus:Resolve()
+        elseif self.searchBox:IsVisible() then self.searchBox:SetFocus() end
+    end)
+    edit:HookScript("OnTabPressed",function()
+        if self:StartBrowseFocus() then
+            self.browseFocus.group,self.browseFocus.key="filters",nil
+            self.browseFocus:Resolve(0)
+        end
+    end)
     edit:HookScript("OnEnterPressed",function()
         local first,second = self.filterMatches[1],self.filterMatches[2]
         if first and first.choice and not (second and second.choice) and first:IsVisible() then
@@ -14647,7 +15079,7 @@ function UI:CreateBody(frame)
     local checkpoint = BigBiSList.ForeverGearRating and BigBiSList.ForeverGearRating:GetWorkCheckpoint() or function() end
     local widgets = BigBiSList.Widgets
     local body = CreateFrame("Frame", nil, frame)
-    body:SetPoint("TOPLEFT", self.tabBar, "BOTTOMLEFT", 0, -4)
+    body:SetPoint("TOPLEFT", self.tabBar.inHeader and self.contextBar or self.tabBar, "BOTTOMLEFT", 0, -4)
     body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 34)
     body:SetScript("OnSizeChanged", function()
         if self.frame and self.frame:IsShown() then self:ScheduleLayoutRefresh("body-size") end
@@ -14903,6 +15335,9 @@ function UI:ApplyBodyLayout()
         local gear = self:LayoutCompactGear(top,strip)
         if strip then top = gear else inset = DETAILS_WIDTH + 8 end
     elseif self.compactGear then self.compactGear:Hide() end
+    if BigBiSList.isForever then
+        self:LayoutDestinations(beside and not strip and not showInspector and not drawer and self.compactGear)
+    end
     if beside and geometry.docked then inset = geometry.detailsWidth + 8 end
     if BigBiSList.isForever and drawer and not showInspector then
         drawer:ClearAllPoints()
@@ -14953,7 +15388,7 @@ function UI:GetBankStatusText()
     if BigBiSList.isForever then
         local bank = BigBiSList:GetCharacterDB().bankCache
         if bank and bank.scanned then return "Comparisons include your last bank visit" .. (bank.updatedAt and bank.updatedAt ~= "" and (" · " .. bank.updatedAt) or "") end
-        return "Comparing equipped gear and bags · Visit your bank to include stored gear"
+        return "Equipped gear and bags included · Visit your bank to include stored gear"
     end
     local owned = self.currentOwned
     if not owned or not owned.bankScanned then return "Bank not checked · Open your bank to include stored gear" end
@@ -15106,7 +15541,7 @@ function UI:CreateStatusBar(frame)
     resize:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
     resize:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
     BigBiSList.Widgets:BindTooltip(resize, function()
-        return accountDB().profile.window.locked and "Unlock the window in View to resize." or "Drag to resize."
+        return accountDB().profile.window.locked and "Unlock the window in Settings to resize." or "Drag to resize."
     end)
     local resizing
     resize:SetScript("OnMouseDown", function(_, buttonName)
@@ -15675,6 +16110,20 @@ end
 function UI:MarkOwnershipUpdating()
     if self.ownershipUpdating then return end
     self.ownershipUpdating = true
+    local gear=self.compactGear
+    if gear and gear:IsVisible() then
+        gear.fallback.label:SetText("Checking gear")
+        if gear.reference and gear.reference:IsShown() then gear.reference:SetText("Checking gear") end
+        for _,button in pairs(gear.buttons) do
+            button.gradeText,button.condition="Checking",nil
+            button.grade:SetText("…")
+            if GameTooltip and GameTooltip:IsShown() and GameTooltip:IsOwned(button) then
+                BigBiSList.Widgets:ShowBoundTooltip(button)
+            end
+        end
+    end
+    if self.detailsReference and self.detailsReference:IsShown() then self.detailsReference:SetText("Checking gear") end
+    if self.browseFocus and self.browseFocus.group=="gear" then self.keyboardCaption="Checking gear" end
     self:UpdateStatusBar()
     for _, tile in pairs(self.gearFrame and self.gearFrame.slots or {}) do
         if tile.gearData and tile.gearData.item_id then
@@ -15691,6 +16140,10 @@ function UI:MarkOwnershipUpdating()
 end
 
 function UI:RestoreOwnershipAdvice()
+    if self.compactGear and self.compactGear:IsVisible() or self.detailsReference and self.detailsReference:IsVisible() then
+        self.bodyLayoutSignature=nil
+        self:Invalidate("controls","gear confirmed")
+    end
     for _, tile in pairs(self.gearFrame and self.gearFrame.slots or {}) do
         local advice = tile.gearData and tile.gearData.gearAdvice
         if advice then BigBiSList.Widgets:SetCellText(tile.label, advice.tileAction or advice.today or "", 1, 12, tile.label:GetWidth()) end

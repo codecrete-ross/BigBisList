@@ -67,7 +67,13 @@ return function(H, ui, addon, rating, selection, fault)
                 local text = frame.dropdownText or frame.label and frame.label:GetText() or frame:GetText() or ""
                 print("rect", label, name, x, y, w, h, (text:gsub("[\r\n\t]", " ")))
                 expect(w>0 and h>0 and frame:GetEffectiveAlpha()>0, "invisible", name)
-                expect(x>=-.5 and y>=-.5 and x+w<=bar:GetWidth()+.5 and y+h<=bar:GetHeight()+.5, "bounds", label.."/"..name)
+                if ui.raidInline and (frame==ui.resultCountText or frame==ui.resultTotal) then
+                    expect(frame:GetLeft()>=ui.outfitTitle:GetRight() and frame:GetRight()<=ui.tabBar:GetRight()
+                        and frame:GetTop()<=ui.tabBar:GetTop() and frame:GetBottom()>=ui.tabBar:GetBottom(),
+                        "bounds",label.."/"..name)
+                else
+                    expect(x>=-.5 and y>=-.5 and x+w<=bar:GetWidth()+.5 and y+h<=bar:GetHeight()+.5, "bounds", label.."/"..name)
+                end
                 if frame==ui.resultCountText or frame==ui.resultTotal then
                     expect(text~="" and frame:GetStringWidth()<=w+.5, "count", text)
                 end
@@ -211,7 +217,9 @@ return function(H, ui, addon, rating, selection, fault)
     if ui.searchBox:IsVisible() and ui.levelInput:IsVisible() then
         ui.levelInput:SetFocus()
         ui.levelInput:GetScript("OnTabPressed")(ui.levelInput)
-        expect(ui.searchBox:HasFocus() and not ui.levelInput:HasFocus(),"focus")
+        expect(ui.phaseFocus:HasFocus() and ui.levelingModeButton.focused and not ui.levelInput:HasFocus(),"focus")
+        ui.phaseFocus:GetScript("OnEscapePressed")(ui.phaseFocus)
+        ui.searchBox:SetFocus()
         ui.searchBox:GetScript("OnTabPressed")(ui.searchBox)
         expect(ui.levelInput:HasFocus() and not ui.searchBox:HasFocus(),"focus")
     end

@@ -170,7 +170,7 @@ return function(H, addon, ui, publications, columnNames, requested)
         local surface = source.surface
         local control = ({list = ui.tabButtons[tabs.L], wishlist = ui.tabButtons[tabs.W], gear = ui.tabButtons[tabs.G],
             settings = ui.settingsButton, available = ui.upgradesViewButton,
-            endgame = ui.endgameModeButton, leveling = ui.levelingModeButton})[action]
+            endgame = ui.phaseButtons.PR, leveling = ui.levelingModeButton})[action]
         if action == "inspect" then
             local cell = assert(rowButton()).cellHovers.acquisition or assert(rowButton()).cellHovers.source
             assert(cell and cell:IsVisible())

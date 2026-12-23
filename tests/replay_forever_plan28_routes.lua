@@ -258,7 +258,7 @@ return function(scene, start, directOnly)
             label .. " lost the saved slot-filter presentation")
         if crossMode then
             assert(pane == "S" and expanded and filtered, label .. " lost the filtered table or open guide across modes")
-            assert((ui.endgameModeButton.selected == true) == (active == "endgame")
+            assert((ui.phaseButtons.PR.selected == true) == (active == "endgame")
                 and (ui.levelingModeButton.selected == true) == (active == "leveling"), label .. " marked the wrong mode button")
             for _, other in pairs(workspaces) do
                 local slotFilters = ui:GetFilters(other.view).slots
@@ -302,7 +302,7 @@ return function(scene, start, directOnly)
 
     local controls = { ["top-three"] = ui.topThreeButton, ["spec-guide"] = ui.statPriority.button,
         ["slot-filter"] = ui.slotPickerButton, ["by-slot"] = ui.groupDropdown.clickCover, dungeons = ui.groupDropdown.clickCover,
-        endgame = ui.endgameModeButton, leveling = ui.levelingModeButton }
+        endgame = ui.phaseButtons.PR, leveling = ui.levelingModeButton }
     local function controlFor(action)
         if action == "clear-filter" then return filterChip(workspaces[ui:GetSelection().mode].filter) end
         if action == "dungeon-details" then return actionButton(dungeon, true) end

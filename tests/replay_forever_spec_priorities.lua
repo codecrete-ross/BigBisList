@@ -81,7 +81,7 @@ local function line()
     local _, selectorY = H.rect(ui.specDropdown)
     local _, guideY = H.rect(guide)
     local _, tabY, _, tabHeight = H.rect(ui.tabBar)
-    assert(selectorY > guideY + height and guideY > tabY + tabHeight, "The priority line overlaps the selectors or tabs")
+    assert(selectorY > guideY + height and (guideY > tabY + tabHeight or tabY >= ui.specDropdown:GetTop()), "The priority line overlaps the selectors or tabs")
     local spec = ui:GetSelection()
     assert(guide.icon:IsVisible() and guide.icon.texture and guide.icon.texture == addon:GetSpecIcon(spec.class, spec.spec),
         "Missing specialization artwork")
@@ -468,7 +468,7 @@ elseif testCase == "reload-top-three" then
         if entry.kind == "section" and (entry.displayTitle or entry.title):find("Worn", 1, true) then retained = true end
     end)
     assert(retained, "Restored Top 3 did not draw its worn headings")
-    local otherMode = mode == "leveling" and ui.endgameModeButton or ui.levelingModeButton
+    local otherMode = mode == "leveling" and ui.phaseButtons.PR or ui.levelingModeButton
     otherMode:Click()
     H.settle()
     assert(not ui:GetViewState().topThree, "The other mode inherited the Top 3 preference")
@@ -559,10 +559,9 @@ if testCase == "roster" then
     end
     local checked = 0
     for _, class in ipairs(addon:GetClassSpecIndex().classNames) do
-        if ui:GetSelection().class ~= class then pickOption(ui.classDropdown, class) end
         for _, entry in ipairs(addon:GetClassSpecIndex().specsByClass[class]) do
             local spec = entry.name
-            if ui:GetSelection().spec ~= spec then pickOption(ui.specDropdown, spec) end
+            if ui:GetSelection().class ~= class or ui:GetSelection().spec ~= spec then pickOption(ui.specDropdown, class.."/"..spec) end
             for _, level in ipairs(mode == "leveling" and {5, 15, 30, 52} or {60}) do
                 if mode == "leveling" then setLevel(level) end
                 local text = line()
@@ -675,15 +674,14 @@ if ui.inspectorExclusive then
 end
 
 if mode == "endgame" then
-    pickOption(ui.classDropdown, "Warrior")
+    pickOption(ui.specDropdown, "Warrior/Protection")
     ui.statPriority.button:Click()
     H.settle()
     local reference = ui.statPriority.details.body:GetText()
     assert(reference:find("Wowhead", 1, true) and not reference:find("Current", 1, true))
     ui.statPriority.button:Click()
     H.settle()
-    pickOption(ui.classDropdown, "Warlock")
-    pickOption(ui.specDropdown, "Demonology")
+    pickOption(ui.specDropdown, "Warlock/Demonology")
     ui.statPriority.button:Click()
     H.settle()
     local body = ui.statPriority.details.body:GetText()
@@ -699,8 +697,7 @@ if mode == "endgame" then
     assert(gloveLinks["Felcloth Gloves"] == "item:18407" and gloveLinks["Inferno Gloves"] == "item:18408")
     ui.statPriority.button:Click()
     H.settle()
-    pickOption(ui.classDropdown, "Paladin")
-    if ui:GetSelection().spec ~= "Protection" then pickOption(ui.specDropdown, "Protection") end
+    pickOption(ui.specDropdown, "Paladin/Protection")
 end
 assert(ui.topThreeButton:IsVisible() and ui:GetViewState().topThree ~= true)
 ui.topThreeButton:Click()
@@ -825,7 +822,7 @@ if mode == "leveling" then
 end
 if mode == "endgame" then
     if not menu:IsVisible() or menu.dropdown ~= ui.specDropdown then ui.specDropdown.clickCover:Click() end
-    assert(options.Retribution, "Missing Retribution from spec selector"):Click()
+    assert(options["Paladin/Retribution"], "Missing Retribution from spec selector"):Click()
     H.settle()
     noComparisons("Retribution Top 3")
     local libram = assert(slots()["phase:Libram"]).picks
@@ -932,7 +929,7 @@ if mode == "endgame" then
     local item = findDungeonItem()
     if not item then
         pickOption(ui.groupDropdown, "slot")
-        pickOption(ui.specDropdown, "Retribution")
+        pickOption(ui.specDropdown, "Paladin/Retribution")
         pickOption(ui.groupDropdown, "dungeons")
         item = assert(findDungeonItem(), "No eligible Chest target for the bank fixture")
     end

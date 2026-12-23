@@ -24,7 +24,7 @@ return function(H, ui, addon, rating)
     ui:Open(); H.settle()
     assert(first == "BiS Defensive" and calls == 0)
     ui.RenderListModel = render
-    assert(ui.raidPublisher:IsShown() and ui.raidOutfit:IsShown() and ui.raidAvailable:IsShown())
+    assert(ui.raidPublisher:IsShown() and ui.raidOutfit:IsShown() and not ui.raidAvailable:IsShown())
     assert(addon:GetRaidPublisher() == "Wowhead")
     local function find(key)
         for _, entry in ipairs((ui.renderModel.sourceModel or ui.renderModel).entries) do
@@ -80,6 +80,7 @@ return function(H, ui, addon, rating)
     ui:ChooseRaidGuide("Wowhead"); H.settle()
     assert(calls == finished, "publisher change recalculated scores")
     ui:SelectSort("best_upgrade"); H.settle()
+    assert(ui.raidAvailable:IsVisible())
     ui.raidAvailable:Click(); H.settle()
     assert(find("13177") and not find("279038"), "Available now did not respect route evidence")
     for _,entry in ipairs((ui.renderModel.sourceModel or ui.renderModel).entries) do

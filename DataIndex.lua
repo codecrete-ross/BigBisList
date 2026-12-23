@@ -7546,7 +7546,8 @@ function BigBiSList:RaidGuideClaims(class, spec, publisher)
         claim.publisher, claim.phase = claim.publisher or publisher, claim.phase or "raid-1"
         claim.source = "raid-1/" .. publisher .. "/" .. class .. "/" .. spec
         claim.guide_rank = claim.grade
-        claim.guide_rank_tone = claim.grade:lower():match("^bis") and "bis" or "muted"
+        local grade = claim.grade:lower()
+        claim.guide_rank_tone = (grade:match("^bis") or grade:match(" bis$")) and "bis" or "muted"
         claim.condition = claim.conditions and table.concat(claim.conditions, " · ") or nil
         claims[#claims + 1] = claim
     end
@@ -7554,7 +7555,21 @@ function BigBiSList:RaidGuideClaims(class, spec, publisher)
     return entries
 end
 
-function BigBiSList:RaidGuidePick(class, spec, key, publisher, outfit, purpose, faction)
+function BigBiSList:ClaimFitsPosition(claim, position)
+    if not position then return true end
+    for _, id in ipairs(claim.positions or {}) do
+        if id == position then return true end
+    end
+    return false
+end
+
+function BigBiSList:ClaimFitsPurpose(claim, purpose)
+    local label = (claim.grade or ""):lower()
+    return not (purpose == "survival" and label:find("offensive")
+        or purpose == "threat" and label:find("defensive"))
+end
+
+function BigBiSList:RaidGuidePick(class, spec, key, publisher, outfit, purpose, faction, position)
     publisher = publisher or self:GetRaidPublisher()
     if not key then return end
     local claims = self:RaidGuideClaims(class, spec, publisher)[key]
@@ -7564,10 +7579,11 @@ function BigBiSList:RaidGuidePick(class, spec, key, publisher, outfit, purpose, 
             and tostring(claim.item) == key:match("^%d+") and (not claim.faction or claim.faction == faction)
             and (not outfit and not claim.outfit or outfit and claim.outfit == outfit)
             and type(claim.order) == "number" and claim.order > 0 and claim.order == math.floor(claim.order) then
-            local label = claim.grade:lower()
-            local allowed = not (purpose == "survival" and label:find("offensive")
-                or purpose == "threat" and label:find("defensive"))
-            if allowed and (not best or best.kind ~= "ranked" and claim.kind == "ranked") then best = claim end
+            if self:ClaimFitsPosition(claim, position) and self:ClaimFitsPurpose(claim, purpose)
+                and (not best or best.kind ~= "ranked" and claim.kind == "ranked"
+                    or best.kind == claim.kind and claim.order < best.order) then
+                best = claim
+            end
         end
     end
     return best, claims
@@ -7606,7 +7622,7 @@ function BigBiSList:RaidConfirmed(key)
 end
 
 function BigBiSList:RaidGuideLabel(claim, confirmed)
-    local label = claim.publisher .. " · " .. claim.grade
+    local label = claim.publisher .. " · " .. self.Widgets:GuideGradeLabel(claim.grade)
     if claim.condition and claim.condition ~= claim.grade then label = label .. " · " .. claim.condition end
     if not confirmed then label = label .. " · Acquisition unconfirmed" end
     return label
@@ -7653,6 +7669,28 @@ function FILTER_FACETS.publishedPriority(claim, situation)
     end
     if claim.kind == "alternative" then return 3 end
     return 4
+end
+
+function BigBiSList:PublishedWornPick(class, spec, key, item, definition, faction, purpose, situation)
+    local slots = self:GetPublishedGear(class, spec, "PR") or {}
+    local best, priority, position
+    for _, slot in ipairs(definition.slots) do
+        -- PR order is page-wide. Count ranked entries within this slot,
+        -- independent of the position and faction filters on this character.
+        local ordinal = 0
+        for _, pick in ipairs(slots[slot] or {}) do
+            if pick.kind=="ranked" then ordinal=ordinal+1 end
+            if pick.item==item and pick.identity==key and (not pick.faction or pick.faction=="Both" or pick.faction==faction)
+                and self:ClaimFitsPosition(pick,definition.inventorySlotId) and self:ClaimFitsPurpose(pick,purpose)
+                and (not situation or situation=="all" or slotListContains(pick.situations,situation)) then
+                local order=FILTER_FACETS.publishedPriority(pick,situation)
+                if not best or order<priority or order==priority and pick.order<best.order then
+                    best,priority,position=pick,order,pick.kind=="ranked" and ordinal or nil
+                end
+            end
+        end
+    end
+    return best,position
 end
 
 function LEVELING_HELPERS.shortlistRows(addon, class, spec, phase, filters, preview, limit)

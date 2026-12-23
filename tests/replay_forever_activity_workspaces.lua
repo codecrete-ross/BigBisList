@@ -149,7 +149,7 @@ local function perform(source, action)
     assert(observe() == source)
     local goal = expected(source, action)
     target, from, control, drawings = goal, source, action, 0
-    local controls = {endgame = ui.endgameModeButton, leveling = ui.levelingModeButton, settings = ui.settingsButton,
+    local controls = {endgame = ui.phaseButtons.PR, leveling = ui.levelingModeButton, settings = ui.settingsButton,
         back = ui.settingsBackButton, available = ui.upgradesViewButton, guide = ui.tabButtons["Gear Guide"],
         maraudon = card("Maraudon"), depths = card("Blackrock Depths"), overview = ui.levelingActivityBar.back}
     local control = controls[action]
