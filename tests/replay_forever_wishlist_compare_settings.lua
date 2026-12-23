@@ -85,8 +85,11 @@ local compareLabels = {X = "Back to Wishlist", Y = "Back to Details", Z = "Back 
 local settingsLabels = {WS = "Back to Wishlist", DS = "Back to Details",
     XS = "Back to comparison", YS = "Back to comparison", ZS = "Back to comparison"}
 local expectedComparisonRows = "12587,22411,12640,13404,279253,284086,22267,250599"
--- Guide picks omit two addon alternatives above the focused helm.
-local expectedComparisonOffset = 206
+-- Moving the tabs into the header gives the comparison 60 more pixels.
+-- Keep the exact older viewport when this walk targets the archived package.
+local headerTabs = ui.tabBar.inHeader
+local expectedComparisonOffset = headerTabs and 146 or 206
+if headerTabs then expectedComparisonRows = "252604," .. expectedComparisonRows end
 
 local function visibleComparisonRows()
     local ids, selectedItem = {}, nil
@@ -236,12 +239,16 @@ elseif origin == "slider" then
     H.settle()
     observe("X")
     local scroll = ui.comparisonScroll
-    scroll.ScrollBar:SetValue(153)
-    assert(scroll:GetVerticalScroll() == 153, "The pinned scrollbar did not deliver the written viewport")
-    expectedComparisonOffset, expectedComparisonRows = 153, visibleComparisonRows()
+    -- A manual offset must differ from the focused position and exceed
+    -- the hidden range, so Settings really does force a native clamp.
+    local manual = headerTabs and 130 or 153
+    assert(scroll:GetVerticalScroll() ~= manual and manual < scroll:GetVerticalScrollRange())
+    scroll.ScrollBar:SetValue(manual)
+    assert(scroll:GetVerticalScroll() == manual, "The pinned scrollbar did not deliver the written viewport")
+    expectedComparisonOffset, expectedComparisonRows = manual, visibleComparisonRows()
     perform("X", "settings", nil, true)
     local hiddenRange = scroll:GetVerticalScrollRange()
-    assert(hiddenRange < 153 and scroll:GetVerticalScroll() == hiddenRange,
+    assert(hiddenRange < manual and scroll:GetVerticalScroll() == hiddenRange,
         "The native range event did not clamp the hidden comparison viewport")
     perform("XS", "back", nil, true)
     print("manual-wishlist-comparison-scroll\tpass")

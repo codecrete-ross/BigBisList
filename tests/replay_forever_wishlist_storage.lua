@@ -109,6 +109,8 @@ local rowsByChoice = {
     c0 = "18718:Missing,22334:Missing", c1 = "18718:Missing,22334:Bags",
 }
 local phaseRows = "19325:Missing,272409:Missing,10795:Missing,22339:Missing,22433:Missing,11669:Missing,17045:Missing,272408:Missing,13098:Missing"
+-- The taller list also realizes Myrmidon's Signet below the original nine.
+if ui.tabBar.inHeader then phaseRows = phaseRows .. ",2246:Missing" end
 local headers = {phase = "Item,Wowhead,For you,Where to go,Owned", wishlist = "Item,Recommendation,Where to go,Owned"}
 local function wishlistDisplay(pane, relevance, owned, rowChoice)
     return table.concat({pane, headers.wishlist, titles[relevance], rowsByChoice[rowChoice or relevance .. owned]}, "/")
@@ -205,7 +207,7 @@ local function act(action, expected)
 end
 
 local function play(source, action, execution)
-    assert(displayed() == expectedDisplay(source), "The action began from an unexpected display")
+    assert(displayed() == expectedDisplay(source), "Unexpected starting display for " .. source .. "/" .. action .. ": " .. displayed())
     local expected = route(source, action)
     local target = expected or source
     local final = expectedDisplay(target)

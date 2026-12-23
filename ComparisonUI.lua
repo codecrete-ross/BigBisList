@@ -1354,6 +1354,10 @@ function UI:ApplySlotComparisonLayout()
     local state = self.slotComparison
     if not state or not self.comparisonFrameReady then return false end
     if self.settingsSelection then return false end
+    -- A slot comparison hides the paper doll. Keep its assessment action in navigation.
+    if self.compactGear and self.tabButtons.Equipped:GetParent() == self.compactGear then
+        self:LayoutDestinations(false)
+    end
     self.contentRegion:Hide()
     if self.filterDrawer then self.filterDrawer:Hide() end
     if self.fixedActiveFilterBar then self.fixedActiveFilterBar:Hide() end

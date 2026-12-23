@@ -14178,7 +14178,8 @@ function UI:LayoutContextControls()
             self.levelControlContainer:SetSize(146,28)
             fit(self.levelControlContainer)
         end
-        bar:SetHeight(self:LayoutStatPriorityLine(y+34))
+        -- Queued resize and paint events can relayout the hidden context after Settings opens.
+        bar:SetHeight(self.settingsSelection and 1 or self:LayoutStatPriorityLine(y+34))
         return
     end
     self.phaseBar:SetSize(leveling and 280 or phaseWidth, leveling and 28 or 40)
