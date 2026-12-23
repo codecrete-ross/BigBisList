@@ -2116,7 +2116,12 @@ local function paintButton(button)
     local background = disabled and theme.surface or (button.pressed and theme.pressed
         or (selected and theme.selected or (button.hovered and theme.hover or theme.control)))
     local border = (selected or button.focused) and theme.accent or theme.border
-    if button.hovered and not selected and not button.focused then border = theme.muted end
+    if button.phaseTint then
+        -- Native panel art and fallback both use this one inset highlight.
+        button.phaseTint:SetShown(not disabled and button.hovered == true and not button.pressed)
+        if not disabled and not button.pressed then background = theme.control end
+        border = theme.border
+    elseif button.hovered and not selected and not button.focused then border = theme.muted end
     if disabled then border = theme.border end
     if button.segmentEdges then
         setBackdrop(button, background, { 0, 0, 0, 0 })
@@ -2136,6 +2141,22 @@ local function paintButton(button)
         if button.focused and not disabled then button.focusRing:Show() else button.focusRing:Hide() end
     end
     if button.selectionUnderline then button.selectionUnderline:SetShown(button.selected == true) end
+end
+
+function Widgets:StylePhaseButton(button)
+    if button.GetHighlightTexture then
+        local highlight = button:GetHighlightTexture()
+        if highlight and highlight.SetAlpha then highlight:SetAlpha(0) end
+    end
+    local tint = button:CreateTexture(nil, "ARTWORK", nil, 2)
+    tint:SetPoint("TOPLEFT", button, "TOPLEFT", 3, -3)
+    tint:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -3, 3)
+    tint:SetColorTexture(1, .56, .14, .23)
+    button.phaseTint = tint
+    button.focusRing:ClearAllPoints()
+    button.focusRing:SetPoint("TOPLEFT", button, "TOPLEFT", 5, -3)
+    button.focusRing:SetPoint("TOPRIGHT", button, "TOPRIGHT", -5, -3)
+    paintButton(button)
 end
 
 function Widgets:CreateSelectionUnderline(button)
@@ -2185,7 +2206,10 @@ function Widgets:CreateTextButton(parent, text, width, height, onClick)
     local nativeSetEnabled = button.SetEnabled
     function button:SetEnabled(enabled)
         self.disabled = not enabled
-        if self.disabled then self.pressed = false end
+        if self.disabled then
+            self.pressed = false
+            if self.phaseTint then self.focused, self.hovered = false, false end
+        end
         if nativeSetEnabled then nativeSetEnabled(self, not self.disabled) end
         paintButton(self)
     end

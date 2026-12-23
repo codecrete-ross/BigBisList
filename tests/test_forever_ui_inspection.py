@@ -11,6 +11,19 @@ from tests.test_forever_guide_performance import SETUP
 from tools.project import ADDON_DIR
 
 
+def crowded(mode="candidate"):
+    lua = find_lua51()
+    if not lua:
+        raise unittest.SkipTest("Lua 5.1 required")
+    code = SETUP.replace("level, worn = 49", "level, worn = 60") + """
+dofile("tests/replay_forever_crowded.lua")(H, ui, addon, rating, %r)
+""" % mode
+    return subprocess.run([lua, "-"], input=code, cwd=ADDON_DIR, text=True, capture_output=True,
+                          env={**os.environ, "BBL_TEST_EXACT_TOC": "1",
+                               "BBL_FOREVER_RUNTIME_ROOT": os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ADDON_DIR)},
+                          timeout=150)
+
+
 def inspect(fault=""):
     lua = find_lua51()
     if not lua:
@@ -73,6 +86,14 @@ def record(destination: Path):
 
 
 class InspectionTests(unittest.TestCase):
+    def test_crowded_window(self):
+        run = crowded()
+        self.assertEqual(run.returncode, 0, run.stderr + run.stdout[-1000:])
+
+    def test_phase_hover_and_focus(self):
+        run = crowded("phase")
+        self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_controls(self):
         run = inspect()
         self.assertEqual(run.returncode, 0, run.stderr + run.stdout[-1000:])

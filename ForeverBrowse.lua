@@ -4650,6 +4650,10 @@ end
 local function tierRow(key, selection, route, pending, description)
     local indexes = BigBiSListData.runtime_indexes
     local record = indexes.discovery[key]
+    local reviewed = indexes.raid.acquisitions and indexes.raid.acquisitions[key]
+    if not record and reviewed then
+        record = {reviewed.name, reviewed.slot, reviewed.quality, reviewed.held ~= nil}
+    end
     if not record and indexes.raid.guides then
         local item = indexes.raid.guides.items[key]
         if item then
@@ -4674,7 +4678,8 @@ local function tierRow(key, selection, route, pending, description)
     return {class = selection.class, spec = selection.spec, phase = "raid-1", item_id = id,
         stat_identity = key, variant_id = key ~= tostring(id) and key or nil,
         name = record[1], slot = record[2], quality = record[3], item_link = record[5] or "item:" .. key,
-        raidRoute = route, catalogOnly = true, discoveryOnly = true, discoveryPending = pending or record[4],
+        raidRoute = route, catalogOnly = true, discoveryOnly = true,
+        discoveryPending = pending or record[4] and not (route and route.source and addon:RaidConfirmed(key)),
         discoveryRoute = description, acquisition_display = {source_label = route and route.encounter or "Unknown loot",
             location_label = route and route.activity or "Unconfirmed"}, source_summary = description}
 end
@@ -4816,8 +4821,6 @@ function UI:ProjectRaidCheck(row, filters, check, state)
     local result = check.results[key]
     if result and type(result.delta) == "number" then
         row.raidDelta = result.delta
-        row.raidGuideText = (row.raidGuideText and row.raidGuideText .. " · " or "")
-            .. rating:EstimateSwapPoints(result.delta) .. " vs best owned"
         if filters.hideWorseThanOwned and rating:IsWorseThanOwned({preparedLoss=result.loss,
             published_pick=row.raidClaim},filters) then return false end
         if state.availableNow and not row.discoveryPending and result.delta > 0 then
@@ -4841,12 +4844,14 @@ function UI:ApplyRaidWishlist(rows, selection)
         local outfit = self:GetRaidOutfit(selection)
         local claim = addon:RaidGuidePick(selection.class, selection.spec, key, nil, outfit and outfit.number,
             self:GetBisPurpose(selection), addon:GetPlayerFactionName())
-        if record or claim then
-            local lines = {}
-            for _, route in ipairs(indexes.raid.routes[key] or indexes.raid.guides.routes[key] or {}) do
+        local reviewed = indexes.raid.acquisitions and indexes.raid.acquisitions[key]
+        if record or claim or reviewed then
+            local lines, paths = {}, addon:RaidAcquisitionPaths(key)
+            if reviewed and reviewed.held then lines[1] = reviewed.held end
+            for _, route in ipairs(paths) do
                 lines[#lines + 1] = (route.verified and "" or "Provisional · ") .. raidRoute(route)
             end
-            local item = tierRow(key, selection, nil, not addon:RaidConfirmed(key), table.concat(lines, "\n"))
+            local item = tierRow(key, selection, paths[1], not addon:RaidConfirmed(key), table.concat(lines, "\n"))
             self:BindRaidClaim(item, claim, addon:GetRaidPage(selection.class, selection.spec))
             for field, value in pairs(item or {}) do row[field] = value end
         end
@@ -4912,7 +4917,7 @@ function UI:RaidComparisonRows(state)
         for key in pairs(addon:RaidGuideClaims(state.class, state.spec)) do
             local claim = addon:RaidGuidePick(state.class, state.spec, key, nil, outfit and outfit.number, self:GetBisPurpose(state), addon:GetPlayerFactionName())
             if claim and claim.slot == state.slot then
-                local route = (tier.routes[key] or tier.guides.routes[key] or {})[1]
+                local route = addon:RaidAcquisitionPaths(key)[1]
                 local row = tierRow(key, state, route, not addon:RaidConfirmed(key), route and raidRoute(route) or "Acquisition unconfirmed")
                 self:BindRaidClaim(row, claim, page)
                 if row then candidates[#candidates+1] = row end
@@ -5093,9 +5098,18 @@ function UI:RenderRaidTier(selection, filters)
         local page = addon:GetRaidPage(selection.class, selection.spec, publisher)
         local outfit = self:GetRaidOutfit(selection)
         if outfit then top = false end
+        local outfitList = outfit and self:GetListGrouping("By Slot", state)=="outfit"
         local check = self:RaidCheckScope(selection, filters)
         local references, paths = {}, {}
-        for key, routes in pairs(tier.routes) do paths[key] = routes end
+        for key in pairs(tier.routes) do paths[key] = addon:RaidAcquisitionPaths(key) end
+        -- A search may find an exact catalog identity absent from every publisher.
+        -- Never add an unranked item to a named outfit or Top 3.
+        if not top and not outfit and grouping == "slot" and (filters.search or "") ~= "" then
+            for key in pairs(tier.acquisitions or {}) do
+                local routes = addon:RaidAcquisitionPaths(key)
+                paths[key] = #routes > 0 and routes or {false}
+            end
+        end
         if page then
             for key in pairs(addon:RaidGuideClaims(selection.class, selection.spec, publisher)) do
                 local claim = addon:RaidGuidePick(selection.class, selection.spec, key, publisher,
@@ -5108,7 +5122,7 @@ function UI:RenderRaidTier(selection, filters)
             end
             if not filters.guideOnly and not outfit then
                 for key, routes in pairs(tier.guides.routes) do
-                    if not paths[key] then paths[key] = routes end
+                    if not paths[key] and tier.guides.items[key] then paths[key] = routes end
                 end
             end
         end
@@ -5126,11 +5140,12 @@ function UI:RenderRaidTier(selection, filters)
         for _, key in ipairs(keys(paths)) do
             for _, route in ipairs(paths[key]) do
                 local reference = references[key]
+                local reviewed = tier.acquisitions and tier.acquisitions[key]
                 local row = tierRow(key, selection, route or nil, not route or not route.verified,
-                    route and raidRoute(route) or "Acquisition unconfirmed")
+                    route and raidRoute(route) or reviewed and reviewed.held or "Acquisition unconfirmed")
                 if row and reference then self:BindRaidClaim(row, reference, page) end
                 if row and outfit and grouping == "slot" and not reference then row = nil end
-                if row and not reference and not tier.routes[key] then row.addonAlternative = true end
+                if row and not reference and not tier.routes[key] and not reviewed then row.addonAlternative = true end
                 local name = grouping == "raids" and route and route.activity
                     or grouping == "dungeons" and route and route.method == "dungeon" and route.activity
                     or grouping ~= "dungeons" and row and row.slot
@@ -5175,8 +5190,12 @@ function UI:RenderRaidTier(selection, filters)
             or outfit and (outfit.name .. (outfit.partial and " · Partial" or "") .. " · Unconfirmed pieces excluded from set credit")
             or page and not page.hasRanks and "No slot rankings · See named outfits"
             or "Incomplete loot coverage · Check encounter access separately."
-        note(publisher .. " · " .. status)
-        if page and outfit and outfit.partial then
+        self.raidStatus = publisher .. " · " .. status
+        if not outfit and self.outfitTitle then
+            self.outfitTitle:SetText(self.raidStatus)
+            self.outfitTitle:Show()
+        elseif not outfitList then note(self.raidStatus) end
+        if page and outfit and outfit.partial and not outfitList then
             local missing = {}
             for i, position in ipairs(outfit.missing) do missing[i] = "#" .. position end
             note("No verified piece for " .. table.concat(missing, ", "))
@@ -5185,10 +5204,11 @@ function UI:RenderRaidTier(selection, filters)
             if state.availableNow then note("No verified upgrade available · Check upgrades to compare eligible items.")
             else note(top and "No supported rankings for this selection." or "No supported routes for this selection.") end
         end
+        local outfitRows = {}
         for _, name in ipairs(keys(groups)) do
             local bucket = groups[name]
             if next(bucket) or grouping == "raids" and (filters.search or "") == "" then
-                local parent = section(name, name, nil, grouping == "raids" and (filters.search or "") == "")
+                local parent = outfitList and {count=0} or section(name, name, nil, grouping == "raids" and (filters.search or "") == "")
                 if grouping == "raids" then
                     for _, gap in ipairs(tier.gaps) do
                         if gap[1] == name then note(gap[2] .. " · Unknown loot", parent) end
@@ -5248,7 +5268,9 @@ function UI:RenderRaidTier(selection, filters)
                     for _, id in ipairs(ordered) do
                         local row = bucket[id]
                         if (row.published_pick and "Published" or row.raidClaim and "Guide references" or row.discoveryPending and "Provisional" or "Unranked") == kind then
-                            heading = heading or section(kind, name .. "/" .. kind, parent, kind == "Provisional" and (filters.search or "") == "")
+                            if not outfitList then
+                                heading = heading or section(kind, name .. "/" .. kind, parent, kind == "Provisional" and (filters.search or "") == "")
+                            end
                             if outfit and row.raidClaim then
                                 for _, entry in ipairs(addon:RaidGuideClaims(selection.class, selection.spec)[row.stat_identity]) do
                                     if entry.outfit == outfit.number then
@@ -5258,7 +5280,7 @@ function UI:RenderRaidTier(selection, filters)
                                         piece.raidClaim = entry
                                         piece.raidGuideText = "#" .. piece.outfitPosition .. " · " .. piece.ownership_state
                                             .. (entry.choice and " · Alternative" or "") .. " · " .. row.raidGuideText
-                                        add(piece)
+                                        if outfitList then outfitRows[#outfitRows+1] = piece else add(piece) end
                                     end
                                 end
                             else add(row) end
@@ -5268,8 +5290,29 @@ function UI:RenderRaidTier(selection, filters)
                 end
             end
         end
+        if outfitList then
+            -- One row per physical position, retaining alternatives. Choosing
+            -- By slot restores the ordinary collapsible section hierarchy.
+            local sort = state.sort or "stat_rank"
+            local desc = (state.sortDirection or self:GetDefaultSortDirection(sort))=="desc"
+            local function value(row)
+                if sort=="stat_rank" then return row.outfitPosition end
+                if sort=="best_upgrade" then return row.raidDelta end
+                return self:GetDisplaySortValue(row, sort, "phase")
+            end
+            table.sort(outfitRows,function(a,b)
+                local x,y = value(a),value(b)
+                if x==y then return a.raidClaim.id < b.raidClaim.id end
+                if not x or not y then return x~=nil end
+                if desc then return x>y end
+                return x<y
+            end)
+            local height = self:GetDensityMetrics()==40 and 35 or 37
+            for _, piece in ipairs(outfitRows) do self:AddListRow(model,piece,"phase",height) end
+            model.outfitList = true
+        end
     end
-    if (filters.search or "") ~= "" then
+    if (filters.search or "") ~= "" and not model.outfitList then
         local filtered = self:NewListRenderModel()
         filtered.raid, filtered.columnMode, filtered.rowCount = true, model.columnMode, model.rowCount
         local keep = {}

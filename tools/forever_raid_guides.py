@@ -453,7 +453,7 @@ def read_snapshot(root=ROOT):
 
 
 def earlier_routes(evidence, root):
-    """A reviewed exact earlier grant must still be named by a current tier table."""
+    """Require either an exact current link or a separately rechecked earlier grant."""
     linked = defaultdict(set)
     for pages in evidence["profiles"].values():
         for page in pages.values():
@@ -462,22 +462,79 @@ def earlier_routes(evidence, root):
                     linked[row["identity"]].add((kind, entity))
     routes = defaultdict(list)
     catalog = load_json(root / CANONICAL / "guide_routes.json")
-    for group in catalog["routes"]:
+    manual = load_json(root / CANONICAL / "guide_source_reviews.json")
+    reviews = load_json(root / CANONICAL / "acquisition_reviews.json")
+    pin = load_json(root / "docs/internal/forever-api-builds.json")["live"]["build"]
+    build = pin.rsplit(".", 1)[-1]
+    proof = load_json(root / f"data/raw/client/forever/runtime-compatibility-{build}.json")
+    export = proof["inputs"]["client_export"]
+    if (reviews["build"] != pin or export["build"] != pin or reviews["highest_push"] != export["highest_push"]):
+        raise ValueError("Recheck prior acquisitions against the live build and hotfixes")
+    remaining = {(key, grant["type"], grant["id"], grant["url"])
+                 for key, item in reviews["items"].items() for grant in item["grants"]}
+    for group in [*catalog["routes"], *manual["routes"]]:
         source = group["source"]
         if source.get("confidence") != "reviewed" or source.get("available_from_phase") != "PR":
             continue
         method = source["type"]
         kind = {"drop": "npc", "quest": "quest", "vendor": "npc", "crafted": "spell"}.get(method)
         entity = source.get({"crafted": "spell_id", "quest": "quest_id"}.get(method, "entity_id"))
-        for key in map(str, group["items"]):
-            if not entity or (kind, entity) not in linked.get(key, ()):
+        for key in map(str, group.get("items", group.get("item_ids", []))):
+            source = group["source"]
+            grant = key, method, entity, group.get("corroboration_url")
+            if "item_ids" in group:
+                if grant not in remaining:
+                    continue
+                remaining.remove(grant)
+                reviewed = reviews["items"][key]
+                client = evidence["items"].get(key)
+                if client and (client.get("reference") or client["name"] != reviewed["name"]
+                               or (client.get("set_id") or 0) != reviewed["set_id"]):
+                    raise ValueError(f"Earlier grant has conflicting identity for {key}")
+                source = dict(source, corroboration_url=grant[3], reviewed_at=reviews["reviewed_at"],
+                              reviewed_build=pin)
+            elif not entity or (kind, entity) not in linked.get(key, ()):
+                continue
+            if any(path["source"]["primary_source"] == source for path in routes[key]):
                 continue
             routes[key].append(dict(verified=True, new=False, method=source.get("content_type") == "dungeon"
                                     and "dungeon" or method, activity=source.get("zone") or method.title(),
                                     encounter=source.get("entity_name") or source.get("recipe_name"),
                                     requirement=source.get("location_note"),
                                     source={"primary_source": source}))
+    if remaining:
+        raise ValueError(f"Earlier grant no longer matches its review: {sorted(remaining)}")
     return dict(routes)
+
+
+def reviewed_acquisitions(guides, root=ROOT):
+    """Keep source-only records out of publisher ranks, set credit and numerical inputs."""
+    reviews = load_json(root / CANONICAL / "acquisition_reviews.json")
+    stats = {str(item["id"]): item for item in load_json(root / CANONICAL / "comparison_item_stats.json")["items"]}
+    results = {}
+    for key, review in reviews["items"].items():
+        item = stats[key]
+        if review["name"] != item["name"] or bool(review.get("held")) == bool(review["grants"]):
+            raise ValueError(f"Invalid grant disposition for {key}")
+        row = dict(name=item["name"], slot=item["slot"], quality=item["quality"], set_id=review["set_id"])
+        if review.get("held"):
+            row["held"] = review["held"]
+        results[key] = row
+    for quest, turn_in in reviews["turn_ins"].items():
+        rewards = turn_in["rewards"]
+        if len(rewards) != len(set(rewards)) or not rewards or not turn_in["consumes"]:
+            raise ValueError(f"Incomplete turn-in {quest}")
+        for key in map(str, rewards):
+            paths = guides["routes"].get(key, [])
+            matches = [path["source"]["primary_source"] for path in paths
+                       if path["source"]["primary_source"].get("quest_id") == int(quest)]
+            if len(matches) != 1 or matches[0].get("reward_type") != "guaranteed" or (
+                    matches[0].get("corroboration_url") != turn_in["url"]):
+                raise ValueError(f"Invalid turn-in for {key}")
+            results[key]["turn_in"] = dict(quest=int(quest), npc=turn_in["npc"], zone=turn_in["zone"],
+                x=turn_in["x"], y=turn_in["y"], consumes=[stats[str(i)]["name"] for i in turn_in["consumes"]],
+                rewards=[stats[str(i)]["name"] for i in rewards])
+    return results
 
 
 # Unmatched build, race, set, target or biome requirements remain visible

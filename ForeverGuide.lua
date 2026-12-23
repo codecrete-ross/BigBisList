@@ -1384,6 +1384,10 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Plan 39 changes the raid route lookup in DataIndex. Both packed bodies
+    -- are byte-identical to 3a8c6f9e after the header and generation guard.
+    ["acf1c8d077237cf6afab422a7a164168d11ffadd1b2bfd45aef38121523e5e0e"] =
+        "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a",
     -- Plan 38 changes raid presentation only. Both packed bodies match 0d55704e.
     ["4110593d1c272a4b3cc73ae2e27c0608ed3553961d849d6a3bab5f00923fcfc5"] =
         "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474",

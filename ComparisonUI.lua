@@ -130,6 +130,13 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
     local compact = addon.ForeverGearRating and not self:IsLevelingMode() and phase == "PR"
     local slot = data and comparisonSlot(data)
     local candidateSlot = slot
+    local chosen = addon.isForever and mode == "phase" and not physical and slot
+        and self.CompactReference and self:CompactReference()
+    if chosen then
+        for _, context in ipairs(addon:GetEquipmentComparisonContexts(class, spec, phase, self.currentOwned, slot)) do
+            if context.slotKey == chosen.key then physical = chosen.key; break end
+        end
+    end
     if compact and slot then
         local positions = recommendation and recommendation.positions
         if not physical and positions and #positions == 1 then
@@ -174,7 +181,7 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
     local origin = { navigation = self:CaptureNavigationState(), model = self.renderModel,
         inspectorVisible = self:IsInspectorVisible(), label = returnTo or self:GetWorkspaceLabel() }
     for _, key in ipairs(SELECTION_FIELDS) do origin[key] = self[key] end
-    local reference = (mode == "gear" or statRank) and physical and {slotKey = physical} or nil
+    local reference = (mode == "gear" or statRank or chosen) and physical and {slotKey = physical} or nil
     self.slotComparison = { slot = slot, class = class, spec = spec,
         phase = statRank and phase or selection.phase, reference = reference, statRank = statRank,
         level = statRank and (self:IsLevelingMode() and addon:GetSelectedLevelingLevel() or 60) or nil,

@@ -420,6 +420,53 @@ function UI:GetAcquisitionQuestProgress(source)
     return nextQuest, progress
 end
 
+-- This is display evidence only. Never infer completion from ownership, an
+-- identically named item, a publisher grade or a missing quest-log result.
+function UI:AcquisitionBrief(itemId, link, compact)
+    local indexes = BigBiSListData.runtime_indexes
+    local tier = indexes and indexes.raid
+    local items = tier and tier.acquisitions
+    local key = tostring(itemId)
+    local item = items and items[key]
+    if not item or link and addon.ForeverGearRating:NormalizeLink(itemId, link) ~= key then return end
+    if item.held then return item.held .. " · Item " .. key .. " · Set " .. item.set_id end
+    local turn = item.turn_in
+    if not turn then return end
+    local source
+    for _, path in ipairs(tier.guides.routes[key] or {}) do
+        local grant = path.source and path.source.primary_source
+        if path.verified and grant and grant.quest_id == turn.quest then source = grant; break end
+    end
+    if not source then return end
+    local rules = source.eligibility
+    local requirement = rules.side .. " · " .. table.concat(rules.classes, ", ") .. " · Level " .. rules.min_level
+        .. "+ · After " .. rules.prerequisite_quest.name
+    local place = turn.npc .. " in " .. turn.zone .. " (" .. turn.x .. ", " .. turn.y .. ")"
+    local cost = table.concat(turn.consumes, " and ")
+    -- Portable tooltip presentations can outlive a quest state. Only put
+    -- unconditional requirements in them. Details observes the live step.
+    if compact then return source.entity_name .. " · " .. requirement .. "\n" .. place .. " · Consumes " .. cost end
+    local player = addon:GetTooltipPlayerContext()
+    local eligible = player and type(player.level) == "number" and player.level >= rules.min_level and addon:GetPlayerFactionName() == rules.side
+    local classMatch = false
+    for _, name in ipairs(rules.classes) do if player and player.class == name then classMatch = true end end
+    local lead = requirement
+    if eligible and classMatch then
+        local nextQuest = self:GetAcquisitionQuestProgress(source)
+        if not nextQuest then
+            lead = source.entity_name .. " · Completed"
+        elseif nextQuest.step.quest_id == turn.quest and nextQuest.turnIn then
+            lead = "Take " .. cost .. " to " .. place .. ". Both pieces will be consumed."
+        elseif nextQuest.state ~= "Unknown" then
+            lead = self:GetQuestStepText(nextQuest)
+        end
+    end
+    local lines = {lead}
+    if not lead:find(place, 1, true) then lines[#lines+1] = place .. " · Consumes " .. cost end
+    lines[#lines+1] = source.entity_name .. " · Rewards " .. table.concat(turn.rewards, " and ")
+    return table.concat(lines, "\n")
+end
+
 function UI:GetQuestStepText(quest)
     if not quest then return nil end
     if quest.turnIn then return "Turn in " .. quest.step.name end

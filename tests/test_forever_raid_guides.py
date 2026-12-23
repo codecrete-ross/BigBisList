@@ -11,6 +11,20 @@ from tests import test_forever_guide_performance as guide, test_forever_preparat
 
 
 class RaidGuideEvidence(unittest.TestCase):
+    def test_reviewed_earlier_grants_are_not_lost_with_a_missing_guide_link(self):
+        guides = compile_guides(read_snapshot())
+        expected = {"17713", "22002", "22008", "22013", "22060", "22061", "22069", "22077", "22089"}
+        self.assertFalse(expected - guides["routes"].keys())
+        for key in expected:
+            paths = guides["routes"][key]
+            self.assertTrue(all(path["verified"] and not path["new"] for path in paths))
+        self.assertEqual({route["source"]["primary_source"]["quest_id"] for route in guides["routes"]["22013"]},
+                         {9000, 9008})
+        self.assertEqual(guides["routes"]["17713"][0]["encounter"], "Princess Theradras")
+        self.assertNotIn("226997", guides["routes"])
+        self.assertNotIn("22091", guides["items"])
+        self.assertNotIn("226997", guides["items"])
+
     def test_scoped_phase(self):
         self.assertEqual(resolve_phase("Phase 1", "Chest", ["Pre-BiS"]), "PR")
         self.assertEqual(resolve_phase("Phase 1", "Chest", ["Defensive"]), "raid-1")
@@ -94,6 +108,97 @@ class RaidPlayerReplay(unittest.TestCase):
     def setUpClass(cls):
         guide.ForeverGuidePerformanceTests.setUpClass()
         cls.lua = guide.ForeverGuidePerformanceTests.lua
+
+    def test_earlier_path_survives_provisional_alternative(self):
+        self.lua_run(r"""
+local tier = BigBiSListData.runtime_indexes.raid
+local earlier = assert(tier.guides.routes["17713"])
+tier.routes["17713"] = {{verified=false, new=true, method="drop", activity="Unverified raid"}}
+assert(addon:RaidConfirmed("17713"), "earlier grant masked by tentative alternative")
+local paths = addon:RaidAcquisitionPaths("17713")
+assert(#paths==2 and paths[1]==earlier[1] and not paths[2].verified)
+assert(not addon:RaidConfirmed("17713:9") and not addon:RaidConfirmed("228166"))
+assert(not addon:RaidConfirmed("279025"))
+""")
+
+    def test_soulforge_tooltip_recycled_across_identities(self):
+        from tests.test_forever_tooltips import ForeverTooltipTests
+        ForeverTooltipTests.setUpClass()
+        ForeverTooltipTests().lua_run("""
+level=60
+addon:RefreshTooltipPlayerContext()
+for _, tip in ipairs({GameTooltip, ItemRefTooltip}) do
+    showNative(tip, "item:22091"); H.settle()
+    includes(tip,"Deliana"); includes(tip,"Lightforge Breastplate"); oneSection(tip)
+    showNative(tip, "item:226997"); H.settle()
+    includes(tip,"No verified Forever grant"); excludes(tip,"Deliana"); oneSection(tip)
+    showNative(tip, "item:10090"); H.settle()
+    excludes(tip,"Deliana"); excludes(tip,"No verified Forever grant")
+end
+""", full_catalog=True)
+
+    def test_soulforge_search_and_progress(self):
+        self.lua_run(r"""
+level = 60
+addon:RefreshTooltipPlayerContext()
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", "Retribution", "raid-1", "By Slot")
+ui:Open(); H.settle()
+local function search(query)
+    ui:SetFilter("search",query); H.settle()
+    local rows = {}
+    for _,entry in ipairs((ui.renderModel.sourceModel or ui.renderModel).entries) do
+        if entry.data then rows[entry.data.item_id] = entry.data end
+    end
+    return rows
+end
+local rows = search("Soulforge Helm")
+local helm, other = assert(rows[22091], "missing reviewed helm"), assert(rows[226997], "missing second helm")
+assert(not helm.raidClaim and not other.raidClaim and not helm.published_pick and not other.published_pick)
+assert(helm.raidRoute.source.primary_source.quest_id==9002 and not helm.raidRoute.new)
+assert(other.discoveryPending and not other.raidRoute and not other.discoveryRoute:find("9002"))
+assert(not search("item:226997")[22091] and not search("22091")[226997])
+local function read()
+    return assert(ui:AcquisitionBrief(22091, "item:22091"))
+end
+C_QuestLog = {}
+assert(read():find("Back to the Beginning") and not read():find("Take Lightforge"))
+C_QuestLog.IsQuestFlaggedCompleted = function() return false end
+C_QuestLog.IsOnQuest = function() return false end
+assert(read():find("Back to the Beginning"))
+C_QuestLog.IsOnQuest = function(id) return id==9002 end
+C_QuestLog.IsComplete = function(id) return id==9002 end
+assert(read():find("Take Lightforge Helm and Lightforge Breastplate to Deliana in Ironforge (43.5, 52.6). Both pieces will be consumed.",1,true))
+assert(read():find("Soulforge Breastplate") and read():find("Soulforge Helm"))
+assert(not ui:AcquisitionBrief(226997, "item:226997"):find("Deliana"))
+assert(not ui:AcquisitionBrief(22091, "item:226997"))
+ui:ShowInspectorFor(22091,helm,"phase"); H.settle()
+assert(ui.detailsWidgetPools.text[1].title:GetText()=="Acquisition")
+ui.detailsBackButton:Click(); H.settle()
+rows = search("Soulforge Helm")
+for _,id in ipairs({22091,226997}) do
+    ui:ShowInspectorFor(id,rows[id],"phase"); H.settle()
+    ui.detailsCompareButton:Click(); H.settle()
+    local found = {}
+    for _,row in ipairs(ui.slotComparison.rows) do found[row.item_id]=row end
+    assert(found[22091] and found[226997] and not found[226997].published_pick)
+    ui:CloseSlotComparison(); H.settle()
+    assert(ui.selectedItemId==id)
+    ui.detailsSaveButton:Click(); H.settle()
+    assert(ui:IsWishlisted(rows[id]))
+    ui.detailsBackButton:Click(); H.settle()
+end
+ui:SetTab("Wishlist"); H.settle()
+local found = {}
+for _,e in ipairs(ui.renderModel.entries) do if e.data then found[e.data.item_id]=e.data end end
+assert(found[22091] and found[22091].raidRoute.source.primary_source.quest_id==9002)
+assert(found[226997] and found[226997].discoveryPending and not found[226997].raidRoute)
+level=57; addon:RefreshTooltipPlayerContext()
+assert(read():find("58") and not read():find("Take Lightforge"))
+level=60; addon:RefreshTooltipPlayerContext()
+UnitFactionGroup=function() return "Horde" end
+assert(read():find("Alliance") and not read():find("Take Lightforge"))
+""")
 
     def test_all_packaged_claims(self):
         expected = Counter()

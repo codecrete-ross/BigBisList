@@ -1392,6 +1392,38 @@ assert(rating:CompareOnce(context,item,"item:9479","ring-update",nil,compare).de
 assert(calls==2, "An unknown generation reused a stale calculation")
 """)
 
+    def test_prior_acquisition_revision_keeps_comparisons(self):
+        setup = """
+GetBuildInfo = function() return "1.60.1", "71619" end
+local owned = ui:GetOwnedSnapshot()
+local context = rating:GetContext("Paladin", "Retribution", "LEVELING", 49, owned)
+local item = context.catalog.items["9479"]
+local calls = 0
+local function ask()
+    local value = rating:CompareOnce(context,item,"item:9479","source-only",nil,function()
+        calls = calls + 1
+        return {delta=34}
+    end)
+    assert(value.delta == 34)
+    H.settle()
+end
+"""
+        old = self.lua_run(setup + """
+BigBiSListData.guide_index.generation = "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a"
+ask()
+assert(calls==1)
+""" + SERIALIZE)
+        for _ in range(2):
+            old = self.lua_run(setup + "addon:GetCharacterDB().guideComparisons = " + old + """
+ask()
+assert(calls==0, "A source-only edit invalidated a saved comparison")
+""" + SERIALIZE)
+        self.lua_run(setup + "addon:GetCharacterDB().guideComparisons = " + old + """
+BigBiSListData.guide_index.generation = "unrecognized"
+ask()
+assert(calls==1, "Unexpected compiler identity reused a comparison")
+""")
+
     def test_ironfeather_transition_reuses_numbers_but_refreshes_presentation(self):
         setup = SETUP + """
 GetBuildInfo = function() return "1.60.1", "71427" end

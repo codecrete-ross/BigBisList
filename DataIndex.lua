@@ -7573,16 +7573,34 @@ function BigBiSList:RaidGuidePick(class, spec, key, publisher, outfit, purpose, 
     return best, claims
 end
 
+-- A guide and discovery may describe different grants of the same exact copy.
+-- Prefer verified paths, keeping every path intact for the route filters.
+function BigBiSList:RaidAcquisitionPaths(key)
+    local tier = BigBiSListData.runtime_indexes.raid
+    local current = tier.routes[key]
+    local earlier = tier.guides and tier.guides.routes[key]
+    if not current or not earlier then return current or earlier or {} end
+    local result = {}
+    for _, verified in ipairs({true, false}) do
+        for _, routes in ipairs({current, earlier}) do
+            for _, route in ipairs(routes) do
+                if (route.verified == true) == verified then result[#result + 1] = route end
+            end
+        end
+    end
+    return result
+end
+
 function BigBiSList:RaidConfirmed(key)
     local indexes = BigBiSListData.runtime_indexes
     local tier = indexes.raid
     if not key or not tier or not tier.guides or tier.tokens[key] or tier.quarantine[key:match("^%d+")] then return false end
     local record = indexes.discovery[key]
-    if record and record[4] then return false end
+    if record and record[4] and not tier.guides.routes[key] then return false end
     local item = tier.guides.items[key]
     if item and item[5] then return false end
-    for _, route in ipairs(tier.routes[key] or tier.guides.routes[key] or {}) do
-        if route.verified then return true end
+    for _, route in ipairs(self:RaidAcquisitionPaths(key)) do
+        if route.verified and (not record or not record[4] or route.source) then return true end
     end
     return false
 end

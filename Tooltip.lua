@@ -830,7 +830,8 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
             if evidence and evidence.recommendation then guidePreview = {class = class, spec = spec, evidence = evidence} end
         end
     end
-    if #rawMatches == 0 and not statBlock and not guidePreview and not mark and not pendingDiscovery then return end
+    local acquisition = self.isForever and self.UI and self.UI.AcquisitionBrief and self.UI:AcquisitionBrief(itemId, itemLink, true)
+    if #rawMatches == 0 and not statBlock and not guidePreview and not mark and not pendingDiscovery and not acquisition then return end
     if #rawMatches > 0 then
         if step then step(.12) end
         groupedMatches = levelingMode
@@ -850,7 +851,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     return {
         offer = offer, statBlock = statBlock, mark = mark, live = live, selection = selection,
         itemId = itemId, itemLink = itemLink, phase = effectivePhaseKey,
-        guidePreview = guidePreview, preview = preview, discoverySlot = pendingDiscovery,
+        guidePreview = guidePreview, preview = preview, discoverySlot = pendingDiscovery, acquisition = acquisition,
         matches = matches, rawCount = #rawMatches, maxRows = maxRows, expanded = not not showExpanded,
     }
 end
@@ -881,7 +882,8 @@ local function tooltipPresentation(self, prepared, settings, checkpoint)
     else
         tooltip:AddLine("Big BiS List", 1.0, 0.82, 0.28)
     end
-    if prepared.discoverySlot then
+    if prepared.acquisition then tooltip:AddLine(prepared.acquisition, 0.86, 0.88, 0.91, true) end
+    if prepared.discoverySlot and not prepared.acquisition then
         tooltip:AddLine("Provisional", 1, 0.82, 0.28)
         tooltip:AddLine(self:DiscoveryExplanation(prepared.discoverySlot, statBlock), 0.86, 0.88, 0.91, true)
     end

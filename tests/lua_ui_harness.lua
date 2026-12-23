@@ -262,6 +262,10 @@ CreateFrame = function(kind, name, parent, template)
     end
     if template == "UIPanelButtonTemplate" then
         node.Text = node:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        function node:GetHighlightTexture()
+            if not self.highlight then self.highlight = self:CreateTexture(nil, "HIGHLIGHT") end
+            return self.highlight
+        end
         function node:GetFontString() return self.Text end
         function node:SetNormalFontObject(font) self.normalFontObject = font end
         node:SetScript("OnMouseDown", function(self) self.nativePressed = self:IsEnabled() end)

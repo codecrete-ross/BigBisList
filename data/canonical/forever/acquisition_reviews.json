@@ -1,0 +1,180 @@
+{
+  "reviewed_at": "2026-12-23",
+  "build": "1.60.1.71619",
+  "highest_push": 115258,
+  "scope": "Exact earlier grants reviewed for Tier 1. A client set ID establishes identity only.",
+  "items": {
+    "17713": {
+      "name": "Blackstone Ring",
+      "set_id": 0,
+      "grants": [
+        {
+          "type": "drop",
+          "id": 12201,
+          "url": "https://www.wowhead.com/forever/npc=12201"
+        }
+      ]
+    },
+    "22002": {
+      "name": "Darkmantle Belt",
+      "set_id": 512,
+      "grants": [
+        {
+          "type": "quest",
+          "id": 8935,
+          "url": "https://questing.wiki/wow-forever/quests/8935/"
+        },
+        {
+          "type": "quest",
+          "id": 8941,
+          "url": "https://questing.wiki/wow-forever/quests/8941/"
+        }
+      ]
+    },
+    "22008": {
+      "name": "Darkmantle Spaulders",
+      "set_id": 512,
+      "grants": [
+        {
+          "type": "quest",
+          "id": 8956,
+          "url": "https://questing.wiki/wow-forever/quests/8956/"
+        },
+        {
+          "type": "quest",
+          "id": 9020,
+          "url": "https://questing.wiki/wow-forever/quests/9020/"
+        }
+      ]
+    },
+    "22013": {
+      "name": "Beastmaster's Cap",
+      "set_id": 515,
+      "grants": [
+        {
+          "type": "quest",
+          "id": 9000,
+          "url": "https://questing.wiki/wow-forever/quests/9000/"
+        },
+        {
+          "type": "quest",
+          "id": 9008,
+          "url": "https://questing.wiki/wow-forever/quests/9008/"
+        }
+      ]
+    },
+    "22060": {
+      "name": "Beastmaster's Tunic",
+      "set_id": 515,
+      "grants": [
+        {
+          "type": "quest",
+          "id": 9000,
+          "url": "https://questing.wiki/wow-forever/quests/9000/"
+        },
+        {
+          "type": "quest",
+          "id": 9008,
+          "url": "https://questing.wiki/wow-forever/quests/9008/"
+        }
+      ]
+    },
+    "22061": {
+      "name": "Beastmaster's Boots",
+      "set_id": 515,
+      "grants": [
+        {
+          "type": "quest",
+          "id": 8952,
+          "url": "https://questing.wiki/wow-forever/quests/8952/"
+        },
+        {
+          "type": "quest",
+          "id": 9017,
+          "url": "https://questing.wiki/wow-forever/quests/9017/"
+        }
+      ]
+    },
+    "22069": {
+      "name": "Sorcerer's Robes",
+      "set_id": 517,
+      "grants": [
+        {
+          "type": "quest",
+          "id": 9001,
+          "url": "https://questing.wiki/wow-forever/quests/9001/"
+        },
+        {
+          "type": "quest",
+          "id": 9014,
+          "url": "https://questing.wiki/wow-forever/quests/9014/"
+        }
+      ]
+    },
+    "22077": {
+      "name": "Deathmist Wraps",
+      "set_id": 518,
+      "grants": [
+        {
+          "type": "quest",
+          "id": 8936,
+          "url": "https://questing.wiki/wow-forever/quests/8936/"
+        },
+        {
+          "type": "quest",
+          "id": 8943,
+          "url": "https://questing.wiki/wow-forever/quests/8943/"
+        }
+      ]
+    },
+    "22089": {
+      "name": "Soulforge Breastplate",
+      "set_id": 516,
+      "grants": [
+        {
+          "type": "quest",
+          "id": 9002,
+          "url": "https://questing.wiki/wow-forever/quests/9002/"
+        }
+      ]
+    },
+    "22091": {
+      "name": "Soulforge Helm",
+      "set_id": 516,
+      "grants": [
+        {
+          "type": "quest",
+          "id": 9002,
+          "url": "https://questing.wiki/wow-forever/quests/9002/"
+        }
+      ]
+    },
+    "226997": {
+      "name": "Soulforge Helm",
+      "set_id": 1673,
+      "grants": [],
+      "held": "No verified Forever grant for this item ID.",
+      "references": [
+        "https://guide.wow4ever.se/en/items/226997",
+        "https://www.forever-xp.com/items/226997/"
+      ]
+    }
+  },
+  "turn_ins": {
+    "9002": {
+      "consumes": [
+        16727,
+        16726
+      ],
+      "rewards": [
+        22091,
+        22089
+      ],
+      "npc": "Deliana",
+      "zone": "Ironforge",
+      "x": 43.5,
+      "y": 52.6,
+      "url": "https://questing.wiki/wow-forever/quests/9002/"
+    }
+  }
+}

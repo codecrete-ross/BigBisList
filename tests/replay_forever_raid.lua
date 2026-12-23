@@ -98,7 +98,14 @@ return function(H, ui, addon, rating)
     ui:SetTab("By Slot"); H.settle()
     ui:SetFilter("search", ""); H.settle()
     ui:SelectGrouping("raids"); H.settle()
-    assert(#ui.renderModel.entries == 4, "raid overview")
+    local expectedRaids = {["Barrow Deeps"]=true, ["Hyjal Summit"]=true, ["Onyxia's Lair"]=true}
+    for _, entry in ipairs(ui.renderModel.entries) do
+        assert(entry.kind=="section" and expectedRaids[entry.title], "unexpected raid overview entry")
+        expectedRaids[entry.title] = nil
+    end
+    assert(not next(expectedRaids), "missing raid group")
+    assert(ui.outfitTitle:IsVisible() and ui.outfitTitle:GetText():find("Incomplete loot coverage"),
+        "missing raid coverage warning")
     local nested
     for _, entry in ipairs(ui.renderModel.sourceModel.entries) do
         if entry.parentSection and entry.disclosable then nested=entry; break end
