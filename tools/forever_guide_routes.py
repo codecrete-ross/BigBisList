@@ -396,6 +396,14 @@ def reconcile(snapshots):
                 if not any(("drop", (zone, name_key(name))) in route_keys(source)
                            for source in by_id.get(i, {}).get("sources", [])):
                     raise ValueError(f"Missing Forever dungeon equipment or route: {i}, {name}, {zone}")
+    # Report literal grants even when the equipment-only access projection needs
+    # more information. This also covers all non-equipment catalog members.
+    from tools.forever import acquisition_facts
+    for key, _, fact in acquisition_facts(snapshots):
+        target = fact.get("entity", name_key(fact.get("name")))
+        edge = int(key), fact["method"], target
+        if outcomes.get(edge) not in {"indexed", "already indexed"}:
+            outcomes[edge] = "Wowhead Forever source verified independently of character access"
     totals = Counter(outcomes.values())
     report = {"equipment": len(set(equipment_records(inventory)) | set(by_id)), "reviewed_items": len(published),
               "dungeon_equipment": len(dungeon_items), "dungeon_equipment_routes": len(dungeon_pairs),

@@ -184,6 +184,7 @@ function UI:OpenSlotComparison(data, mode, statRank, returnTo)
     local reference = (mode == "gear" or statRank or chosen) and physical and {slotKey = physical} or nil
     self.slotComparison = { slot = slot, class = class, spec = spec,
         phase = statRank and phase or selection.phase, reference = reference, statRank = statRank,
+        raidPhysical = reference and reference.slotKey, raidOrigin = phase == "raid-1" and data or nil,
         level = statRank and (self:IsLevelingMode() and addon:GetSelectedLevelingLevel() or 60) or nil,
         origin = origin, rows = {}, entries = {}, contexts = {}, pinned = {}, contentHeight = 1,
         page = 1, scroll = 0, generation = 0, ownership = "all", sort = statRank and "stat_rank" or "recommendation", sortDirection = "asc" }
@@ -340,6 +341,7 @@ function UI:SetComparisonReference(reference)
             end
         end
         if not matched then return false end
+        state.raidPhysical = matched.slotKey or state.raidPhysical
         state.raidReference = not matched.slotKey and matched or nil
         state.reference = matched
         self:RefreshComparisonPool(true)

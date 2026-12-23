@@ -27,11 +27,16 @@ return function(H, ui, addon, rating)
         identity="17064", item=17064, id="injected", grade="BiS", guide_rank="BiS",
         kind="ranked", order=1, slot="Trinket", positions={13,14}}
     page.byIdentity = {["17064"]={injected}}
-    ui.topThreeButton:Click(); H.settle()
-    assert(ui.renderModel.rowCount == 0, "Provisional top three")
     local index = BigBiSListData.runtime_indexes
     local item, route = index.discovery["17064"], index.raid.routes["17064"][1]
+    -- The exact token-free Onyxia drop is now known. Inject the old provisional
+    -- state explicitly, including the independent Wowhead path.
     local priorStatus, priorRoute = item[4], route.verified
+    local paths = index.raid.guides.routes["17064"]
+    assert(not priorStatus and addon:RaidConfirmed("17064"))
+    item[4], route.verified, index.raid.guides.routes["17064"] = true, false, nil
+    ui.topThreeButton:Click(); H.settle()
+    assert(ui.renderModel.rowCount == 0, "Provisional top three")
     item[4], route.verified, injected.order = false, true, -1
     ui:RenderRaidTier(selection, ui:BuildFilterPayload())
     assert(ui.renderModel.rowCount == 0, "Invalid guide order accepted")
@@ -48,7 +53,7 @@ return function(H, ui, addon, rating)
         assert(ui.renderModel.rowCount == 0, "Admitted " .. key .. " conflict")
         injected[key] = before
     end
-    item[4], route.verified = priorStatus, priorRoute
+    item[4], route.verified = true, false
     page.byIdentity = original
     ui.topThreeButton:Click(); H.settle()
     ui:ToggleFacetFilter("zones", "Barrow Deeps", "zone"); H.settle()
@@ -227,7 +232,7 @@ return function(H, ui, addon, rating)
     owned.variants[variant] = "equipped"
     assert(ui:TierProgress(group, owned, "Paladin").equipped == 0)
     indexes.discovery[variant], indexes.raid.routes[variant] = nil, nil
-    indexes.discovery[key][4] = true
+    item[4], route.verified, index.raid.guides.routes[key] = priorStatus, priorRoute, paths
     ui:SetPhase("PR"); H.settle()
     assert(selection.tab == "Enhance" and ui:GetFilters("By Slot") == pre)
     ui:SetPhase("raid-1"); H.settle()

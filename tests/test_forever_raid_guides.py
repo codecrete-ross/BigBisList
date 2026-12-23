@@ -121,6 +121,32 @@ assert(not addon:RaidConfirmed("17713:9") and not addon:RaidConfirmed("228166"))
 assert(not addon:RaidConfirmed("279025"))
 """)
 
+    def test_wowhead_assertions_and_token_distinction(self):
+        self.lua_run(r"""
+local tier = BigBiSListData.runtime_indexes.raid
+local function brief(key)
+    return assert(ui:AcquisitionBrief(key,"item:" .. key), tostring(key))
+end
+assert(brief(19325):find("Gaelden Hammersmith",1,true))
+assert(brief(19325):find("Grunnda Wolfheart",1,true))
+assert(brief(19325):find("Exalted",1,true))
+assert(brief(272407):find("Pix Xizzix",1,true) and not brief(272407):find("In Dreams",1,true))
+assert(brief(10009):find("Tailoring",1,true))
+assert(brief(280928):find("Conflicting token or direct drop",1,true))
+assert(brief(280941):find("Valdrus Blackthorne",1,true))
+assert(not addon:RaidConfirmed("280928") and not addon:RaidConfirmed("279025"))
+assert(not addon:RaidConfirmed("228166"))
+assert(not ui:AcquisitionBrief(11662,"item:11662::::::1"))
+for key, actor in pairs({[11662]="Ok'thor the Breaker",[11735]="Hurley Blackbreath",
+    [11669]="Golem Lord Argelmach",[11726]="Gorosh the Dervish"}) do
+    assert(brief(key):find(actor,1,true))
+    assert(addon:RaidConfirmed(tostring(key)))
+    local path = addon:RaidAcquisitionPaths(tostring(key))[1]
+    assert(path.verified and not path.new)
+    if path.wowhead then assert(not addon:RaidAccessOptions(path)) end
+end
+""")
+
     def test_soulforge_tooltip_recycled_across_identities(self):
         from tests.test_forever_tooltips import ForeverTooltipTests
         ForeverTooltipTests.setUpClass()

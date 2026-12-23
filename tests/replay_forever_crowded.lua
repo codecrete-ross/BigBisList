@@ -108,6 +108,19 @@ return function(H, ui, addon, rating, mode)
     ui.detailsCompareButton:Click(); H.settle()
     local comparison = assert(ui.slotComparison)
     assert(comparison.reference and comparison.reference.slotKey=="Finger1", "Compare forgot Ring 2")
+    local manual
+    for _,row in ipairs(comparison.rows) do
+        if addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id,row.item_link) then manual = row; break end
+    end
+    assert(manual,"Need a verified alternative for Ring 2")
+    local baselineSlot, original = nil, rating.GetComparisonBaseline
+    rating.GetComparisonBaseline = function(self,context,row,slot,...)
+        baselineSlot = slot
+        return original(self,context,row,slot,...)
+    end
+    assert(ui:SetComparisonReference(manual))
+    rating.GetComparisonBaseline = original
+    assert(comparison.raidPhysical=="Finger1" and baselineSlot=="Finger1","Manual reference replaced Ring 1")
     assert(ui:SetComparisonReference(comparison.contexts[1]))
     assert(comparison.reference.slotKey=="Finger0")
     ui:CloseSlotComparison(); H.settle()

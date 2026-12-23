@@ -268,7 +268,18 @@ def item_conflicts(snapshots: dict[str, dict]) -> dict[int, list[str]]:
     return conflicts
 
 
+def acquisition_facts(snapshots):
+    """Accept item grants before reviewing stats, personal access or scoring.
+
+    A partial assertion is deliberately not a valid_source for planning. Its price,
+    location and player restrictions may still be unknown.
+    """
+    from tools.forever_acquisition import database_facts
+    yield from database_facts(snapshots)
+
+
 def validate_route_review(source: dict, records: dict) -> None:
+    """Validate the additional access and scoring assertions on a playable route."""
     if not has_review(source):
         raise ValueError("Every acquisition route requires its own review")
     support = check_evidence_refs(source, records)

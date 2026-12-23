@@ -742,9 +742,28 @@ def reviewed_advice(cases: list[dict], claim: dict, publisher: str, item: int) -
 
 
 def corroborated_archive_routes(records, npcs, quest_facts, races):
-    """Recover exact reward and stock relationships with recorded eligibility."""
+    """Keep explicit Forever grants even when independent character access is unknown."""
+    from tools.forever_acquisition import database
     for edge in records:
         identifier = edge["subject_id"]
+        direct = database(edge, str(edge["object_id"]))
+        if direct:
+            actor = npcs.get(identifier,{}) if edge["subject_type"] == "npc" else {}
+            names, zones = quest_facts.get(identifier,(set(),set())) if direct["method"] == "quest" else (set(),set())
+            title = direct.get("name") or actor.get("name") or (next(iter(names)) if len(names)==1 else None)
+            source = dict(type=direct["method"],entity_type=edge["subject_type"],entity_id=identifier,
+                          source_url=edge["source_url"],entity_name=title or f"{edge['subject_type'].title()} #{identifier}",
+                          guide_reported=True,guide_note="Character access unverified.")
+            if direct.get("reward"):
+                source.update(quest_id=identifier,reward_type=direct["reward"].lower())
+            if direct.get("method") == "crafted":
+                source["spell_id"] = identifier
+            if direct.get("cost"):
+                source["price_copper"] = direct["cost"]
+            if actor.get("zone") or len(zones)==1:
+                source["zone"] = actor.get("zone") or next(iter(zones))
+            yield edge["object_id"],source
+            continue
         source = {"source_url": edge["source_url"], "entity_id": identifier}
         if edge["relation"] == "sells" and edge["subject_type"] == "npc":
             actor, stock = npcs.get(identifier, {}), edge.get("stock", {})
@@ -877,7 +896,11 @@ def archived_acquisition(root: Path, item_ids: set[int], claims: list[dict]) -> 
 def acquisition_routes(cell: dict, item_name: str, item_sources: list, edges: dict, item_id: int,
                        npcs: dict, zone_names: dict, zone_content: dict, guide_url: str, side: str) -> list[dict]:
     """Extract only what the publisher's cell supports. Item facts remain separate."""
+    from tools.forever_acquisition import WEB, DOUBT, cell as parse_source
     wording = cell["text"]
+    explicit = guide_url.startswith(WEB + "guide/") and not DOUBT.search(wording)
+    grants = parse_source(wording,[[v["kind"],v["id"],v["name"]] for v in cell["links"]
+                                 if v.get("url","").startswith(WEB)]) if explicit else []
     if wording.casefold() in NO_ACQUISITION and not cell["links"]:
         return []
     links = defaultdict(list)
@@ -960,7 +983,8 @@ def acquisition_routes(cell: dict, item_name: str, item_sources: list, edges: di
                         scope["side"] = clause_side
                     results.append(route("quest", quest, **scope))
         else:
-            if "quest" not in edges.get((item_id, "quest", quest["id"]), ()):
+            if ("quest" not in edges.get((item_id, "quest", quest["id"]), ()) and not any(
+                    f["method"] == "quest" and f.get("entity") == quest["id"] for f in grants)):
                 fields["guide_quest_reference"] = True
             results.append(route("quest", quest, **fields))
     for obj in links["object"]:
@@ -968,6 +992,7 @@ def acquisition_routes(cell: dict, item_name: str, item_sources: list, edges: di
             (item_id, "object", obj["id"]), {}) or any(
             origin.get("type") in {"drop", "container"} and origin.get("entity_id") == obj["id"]
             and origin.get("entity_type") in {"object", "gameobject"} for origin in item_sources)
+        proven = proven or any(f["method"]=="container" and f.get("entity")==obj["id"] for f in grants)
         results.append(route("container" if proven else "unknown", obj, entity_type="object"))
     vendor_wording = re.search(r"\b(?:vendor|sold by|buy from)\b", wording, re.I)
     reputation = re.match(r"^(Exalted|Revered|Honored|Friendly) with ([^(:]+)", wording, re.I)
@@ -1005,7 +1030,8 @@ def acquisition_routes(cell: dict, item_name: str, item_sources: list, edges: di
         fields = {**vendor_fields, **branches.get(npc["id"], {})} if kind != "drop" else branches.get(npc["id"], {}).copy()
         if facts.get("side") in {"Alliance", "Horde"}:
             fields.setdefault("side", facts["side"])
-        if kind == "drop" and kinds == {"drop"}:
+        if kind == "drop" and (kinds == {"drop"} or any(
+                f["method"] == "drop" and f.get("entity")==npc["id"] for f in grants)):
             fields["guide_confirmed_drop"] = True
         if len(exact) == 1 and exact[0]["type"] == kind:
             origin = exact[0]
@@ -1122,6 +1148,8 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
         provider_key = PUBLISHERS.index(publisher) + 1
         source_key = f"{profile}/{provider_key}"
         evidence[source_key] = {field: source[field] for field in ("publisher", "url", "author", "revision") if field in source}
+        from tools.forever_acquisition import ambiguous_cells
+        ambiguous = ambiguous_cells(source)
         cases = review.get("advice", {}).get(profile, [])
         for claim in source["claims"]:
             item, slot = claim["item"], claim["slot"]
@@ -1172,7 +1200,8 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
             scope_items[key] = item, label
             if item_review := reviewed_routes.get(str(item)):
                 acquisition.setdefault(key, item_review)
-            elif item == claim["item"] and (cell := claim.get("acquisition")):
+            elif (item == claim["item"] and (cell := claim.get("acquisition"))
+                  and (claim.get("section"),slot,claim.get("grade"),claim.get("acquisition_digest")) not in ambiguous):
                 item_sources = known.get(item, []) + archived.get(item, [])
                 for route in acquisition_routes(cell, label, item_sources, edges, item,
                                                 npcs, zone_names, zone_content, source["url"], side):
@@ -1217,7 +1246,8 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
     variants = reviewed_variants(root)
     # Variant rows change the BiS List's eligibility. Exact owned advice and
     # authored claims retain their existing cache identity.
-    return {"signature": digest(packed), **packed, "variant_reviews": variants,
+    numeric = digest({k:packed[k] for k in ("profiles","situations","set_bonuses")})
+    return {"signature": digest(packed), "comparison_signature": numeric, **packed, "variant_reviews": variants,
             "variant_signature": digest(variants)}
 
 

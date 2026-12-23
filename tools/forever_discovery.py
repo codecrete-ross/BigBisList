@@ -1,4 +1,4 @@
-"""Forever observations. A database tooltip is never a drop or scoring approval."""
+"""Forever observations. Acquisition and scoring have distinct evidence."""
 from __future__ import annotations
 
 from collections import Counter, defaultdict
@@ -126,26 +126,77 @@ def resolve_routes(claims):
              "sources": sorted({c["source"] for c in group})} for key, group in sorted(groups.items())]
 
 
-def reconcile(previous, observed, claims, existing):
+def preserve_routes(previous, incoming):
+    """Retain compatible alternatives, withholding only disputed details on the same grant."""
+    result = [dict(route) for route in incoming]
+    for old in (previous or {}).get("routes", []):
+        if old["status"] == "verified" and old not in result:
+            result.append(dict(old))
+    # Separate sellers, phases and factions may legitimately have different prices.
+    grouped = defaultdict(list)
+    for route in result:
+        if route["status"] == "verified" and (route.get("entity") or route.get("encounter")):
+            details = ("cost","price","price_copper","standing","min_level","reward")
+            key = json.dumps({k:v for k,v in route.items() if k not in (*details,"sources","disputes")}, sort_keys=True)
+            grouped[key].append(route)
+    for rows in grouped.values():
+        if len(rows) == 1:
+            continue
+        merged = rows[0]
+        disputes = {}
+        for field in details:
+            values = [v for r in rows for v in r.get("disputes",{}).get(field,[])]
+            values.extend(r[field] for r in rows if field in r)
+            unique = {json.dumps(v,sort_keys=True):v for v in values}
+            if len(unique) == 1:
+                merged[field] = next(iter(unique.values()))
+            elif unique:
+                merged.pop(field,None)
+                disputes[field] = [unique[k] for k in sorted(unique)]
+        if disputes:
+            merged["disputes"] = disputes
+        merged["sources"] = sorted({url for r in rows for url in r["sources"]})
+        for row in rows[1:]:
+            result.remove(row)
+    return result
+
+
+def reconcile(previous, observed, claims, existing, *, identity=None, phase=None):
     # Preserve verified facts across missing responses. A changed identity needs review.
     if not observed:
-        return previous, "missing"
+        if not previous or not claims or previous.get("identity") != "verified":
+            return previous, "missing"
+        if existing and previous["name"] != existing or any(
+                c.get("name",previous["name"]) != previous["name"] for c in claims):
+            return previous, "conflicting"
+        additions = [r for r in resolve_routes(claims) if r["status"]=="verified" and r not in previous["routes"]]
+        if not additions or previous["status"] not in ("provisional","verified"):
+            return previous, "missing"
+        return dict(previous,routes=preserve_routes(previous, previous["routes"]+additions),status="verified"),"verified"
     name = observed["name"]
     if any(value and value != name for value in
            [existing, (previous or {}).get("name"), *(c.get("name") for c in claims)]):
         return previous, "conflicting"
-    routes = resolve_routes(claims) if claims else (previous or {}).get("routes", [])
+    from tools.forever_acquisition import tooltip
+    phase = phase or (previous or {}).get("phase") or next((c["phase"] for c in claims if c.get("phase")), "raid-1")
+    explicit = [dict(method="drop", encounter=f["name"], phase=phase, family="wowhead", authority="forever",
+                     source=observed["evidence"]["url"]) for f in tooltip(identity, observed)] if identity else []
+    routes = resolve_routes([*claims, *explicit]) if claims or explicit else list((previous or {}).get("routes", []))
     row = dict(identity="verified", name=name, slot=observed["inventory_slot"] or "Acquisition",
-               quality=observed["quality"], routes=routes, phase="raid-1",
+               quality=observed["quality"], routes=routes, phase=phase,
                statistics="unreviewed", effects="unreviewed", recommendation=False,
                availability="unconfirmed", status="provisional", evidence=observed["evidence"])
     if previous:
         # Source disappearance never revokes a confirmed route.
-        for route in previous.get("routes", []):
-            if route["status"] == "verified" and route not in routes:
-                return previous, "review"
+        routes = row["routes"] = preserve_routes(previous, routes)
         if previous.get("status") in ("unavailable", "retired", "verified"):
-            return previous, "review" if previous["evidence"]["sha256"] != row["evidence"]["sha256"] else previous["status"]
+            if previous["evidence"]["sha256"] != row["evidence"]["sha256"]:
+                if previous["status"] == "verified" and explicit and previous.get("identity")=="verified":
+                    return dict(previous, routes=routes, evidence=row["evidence"]), "verified"
+                return previous, "review"
+            if previous["status"] != "verified":
+                return previous, previous["status"]
+            return dict(previous, routes=routes), "verified"
         if previous["evidence"]["sha256"] == row["evidence"]["sha256"] and previous["routes"] == routes:
             return previous, previous["status"]
     if any(route["status"] == "verified" for route in routes):
@@ -158,7 +209,7 @@ def search_index(catalog):
     for key, row in sorted(catalog["items"].items()):
         if row.get("identity") != "verified" or row.get("recommendation") is not False:
             raise ValueError("Discovery search requires a verified identity outside recommendations")
-        if not IDENTITY.fullmatch(key) or row["phase"] not in ("pre-raid", "raid-1", "future"):
+        if not IDENTITY.fullmatch(key) or row["phase"] not in ("leveling", "pre-raid", "raid-1", "future", "unknown"):
             raise ValueError("Invalid discovery identity or phase")
         if row["status"] not in ("provisional", "verified"):
             continue
@@ -175,7 +226,8 @@ def search_index(catalog):
             if len(record) == 4:
                 record.append("item:" + key)
             route = next(r for r in row["routes"] if r["status"] == "verified")
-            record.append(safe_name(route["activity"]) + " · " + safe_name(route["encounter"]))
+            record.append(" · ".join(safe_name(field) for field in
+                          (route.get("activity"),route.get("encounter") or route["method"]) if field))
         result[key] = record
     return result
 
@@ -283,6 +335,12 @@ def collect(root, state, day, online, targets=(), budget=350):
     pending = load_json(queue) if queue.exists() else {}
     report = {"errors": {}, "sources": {}, "changes": {}, "dispositions": {}}
     seeds = set(items)
+    progression_path = root / "data/canonical/forever/raid_progression.json"
+    excluded = set(load_json(progression_path)["quarantine"]) if progression_path.exists() else set()
+    claims_path = root / "data/canonical/forever/raid_guides.json"
+    if claims_path.exists():
+        from tools.forever_acquisition import encounter_conflicts
+        excluded.update(encounter_conflicts(load_json(claims_path)))
     for bootstrap in (state / "bootstrap").glob("raid-ids-*.json"):
         seeds.update(str(i) for i in load_json(bootstrap)["item_ids"] if type(i) is int and 0 < i < 10**9)
     cursors = state / "pages.json"
@@ -389,7 +447,9 @@ def collect(root, state, day, online, targets=(), budget=350):
                     seen.add(link)
                 pending.setdefault(link, "")
             if kind == "item" and number in seeds:
-                row, status = reconcile(items.get(number), observed, sources["routes"].get(number, []), guide.get(number) or sources.get("tier", {}).get(number))
+                row, status = reconcile(items.get(number), observed, sources["routes"].get(number, []),
+                                        guide.get(number) or sources.get("tier", {}).get(number),
+                                        identity=number if number not in excluded else None)
                 if row and status not in ("review", "conflicting"):
                     # These are observations, never an independent second vote for
                     # the community tracker or an input to ranking.
@@ -415,7 +475,7 @@ def collect(root, state, day, online, targets=(), budget=350):
     report["unknown_loot"] = sources["gaps"]
     report["source_counts"] = dict(Counter(url for row in items.values() for route in row["routes"]
                                            for url in route["sources"]))
-    report["coverage"] = {field: dict(Counter(route[field] for row in items.values() for route in row["routes"]))
+    report["coverage"] = {field: dict(Counter(route.get(field,"unknown") for row in items.values() for route in row["routes"]))
                           for field in ("phase", "activity", "method", "status")}
     report["counts"] = dict(Counter(report["dispositions"].values()))
     revisions = dict(baseline.get("source_revisions", {}))
@@ -423,5 +483,9 @@ def collect(root, state, day, online, targets=(), budget=350):
         if isinstance(receipt, dict) and receipt["sha256"] != revisions.get(label, {}).get("sha256"):
             revisions[label] = receipt
     catalog = {**baseline, "version": 1, "items": items, "source_revisions": revisions}
+    from tools.forever_acquisition import archived
+    assertions, report["acquisition_replay"] = archived(state, baseline.get("assertions",{}))
+    if assertions:
+        catalog["assertions"] = assertions
     search_index(catalog)
     return catalog, report

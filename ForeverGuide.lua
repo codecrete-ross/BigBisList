@@ -1481,12 +1481,23 @@ local function generation(saved)
     if UnitGUID and (not addon.IsReadableValue(guid) or type(guid) ~= "string" or guid == "") then return end
     if GetBuildInfo and (not addon.IsReadableValue(build) or not tonumber(build)) then return end
     local compilerGeneration = bundle and bundle.generation
-    local published = BigBiSListData.published_gear and BigBiSListData.published_gear.signature
+    local page = BigBiSListData.published_gear
+    local published = page and page.signature
+    local previous = type(saved)=="table" and saved.publication
+    local numerical = page and page.comparison_signature
+    local function fingerprint(value)
+        return type(value)=="string" and #value==64 and value:match("^[a-f0-9]+$")
+    end
+    if not fingerprint(previous) or not fingerprint(published) or not fingerprint(numerical)
+        or saved.comparisonSignature~=numerical then
+        previous = nil
+    end
     local revision = addon.ForeverScoring.adviceModelRevision
     local memo = rating.savedGeneration
     if memo and memo.signature == source.guide_signature and memo.compiler == compilerGeneration
         and memo.version == scoring.version and memo.scoringBuild == scoring.build
-        and memo.published == published and memo.revision == revision and memo.build == build and memo.guid == guid then
+        and memo.published == published and memo.previous == previous and memo.revision == revision
+        and memo.build == build and memo.guid == guid then
         return memo.key, priorGeneration(memo.key, memo.compatible, saved), memo.effectBaselines, memo.priorPublication
     end
     local function identity(signature, compiler, publication)
@@ -1522,9 +1533,18 @@ local function generation(saved)
     -- The two Ironfeather route corrections only affect publication data.
     -- Require the same character, scoring revision, client and Guide model.
     local priorPublication
-    if buildNumber == 71427 and published == "b073df148ac415a4ec1c6eaf75b3959e793f9c3c0ef810a8b227512336a0a5ab"
-        and cacheCompiler == "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474" then
-        priorPublication = identity(cacheSource, cacheCompiler, "e9e4716ca49a1c7fd9e5fbbd55e1e40a92334693f4b5d07658fc28e1983d2b8a")
+    if previous and previous ~= published then
+        -- Only sources changed. Match the complete preceding generation, including
+        -- the compiler, scoring version, build and player, before reusing numbers.
+        priorPublication = identity(cacheSource, cacheCompiler, previous)
+    elseif published == "2855d5a6c399e1d9198193f872e88636ab029cee20bca7f27731275d920cff2d" then
+        -- The Plan 38 publication predates comparison_signature. The two packages
+        -- have byte-identical profiles, situations, set bonuses and Guide packs.
+        priorPublication = identity(cacheSource, cacheCompiler, "b073df148ac415a4ec1c6eaf75b3959e793f9c3c0ef810a8b227512336a0a5ab")
+        if buildNumber == 71427 and cacheCompiler == "2fc9c547d40ff0221d3984e4a97a6abc69be371fbccac4b3424b471383d1a474"
+            and type(saved)=="table" and saved.generation~=priorPublication then
+            priorPublication = identity(cacheSource, cacheCompiler, "e9e4716ca49a1c7fd9e5fbbd55e1e40a92334693f4b5d07658fc28e1983d2b8a")
+        end
     end
     local compatible, effectBaselines
     -- A 71309 context changes the scoring inputs used by earlier packages' fallback.
@@ -1539,7 +1559,7 @@ local function generation(saved)
         end
     end
     rating.savedGeneration = {signature = source.guide_signature, compiler = compilerGeneration,
-        version = scoring.version, scoringBuild = scoring.build, published = published,
+        version = scoring.version, scoringBuild = scoring.build, published = published, previous = previous,
         revision = revision, build = build, guid = guid, key = key, compatible = compatible,
         effectBaselines = effectBaselines, priorPublication = priorPublication}
     return key, priorGeneration(key, compatible, saved), effectBaselines, priorPublication
@@ -1769,6 +1789,11 @@ local function savedCache(section)
         elseif type(saved) ~= "table" or saved.version ~= CACHE_VERSION or saved.generation ~= current then
             saved = {version = CACHE_VERSION, generation = current, views = {}, comparisons = {}}
             db.guideComparisons = saved
+        end
+        local publication = BigBiSListData.published_gear
+        if publication then
+            saved.publication = publication.signature
+            saved.comparisonSignature = publication.comparison_signature
         end
         if type(saved.views) ~= "table" then saved.views = {} end
         if type(saved.comparisons) ~= "table" then saved.comparisons = {} end

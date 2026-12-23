@@ -77,3 +77,56 @@ The two rebuilt Guide bodies match 3a8c6f9e after removing only the generated
 header and substituting the generation guard. The cache compatibility entry
 is limited to that exact compiler pair. The source-only replay loads the
 old comparison in two fresh processes and rejects an unknown compiler.
+
+## Wowhead acquisition audit
+
+Apply the [Forever acquisition decision](adr/2026-12-23-wowhead-forever-acquisition.md)
+to the same 5,291 claims. Reproduce with the acquisition audit above. Count
+each exact identity once, including its variant. A verified encounter names
+a source. It does not prove a direct drop, access, price, current eligibility
+or set credit. The audit keeps these details separate.
+
+| Tier 1 identity group | Verified path | Partial source | Disputed | No explicit grant | Publisher identity only |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous 972 without a corroborated grant | 701 | 195 | 12 | 64 | 0 |
+| All 1,403 identities | 1,061 | 197 | 28 | 64 | 53 |
+
+The audit lists 56 identities with at least one held fact. This includes
+items for which another path remains usable. The holds concern 25 encounters,
+24 zones, five token or direct drop questions and two ranks. Group aliases
+by NPC ID. Keep the conflicting reports for 280928 separate from 280941 and
+the grant of token 279025. Keep 228166 quarantined. Neither name matching
+nor matching actor numbers across quests, spells and NPCs proves a grant.
+
+The following counts compare existing reviewed catalog paths with their
+union with the new Wowhead facts. Scopes overlap. The last column counts
+items whose Wowhead grants all lack at least one detail such as the price,
+method or exact location. Earlier reviewed routes can supply additional detail.
+
+| Scope | Exact identities | Reviewed paths by identity | Combined | Incomplete Wowhead details |
+| --- | ---: | ---: | ---: | ---: |
+| Leveling | 847 | 847 | 847 | 327 |
+| Pre-Raid | 1,222 | 265 | 884 | 249 |
+| Consumables | 179 | 175 | 175 | 3 |
+| Enchant formulas | 62 | 46 | 46 | 1 |
+| Materials | 240 | 9 | 13 | 4 |
+| Consumable formula items | 37 | 0 | 0 | 0 |
+| Tokens | 18 | 0 | 12 | 12 |
+| Archived drop assertions | 716 | 209 | 700 | 214 |
+
+A zero for formula items means the inputs still lack a grant for obtaining
+the recipe itself. Crafting the consumable and acquiring the formula are
+different questions. The audit lists missing keys and conflicting values
+per scope. The 24 publisher gaps and 111 original intake issues remain
+separate from the path counts. Further source recovery and verification
+of player access remain open.
+
+## Scheduled change rehearsal
+
+Use the same scheduled collector and its independent verification lanes.
+An eligible post-launch candidate records its parent and qualified commit
+before integration. Only an ancestor of the integration tip can advance.
+Reapply the changed sections to published main, retain conflicting sections
+and regenerate there. Preserve the normalized availability snapshots until
+ingestion and process the next qualified cycle separately. An isolated replay
+does not establish player acceptance or authorize publication.

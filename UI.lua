@@ -6328,6 +6328,12 @@ function UI:GetRowAcquisitionDisplay(data)
         local display = data.acquisition_display
         local source = display.source_label or display.source or data.source_filter_label or data.source_type_label or "Unknown"
         local location = display.location_label or display.location or display.summary or data.source_summary or "—"
+        if BigBiSList.isForever and (source == "Unknown" or source == "Unconfirmed" or source == "Unknown loot") then
+            local tier = BigBiSListData.runtime_indexes.raid
+            local key = rawget(data,"stat_identity") or rawget(data,"variant_id") or tostring(data.item_id)
+            local facts = tier and tier.sourceFacts and tier.sourceFacts[key]
+            if facts then source = facts[1] end
+        end
         if display.future and display.acquisition_phase then
             location = location .. "\nAvailable in " .. BigBiSList:GetPhaseDisplayName(display.acquisition_phase)
         elseif data.source_live_future and display.acquisition_phase then
@@ -12396,21 +12402,36 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     local contentHeight = 5
 
     local brief = detailItemId and self.AcquisitionBrief and self:AcquisitionBrief(detailItemId, detailData and detailData.item_link)
-    if brief or detailData and detailData.discoveryRoute then
-        anchor = self:CreateDetailsText(content, anchor, "Acquisition", brief or detailData.discoveryRoute)
+    local routeText = detailData and detailData.discoveryRoute
+    local primary = routeText or brief and brief:match("^[^\n]+")
+    if primary then
+        anchor = self:CreateDetailsText(content, anchor, "Acquisition", primary)
         contentHeight = contentHeight + anchor.contentHeight
     end
-    if detailData and detailData.phase == "raid-1" and detailData.stat_identity then
-        local lines = self:RaidGuideDetails(detailData)
-        if #lines > 0 then
-            anchor = self:CreateDetailsText(content, anchor, "Raid guides", table.concat(lines, "\n"))
-            contentHeight = contentHeight + anchor.contentHeight
+    local function evidence()
+        if brief then
+            local other = {}
+            for line in brief:gmatch("[^\n]+") do
+                if not primary or not primary:find(line, 1, true) then other[#other+1] = line end
+            end
+            if #other > 0 then
+                anchor = self:CreateDetailsText(content, anchor, "Source details", table.concat(other, "\n"))
+                contentHeight = contentHeight + anchor.contentHeight
+            end
+        end
+        if detailData and detailData.phase == "raid-1" and detailData.stat_identity then
+            local lines = self:RaidGuideDetails(detailData)
+            if #lines > 0 then
+                anchor = self:CreateDetailsText(content, anchor, "Raid guides", table.concat(lines, "\n"))
+                contentHeight = contentHeight + anchor.contentHeight
+            end
         end
     end
     if detailData and detailData.discoveryPending then
         anchor = self:CreateDetailsText(content, anchor, "Provisional", BigBiSList:DiscoveryExplanation(detailData.slot))
         contentHeight = contentHeight + anchor.contentHeight
         if detailData.discoveryOnly then
+            evidence()
             finish(contentHeight + 16)
             return
         end
@@ -12662,6 +12683,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         anchor = self:CreateDetailsFields(content, anchor, BigBiSList.isForever and "How to get it" or "Selected route", routeFields)
         contentHeight = contentHeight + anchor.contentHeight
     end
+    evidence()
     if self.CreateAcquisitionSteps then
         local acquisitionHeight
         anchor, acquisitionHeight = self:CreateAcquisitionSteps(content, anchor, displayOption, accessEvaluation.status)

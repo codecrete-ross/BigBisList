@@ -892,6 +892,8 @@ def render_published_gear(gear: dict) -> str:
     tier = compile_progression(catalog, review)
     tier["acquisitions"] = reviewed_acquisitions(guides)
     corroborate_drops(snapshot, catalog, tier, records)
+    from tools.forever_acquisition import build as acquisition_index
+    acquisition_index(ROOT, snapshot, catalog, tier, guides, records)
     discovery = compact_lua({key: row for key, row in records.items()
                              if key.split(":")[0] not in review.get("quarantine", {})})
     tier["guides"] = guides

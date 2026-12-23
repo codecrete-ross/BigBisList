@@ -91,7 +91,10 @@ def route_facts(cell, url):
     if not cell:
         return None
     value = acquisition_evidence(cell, url)
-    return compact(dict(links=[[a["kind"], a["id"], a["name"]] for a in value["links"]],
+    from tools.forever_acquisition import cell as assertions, WEB
+    links = [[a["kind"], a["id"], a["name"]] for a in value["links"]]
+    facts = assertions(value["text"], links) if url.startswith(WEB + "guide/") else []
+    return compact(dict(links=links, facts=facts,
                         activity=next(iter(RAIDS.findall(value["text"])), None),
                         digest=digest(value["text"]))) if value["text"] else None
 
@@ -205,6 +208,11 @@ def parse_html(page, raw, tokens, slots):
                     page["issues"].append([section, order, "unresolved link"])
                 continue
             route = route_facts(cells[column+1], page["url"]) if len(cells) > column+1 else None
+            if route and wow and (len(header)<=column+1 or header[column+1] != "source"):
+                route = None
+            if route and len(items)>1 and len(route.get("facts", [])) > 1:
+                route.pop("facts",None)
+                route["ambiguous"] = True
             for n, item in enumerate(items.values()):
                 key = item["item"]
                 actual = INVENTORY_SLOTS.get(equipment.get(key, {}).get("jsonequip", {}).get("slotbak")) or slots.get(key)
@@ -458,6 +466,8 @@ def earlier_routes(evidence, root):
     for pages in evidence["profiles"].values():
         for page in pages.values():
             for row in page["claims"]:
+                if row.get("token") or row.get("route",{}).get("ambiguous"):
+                    continue
                 for kind, entity, _ in row.get("route", {}).get("links", []):
                     linked[row["identity"]].add((kind, entity))
     routes = defaultdict(list)
@@ -472,7 +482,23 @@ def earlier_routes(evidence, root):
         raise ValueError("Recheck prior acquisitions against the live build and hotfixes")
     remaining = {(key, grant["type"], grant["id"], grant["url"])
                  for key, item in reviews["items"].items() for grant in item["grants"]}
-    for group in [*catalog["routes"], *manual["routes"]]:
+    from tools.forever_acquisition import matches_source
+    facts = defaultdict(list)
+    for pages in evidence["profiles"].values():
+        for row in pages["Wowhead"]["claims"]:
+            if not row.get("token"):
+                facts[row["identity"]].extend(row.get("route", {}).get("facts", []))
+    extra = []
+    for filename in ("items.json", "leveling_items.json"):
+        for item in load_json(root / CANONICAL / filename)["items"]:
+            key = str(item["id"])
+            client = evidence["items"].get(key)
+            if not client or client.get("reference") or client["name"] != item["name"]:
+                continue
+            for source in item["sources"]:
+                if source.get("type") in ("drop","quest","vendor","crafted"):
+                    extra.append(dict(items=[key], source=source))
+    for group in [*catalog["routes"], *manual["routes"], *extra]:
         source = group["source"]
         if source.get("confidence") != "reviewed" or source.get("available_from_phase") != "PR":
             continue
@@ -493,9 +519,13 @@ def earlier_routes(evidence, root):
                     raise ValueError(f"Earlier grant has conflicting identity for {key}")
                 source = dict(source, corroboration_url=grant[3], reviewed_at=reviews["reviewed_at"],
                               reviewed_build=pin)
-            elif not entity or (kind, entity) not in linked.get(key, ()):
+            elif (not entity or (kind, entity) not in linked.get(key, ()) and not any(
+                    matches_source(f,source) for f in facts[key])):
                 continue
-            if any(path["source"]["primary_source"] == source for path in routes[key]):
+            def branch(s):
+                return {field:s.get(field) for field in ("type","entity_id","quest_id","spell_id","entity_name",
+                    "zone","side","eligibility","requirements","costs","price_copper","reward_type","location_note")}
+            if any(branch(path["source"]["primary_source"]) == branch(source) for path in routes[key]):
                 continue
             routes[key].append(dict(verified=True, new=False, method=source.get("content_type") == "dungeon"
                                     and "dungeon" or method, activity=source.get("zone") or method.title(),
@@ -641,6 +671,8 @@ def compare_sections(baseline, incoming):
                 continue
             old, new = verified["sections"], page["sections"]
             changed = sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
+            if verified.get("outfits") != page.get("outfits"):
+                changed.append("outfits")
             review = changed or verified.get("revision") != page.get("revision") or verified.get("body") != page.get("body")
             if review:
                 report["changed"].append(dict(key=key, sections=changed, revision=page["revision"]))
@@ -684,7 +716,7 @@ def audit_cycle(root, state, run, day, full, *, browser=None):
 
 
 def corroborate_drops(evidence, catalog, tier, records):
-    """Require exact tracker, Wowhead and Icy NPC/raid agreement on a finished item."""
+    """Annotate existing matched encounters. Independent source assertions are compiled separately."""
     claims = defaultdict(lambda: defaultdict(set))
     for pages in evidence["profiles"].values():
         for publisher, page in pages.items():
@@ -696,6 +728,8 @@ def corroborate_drops(evidence, catalog, tier, records):
                 for kind, entity, name in route.get("links", []):
                     if kind == "npc":
                         claims[key][(entity, name, route["activity"])].add(publisher)
+    costs = {row["identity"] for pages in evidence["profiles"].values() for page in pages.values()
+             for row in page["claims"] if row.get("token")}
     for key, reports in claims.items():
         item = evidence["items"].get(key)
         catalog_item = catalog["items"].get(key)
@@ -704,11 +738,11 @@ def corroborate_drops(evidence, catalog, tier, records):
                 or key in tier["quarantine"] or key not in records):
             continue
         (_, boss, raid), publishers = next(iter(reports.items()))
-        if not {"Wowhead", "Icy Veins"} <= publishers:
+        if key in costs or "Wowhead" not in publishers:
             continue
-        if not any(r.get("method") == "drop" and r.get("encounter") == boss and r.get("activity") == raid
-                   and r.get("phase") == TIER and "https://wowforeverraid.com/raid-loot" in r["sources"]
-                   for r in catalog_item["routes"]):
+        if not any(f.get("method") in ("npc", "drop") and f.get("name") == boss and f.get("zone") == raid
+                   for pages in evidence["profiles"].values() for row in pages["Wowhead"]["claims"]
+                   if row["identity"] == key for f in row.get("route",{}).get("facts",[])):
             continue
         for route in tier["routes"].get(key, []):
             if route.get("method") == "drop" and route.get("encounter") == boss and route.get("activity") == raid and route["new"]:

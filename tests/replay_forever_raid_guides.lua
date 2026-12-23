@@ -13,7 +13,8 @@ return function(H, ui, addon, rating)
                 local row = entry.data
                 if row and row.stat_identity == "280941" then
                     first = assert(row.raidClaim).grade
-                    assert(row.discoveryPending and not row.published_pick)
+                    assert(not row.discoveryPending and row.raidRoute.wowhead)
+                    assert(row.raidRoute.method == "encounter" and not row.raidRoute.source)
                 end
             end
             assert(first == "BiS Defensive", "first raid publication omitted the defensive reference")
@@ -31,10 +32,12 @@ return function(H, ui, addon, rating)
         end
     end
     local chest = assert(find("280941"), "missing defensive chest")
-    assert(chest.raidClaim.grade == "BiS Defensive" and chest.discoveryPending and not chest.published_pick)
-    assert(chest.raidGuideText:find("Acquisition unconfirmed"))
+    assert(chest.raidClaim.grade == "BiS Defensive" and not chest.discoveryPending)
+    assert(chest.discoveryRoute:find("Valdrus Blackthorne",1,true))
+    assert(chest.discoveryRoute:find("Method unconfirmed",1,true))
+    assert(not addon:RaidAccessOptions(chest.raidRoute))
     assert(not find("280928") or not find("280928").raidClaim)
-    assert(not addon:RaidConfirmed("280941"))
+    assert(addon:RaidConfirmed("280941") and not addon:RaidConfirmed("280928"))
     local details = table.concat(ui:RaidGuideDetails(chest), " / ")
     assert(details:find("Wowhead") and details:find("Icy Veins") and details:find("Method"))
     ui:SetBisPurpose("threat"); H.settle()
@@ -86,6 +89,6 @@ return function(H, ui, addon, rating)
     end
     ui.raidAvailable:Click(); H.settle()
     assert(calls == finished, "post-settlement filters repeated scoring")
-    assert(addon.ForeverItemDisplays:PendingDiscoverySlot(280941,"item:280941"))
+    assert(not addon.ForeverItemDisplays:PendingDiscoverySlot(280941,"item:280941"))
     assert(addon.ForeverItemDisplays:PendingDiscoverySlot(280928,"item:280928"))
 end

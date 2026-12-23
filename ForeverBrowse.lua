@@ -1814,7 +1814,13 @@ local function catalogRows(context, search, checkpoint)
             row.acquisition_display = addon:GetRowAcquisitionDisplay(row, scope, context.phase, true)
             row.matched_access_option = row.acquisition_display.option
             included[key] = true
-            row.discoveryPending = discovery[key] and discovery[key][4] or nil
+            local record = discovery[key]
+            if record then
+                row.discoveryPending, row.discoveryRoute = record[4], record[6]
+                local tier = BigBiSListData.runtime_indexes.raid
+                local facts = tier and tier.sourceFacts and tier.sourceFacts[key]
+                if facts then row.discoveryRoute = table.concat(facts, "\n") end
+            end
             rows[#rows + 1] = row
         end
     end
@@ -4640,6 +4646,7 @@ end
 -- Raid evidence is separate from the PR Guide. Never use an item's catalog
 -- position, a token or the existence of an encounter as a recommendation.
 local function raidRoute(route)
+    if route.description then return "Wowhead · " .. route.description end
     local parts = {}
     for _, field in ipairs({"activity", "encounter", "method", "quest", "reputation", "recipe", "unlock", "requirement"}) do
         if route[field] then parts[#parts + 1] = route[field] end
@@ -4778,7 +4785,12 @@ function UI:BindRaidClaim(row, claim, page)
     row.raidClaim, row.source_url = claim, page.url
     local confirmed = not row.discoveryPending and addon:RaidConfirmed(row.stat_identity)
     row.raidGuideText = addon:RaidGuideLabel(claim, confirmed)
-    if not confirmed then row.acquisition_display.source_label = "Unconfirmed" end
+    if not confirmed then
+        local tier = BigBiSListData.runtime_indexes.raid
+        local facts = tier.sourceFacts and tier.sourceFacts[row.stat_identity]
+        row.acquisition_display.source_label = row.raidRoute and row.raidRoute.wowhead and row.raidRoute.encounter
+            or facts and facts[1] or "Unconfirmed"
+    end
     if claim.reported then row.discoveryRoute = row.discoveryRoute .. "\nGuide lists " .. claim.reported end
     if confirmed and eligibleRank(claim, row.class) then
         row.published_pick, row.catalogOnly, row.discoveryOnly = claim, false, false
@@ -4904,10 +4916,16 @@ function UI:RaidComparisonRows(state)
     local rows = {contexts = addon:GetEquipmentComparisonContexts(state.class, state.spec, state.phase, self.currentOwned, state.slot),
         target_phase = state.phase, slot = state.slot}
     local seen, candidates = {}, {}
+    local origin = state.raidOrigin
+    local function selectedRoute(row)
+        if origin and origin.stat_identity == row.stat_identity and origin.phase == state.phase
+            and origin.slot == state.slot and origin.raidRoute then return origin end
+        return row
+    end
     for _, entry in ipairs(model and (model.sourceModel or model).entries or {}) do
         local row = entry.data
         if row and row.phase == state.phase and row.slot == state.slot and row.stat_identity and not seen[row.stat_identity] then
-            candidates[#candidates+1], seen[row.stat_identity] = row, true
+            candidates[#candidates+1], seen[row.stat_identity] = selectedRoute(row), true
         end
     end
     if #candidates == 0 then
@@ -4920,15 +4938,16 @@ function UI:RaidComparisonRows(state)
                 local route = addon:RaidAcquisitionPaths(key)[1]
                 local row = tierRow(key, state, route, not addon:RaidConfirmed(key), route and raidRoute(route) or "Acquisition unconfirmed")
                 self:BindRaidClaim(row, claim, page)
-                if row then candidates[#candidates+1] = row end
+                if row then candidates[#candidates+1] = selectedRoute(row) end
             end
         end
     end
     local physical = rows.contexts[1] and rows.contexts[1].slotKey
     local manual = state.raidReference
-    if type(state.reference) == "table" and state.reference.slotKey then
+    local chosen = state.raidPhysical or type(state.reference) == "table" and state.reference.slotKey
+    if chosen then
         for _, context in ipairs(rows.contexts) do
-            if context.slotKey == state.reference.slotKey then
+            if context.slotKey == chosen then
                 physical, rows.reference = context.slotKey, context
             end
         end

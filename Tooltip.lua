@@ -883,9 +883,16 @@ local function tooltipPresentation(self, prepared, settings, checkpoint)
         tooltip:AddLine("Big BiS List", 1.0, 0.82, 0.28)
     end
     if prepared.acquisition then tooltip:AddLine(prepared.acquisition, 0.86, 0.88, 0.91, true) end
-    if prepared.discoverySlot and not prepared.acquisition then
+    if prepared.discoverySlot then
         tooltip:AddLine("Provisional", 1, 0.82, 0.28)
-        tooltip:AddLine(self:DiscoveryExplanation(prepared.discoverySlot, statBlock), 0.86, 0.88, 0.91, true)
+        local note = self:DiscoveryExplanation(prepared.discoverySlot, statBlock)
+        if prepared.acquisition then
+            note = "Unlock requirements unconfirmed."
+            if not statBlock and prepared.discoverySlot ~= "Acquisition" then
+                note = note .. " A comparison requires verified stats and effects."
+            end
+        end
+        tooltip:AddLine(note, 0.86, 0.88, 0.91, true)
     end
     if prepared.updating then
         tooltip:AddLine("Updating", 0.83, 0.85, 0.88, false)

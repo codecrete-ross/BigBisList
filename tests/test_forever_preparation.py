@@ -1410,6 +1410,8 @@ end
 """
         old = self.lua_run(setup + """
 BigBiSListData.guide_index.generation = "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a"
+BigBiSListData.published_gear.signature = "b073df148ac415a4ec1c6eaf75b3959e793f9c3c0ef810a8b227512336a0a5ab"
+BigBiSListData.published_gear.comparison_signature = nil
 ask()
 assert(calls==1)
 """ + SERIALIZE)

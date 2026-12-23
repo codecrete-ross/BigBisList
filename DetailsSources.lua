@@ -425,10 +425,17 @@ end
 function UI:AcquisitionBrief(itemId, link, compact)
     local indexes = BigBiSListData.runtime_indexes
     local tier = indexes and indexes.raid
-    local items = tier and tier.acquisitions
+    if not tier or not addon.ForeverGearRating then return end
+    local items = tier.acquisitions
     local key = tostring(itemId)
+    if link then key = addon.ForeverGearRating:NormalizeLink(itemId, link) end
+    if not key or tier.quarantine[tostring(itemId)] then return end
     local item = items and items[key]
-    if not item or link and addon.ForeverGearRating:NormalizeLink(itemId, link) ~= key then return end
+    local lines = tier.sourceFacts and tier.sourceFacts[key]
+    if not item or not item.turn_in and not item.held then
+        if not lines or not lines[1] then return end
+        return "Wowhead · " .. (compact and lines[1] or table.concat(lines, "\n"))
+    end
     if item.held then return item.held .. " · Item " .. key .. " · Set " .. item.set_id end
     local turn = item.turn_in
     if not turn then return end
