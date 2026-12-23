@@ -57,6 +57,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-15 | [Plan 35 — Continuous proactive defect discovery and performance testing](35-continuous-proactive-defect-discovery-and-performance-testing.md) | [Implementation chat](thread://01a278c1-0377-74a3-bc44-cf3271a64307?hostId=local) |
 | 2026-12-15 | [Plan 36 — Post-integration engineering audit](36-post-integration-engineering-audit.md) | [Implementation chat](thread://01a27b82-71bb-7210-85b5-03c6a94ebc55?hostId=local) |
 | 2026-12-16 | [Plan 37 — Forever UI polish, interaction consistency and usability](37-forever-ui-polish-interaction-consistency-and-usability.md) | [Implementation chat](thread://01a27e03-5ce8-7652-aaac-dd155a387295?hostId=local) |
+| 2026-12-22 | [Plan 38 — Forever raid BiS recommendations](38-forever-raid-bis-recommendations.md) | [Implementation chat](thread://01a2a089-0d33-7d62-bf69-21ff248fedcc?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 

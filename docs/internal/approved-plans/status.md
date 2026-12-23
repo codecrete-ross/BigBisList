@@ -4,6 +4,12 @@ At handoff, record the implementation chat and the repository path, branch and s
 
 The shared Forever development branch is `codex/forever-integration`. It gathers the ongoing Forever plans and their checks. The installation receipt identifies the exact player build. [Integration branch and source history](../adr/2026-12-10-consolidate-forever-development.md) · [Current installation](../../../.migration/receipts/current-forever-install.json)
 
+## Forever raid BiS recommendations
+
+**December 22, 2026.** Planning sent the full [Plan 38](38-forever-raid-bis-recommendations.md) to [one implementation owner](thread://01a2a089-0d33-7d62-bf69-21ff248fedcc?hostId=local) using GPT‑6.3 Astra with extra-high reasoning. The project is `/Users/kehlankrumme/Documents/Big BiS List`. The starting commit for `codex/forever-plan38` is `ff7fd7debdc69d4232b056484a6225c2fbf6491f` on `codex/forever-integration`.
+
+The [raid guide decision](../adr/2026-12-22-forever-raid-guide-sources.md) covers independent publisher choices, named outfits, slot rankings, unconfirmed acquisition and on-demand personal comparisons. Start with Protection Paladin, then check all 28 specs. The owner coordinates the existing collector and delivery workflows. Implementation, exact local and hosted qualification, fresh client verification, rollback rehearsal, installation and player acceptance are pending. No public release is authorized.
+
 ## Forever UI polish and Equipment Manager
 
 **December 16, 2026.** Planning handed the complete [Plan 37](37-forever-ui-polish-interaction-consistency-and-usability.md) to [one implementation owner](thread://01a27e03-5ce8-7652-aaac-dd155a387295?hostId=local) on GPT‑6.3 Astra High. The project is `/Users/kehlankrumme/Documents/Big BiS List`. The starting point for `codex/forever-plan37` is verified `codex/forever-integration` commit `0b284c0f0e7ac003f87861784494f42196d89899`. The last reported installation is `32be5127` on Forever 1.60.1.71427. Each delivery requires a fresh check.
