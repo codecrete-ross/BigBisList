@@ -16,7 +16,7 @@ class PlanBriefTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.approved = self.root / "verbatim.md"
-        self.approved.write_text("# Main\n\n[UI](page:page_abc)\n\n# UI\n\nShow equipped rank.\n", encoding="utf-8")
+        self.approved.write_bytes(b"# Main\n\n[UI](page:page_abc)\n\n# UI\n\nShow equipped rank.\n")
         self.request = self.root / "request.txt"
         self.picture = self.root / "screen.png"
         self.picture.write_bytes(b"private example")
@@ -50,6 +50,11 @@ class PlanBriefTests(unittest.TestCase):
         self.pages.write_text(json.dumps(self.snapshot[:1]), encoding="utf-8")
         self.approved.write_bytes(b"# Main\n\n[UI](page:page_abc)\n")
         with self.assertRaisesRegex(ValueError, "linked"):
+            self.check()
+
+    def test_line_endings_are_part_of_the_approved_document(self):
+        self.request.write_bytes(self.request.read_bytes().replace(b"\n", b"\r\n"))
+        with self.assertRaisesRegex(ValueError, "verbatim"):
             self.check()
 
     def test_snapshot_drift(self):

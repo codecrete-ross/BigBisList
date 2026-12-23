@@ -248,8 +248,6 @@ class AddonUIStaticTests(unittest.TestCase):
         ui = self.read_lua("UI.lua")
         for token in [
             "function UI:CreateContextBar(frame)",
-            'widgets:CreateTextButton(bar, "Endgame"',
-            'widgets:CreateTextButton(bar, "Leveling"',
             "BigBiSListClassDropdown",
             "BigBiSListSpecDropdown",
             "self.phaseSelector",
@@ -259,11 +257,23 @@ class AddonUIStaticTests(unittest.TestCase):
             "BigBiSList:ApplyDetectedPlayerSelection()",
         ]:
             self.assertIn(token, ui)
+        context = self.ui_function("CreateContextBar")
+        self.require_tokens(context, [
+            'if not BigBiSList.isForever then', 'self.endgameModeButton = widgets:CreateTextButton(',
+            'self.levelingModeButton = widgets:CreateTextButton(', 'self:SetContentMode("endgame")',
+            'self:SetContentMode("leveling")', 'selection.class .. " · " .. selection.spec',
+            'self:GetSpecDropdownItems()', 'self:SetSpec(value)',
+        ])
         phase_bar = self.ui_function("CreatePhaseBar")
-        self.require_tokens(phase_bar, ["BigBiSList:GetPhaseOrder()", "CreateSegmentedControl", "self:SetPhase("])
+        self.require_tokens(phase_bar, [
+            "BigBiSList:GetPhaseOrder()", "CreateSegmentedControl", "self:SetPhase(value)",
+            'value=LEVELING_PHASE_KEY', 'self.phaseButtons[LEVELING_PHASE_KEY]',
+            'self:IsLevelingMode() and LEVELING_PHASE_KEY', 'BigBiSList:GetCurrentPhaseKey()',
+        ])
         self.assertNotIn("BigBiSListPhaseDropdown", ui)
         context_layout = self.ui_function("LayoutContextControls")
         self.assertIn("{ self.classDropdown, self.specDropdown, self.useCharacterButton }", context_layout)
+        self.require_tokens(context_layout, ["fit(self.specDropdown)", "fit(self.useCharacterButton)", "fit(self.phaseBar)"])
         header = self.ui_function("CreateHeader")
         self.require_tokens(header, ['CreateUtilityButton(bar, "settings"', "self:OpenSettings()", "self:ReturnFromSettings()"])
 

@@ -179,7 +179,11 @@ check(ItemRefTooltip, nil, "Earlier pick")
 local page = addon:GetRaidPage("Paladin", "Protection", "Wowhead")
 local exact = assert(addon:RaidGuideClaims("Paladin","Protection","Wowhead")["272409"])[1]
 assert(exact.grade == "BIS" and exact.kind == "ranked")
-local publishedLabel = "Wowhead · BIS · Acquisition unconfirmed"
+-- Keep the raw publisher grade above and verify its normalized player-facing spelling separately.
+local publishedLabel = "Wowhead · BiS · Acquisition unconfirmed"
+includes(ItemRefTooltip, "75 Tarnished Undermine Real")
+includes(ItemRefTooltip, "Vendor unconfirmed")
+excludes(ItemRefTooltip, "Wowhead · BIS ·")
 for _, phase in ipairs({"PR", "raid-1", "PR"}) do
     addon:SetSelection(nil, nil, phase); H.settle()
     for _, tooltip in ipairs({GameTooltip, ItemRefTooltip}) do

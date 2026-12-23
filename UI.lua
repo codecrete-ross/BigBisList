@@ -14179,7 +14179,10 @@ function UI:LayoutContextControls()
             fit(self.levelControlContainer)
         end
         -- Queued resize and paint events can relayout the hidden context after Settings opens.
-        bar:SetHeight(self.settingsSelection and 1 or self:LayoutStatPriorityLine(y+34))
+        local height = y + 34
+        if self.settingsSelection then height = 1
+        elseif self.LayoutStatPriorityLine then height = self:LayoutStatPriorityLine(height) end
+        bar:SetHeight(height)
         return
     end
     self.phaseBar:SetSize(leveling and 280 or phaseWidth, leveling and 28 or 40)
@@ -15273,7 +15276,8 @@ function UI:ApplyBodyLayout()
     if self.ApplySlotComparisonLayout and self:ApplySlotComparisonLayout() then return end
     local supportsFilters = self:ViewSupportsFilters()
     local showInspector = self:IsInspectorVisible()
-    local beside = BigBiSList.isForever and self:GetViewKey()=="bisList" and supportsFilters
+    -- A reduced catalog can load the base list without the Forever grade provider.
+    local beside = BigBiSList.isForever and self.WornGuideGrade ~= nil and self:GetViewKey()=="bisList" and supportsFilters
     local strip = beside and self.body:GetWidth() < 1090
     local geometry = self:GetBodyGeometry(self.body:GetWidth() or DEFAULT_WIDTH - 24, showInspector, 0, supportsFilters)
     if strip and showInspector then

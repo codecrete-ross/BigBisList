@@ -580,6 +580,8 @@ addon:SetSelection("Warrior", "Protection", "PR", "By Slot")
 ui:Open()
 H.settle()
 assert(ui.frame:IsShown() and ui.phaseBar:IsShown() and ui.levelingModeButton:IsShown())
+assert(not ui.WornGuideGrade and not ui.compactGear and ui.tabButtons.Equipped:IsVisible())
+assert(#H.errors == 0, table.concat(H.errors, "\n"))
 
 local location = { map_id = 1453, x = 0.43, y = 0.51 }
 local finish = { map_id = 1453, x = 0.62, y = 0.50 }

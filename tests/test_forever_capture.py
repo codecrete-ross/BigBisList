@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from test_addon_runtime_lua import find_lua51
 from tools import forever_capture as capture
+from tools import forever_capture_publications as publications
 from tools.project import ADDON_DIR
 
 
@@ -22,6 +23,32 @@ def record(kind="tooltip", **fields):
 
 def document(*records):
     return {"version": 1, "flavor": "forever", "client_build": BUILD, "records": list(records)}
+
+
+class VisibleCaptureTests(unittest.TestCase):
+    def test_eighth_row_and_shortened_craft_sources_are_checked_before_comparison(self):
+        for spec, last in publications.EIGHTH.items():
+            rows = [[str(i), str(i), f"Helm {i}", "Option", "World drop", "Missing"] for i in range(1, 8)]
+            if spec == "Protection":
+                for row, identifier in zip(rows, ("250599", "250597")):
+                    row[1], row[4] = identifier, "Have it crafted · Blacksmithing"
+            view = {"header": ["true", "phase", "columns", "8", "status"], "rows": [*rows, last.copy()]}
+            snapshot = deepcopy(view)
+            original = publications.original_view(view, spec, "clear all")
+            self.assertEqual(original["header"][3], "7")
+            self.assertEqual(len(original["rows"]), 7)
+            self.assertEqual(view, snapshot)
+            if spec == "Protection":
+                self.assertEqual(original["rows"][1][4], "Have it crafted · Blacksmithing Helm 2")
+                altered = deepcopy(view)
+                altered["rows"][0][4] = "Unknown"
+                self.assertIsNone(publications.original_view(altered, spec, "clear all"))
+            for column in range(len(last)):
+                altered = deepcopy(view)
+                altered["rows"][7][column] = "wrong"
+                self.assertIsNone(publications.original_view(altered, spec, "clear all"))
+            view["rows"].pop()
+            self.assertIsNone(publications.original_view(view, spec, "clear all"))
 
 
 class CaptureImportTests(unittest.TestCase):
