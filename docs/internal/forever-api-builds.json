@@ -1,8 +1,14 @@
 {
   "live": {
     "branch": "forever",
-    "build": "1.60.1.71427",
-    "commit": "28a0b3411eda620d36866662e04400b8d27cdd2f"
+    "build": "1.60.1.71619",
+    "commit": "2b3f09328bec9bc7ccc08aa3a15090d0307d86ac"
   },
-  "previews": {}
+  "previews": {
+    "forever_ptr": {
+      "branch": "forever_ptr",
+      "build": "1.60.2.71567",
+      "commit": "3b81db7609867165b32032d9bc852a4ef6add27d"
+    }
+  }
 }
