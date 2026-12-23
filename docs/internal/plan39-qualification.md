@@ -91,14 +91,13 @@ or set credit. The audit keeps these details separate.
 | Previous 972 without a corroborated grant | 705 | 187 | 16 | 64 | 0 |
 | All 1,403 identities | 1,065 | 189 | 32 | 64 | 53 |
 
-The audit lists 38 identities with at least one held fact. This includes
+The audit lists 39 identities with at least one held fact. This includes
 items for which another path remains usable. The holds concern 29 encounters,
-two zones, five token or direct drop questions and two ranks. The location
+three locations, five token or direct drop questions and two ranks. The location
 comparison treats The Barrow Deeps as Barrow Deeps and The Temple of
 Atal'Hakkar as Sunken Temple. Preserve the observed spellings in evidence.
 Group NPC aliases by ID. Keep the conflicting reports for 280928 separate
-from 280941 and
-the grant of token 279025. Keep 228166 quarantined. Neither name matching
+from 280941 and the grant of token 279025. Keep 228166 quarantined. Neither name matching
 nor matching actor numbers across quests, spells and NPCs proves a grant.
 
 The following counts compare existing reviewed catalog paths with their
@@ -199,3 +198,28 @@ The collector prioritizes previously unseen level-40 Plate identities
 within its ordinary request cap. It also checks missing materials, formulas,
 consumables, tokens and gear. Already registered snapshots retain their
 regular refresh path. New observations cannot authorize scoring or access.
+
+## Paired sources and auction coverage
+
+The authenticated replay matched all 4,027 Tier 1 Wowhead cells across 28 pages.
+Treat a quest title as a label. Bind an explicit faction and location to each
+linked occurrence, including two quests with the same title. Item 13965 names
+quests 4974 and 5102. Only the first is the Horde branch. The correction changes
+48 cells and 18 identities across the catalogs without changing the number of
+verified grants. For 18404, the named cities and Onyxia's Lair are different
+locations. Keep the quest and faction, withhold the disputed location and
+preserve the source observations. Check both vendors and Exalted on 19325.
+
+The pinned 71619 AuctionHouseDocumentation.lua declarations at 486, 534 and
+1343 cover bid types, owned types and the numeric bid identifier on BID_ADDED.
+The pinned Blizzard_AuctionHouseAuctionsFrame.lua receiver at 190 and tab
+selection at 508 drive the replay in replay_forever_native_auction_routes.lua.
+The list and Settings must survive owner and bid updates in either order,
+including a hidden subtab becoming current after its listings empty or refill.
+The changing-count model adds 16 states, 160 direct checks and 256 ordered
+pairs. It detected a deliberately retained nonzero count. Real purchases,
+payouts and further searches remain separate obligations.
+
+Use Git paths for all three guide snapshot keys on every host. Keep native
+filesystem separators out of the release allowlist. Check the updater keys
+with both Windows and POSIX paths before testing the release gate.

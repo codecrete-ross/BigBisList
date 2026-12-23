@@ -77,6 +77,42 @@ def tooltip(key, observed):
             and r.get("status", "confirmed") == "confirmed"]
 
 
+def actor_details(text, actors, zones, zone):
+    """Bind explicit qualifiers to link occurrences, even for two identical labels."""
+    cursor, offsets = 0, []
+    for _, label in actors:
+        start = text.casefold().find(label.casefold(), cursor) if label else -1
+        if start < 0:
+            # No safe positional association. Leave the link itself available.
+            return [clean(zone=zone) for _ in actors]
+        cursor = start + len(label)
+        offsets.append((start, cursor))
+    details = []
+    # "Seller A Seller B Area, Exalted" explicitly qualifies the shared
+    # location. Do not extend an individual seller's requirement to a peer.
+    shared = None
+    if zone and len(actors) > 1 and not STANDING.search(text[:offsets[-1][1]]):
+        suffix = text[offsets[-1][1]:]
+        gate = re.fullmatch(r"\s*" + re.escape(zone) + r"\s*,\s*" + STANDING.pattern, suffix, re.I)
+        if gate:
+            shared = gate[1].title()
+    for i, (_, end) in enumerate(offsets):
+        next_start = offsets[i+1][0] if i+1 < len(offsets) else len(text)
+        tail = text[end:next_start]
+        branch = re.match(r"\s*\(\s*(Alliance|Horde)(?: Only)?\s*\)",tail,re.I)
+        side = branch[1].title() if branch else None
+        if len(actors) == 1:
+            # The quest title itself may say "For The Horde!".
+            outside = text[:offsets[i][0]] + " " + tail
+            sides = set(re.findall(r"\b(?:Alliance|Horde)\b",outside))
+            side = next(iter(sides)) if len(sides) == 1 else None
+        locations = [z for z in zones if z.casefold() in tail.casefold()]
+        area = locations[0] if len(locations)==1 else zone
+        levels = {s.title() for s in STANDING.findall(tail)}
+        details.append(clean(side=side, zone=area, standing=next(iter(levels)) if len(levels)==1 else shared))
+    return details
+
+
 def cell(text, links):
     """Only call on the Source column of a matched Forever item. Never parse surrounding article links."""
     text = " ".join(text.split())
@@ -88,10 +124,15 @@ def cell(text, links):
             tags[kind].append((entity, label))
     zones = [z for _,z in tags["zone"] if z] or [z for z in RAIDS + DUNGEONS if z.casefold() in text.casefold()]
     zone = zones[0] if len(zones) == 1 else None
-    side = re.findall(r"\b(Alliance|Horde)\b", text)
+    side_text = text
+    for kind in ("quest","npc","object","item","spell"):
+        for _,label in tags[kind]:
+            if label:
+                side_text = re.sub(re.escape(label), " ", side_text, flags=re.I)
+    side = re.findall(r"\b(Alliance|Horde)\b", side_text)
     side = side[0] if len(set(side)) == 1 else None
-    standing = STANDING.search(text)
-    reputation = standing[1].title() if standing else None
+    levels = {s.title() for s in STANDING.findall(text)}
+    reputation = next(iter(levels)) if len(levels)==1 else None
     job = PROFESSION.search(text)
     rank = re.search(r"\b(?:pvp\s+)?(?:vendor\s+)?rank\s*(\d{1,2})\b",text,re.I)
     boe = "BoE" if re.search(r"\b(?:boe|bind on equip)\b",text,re.I) else None
@@ -104,10 +145,11 @@ def cell(text, links):
         return [dict(method="vendor",price=cost)]
     if re.search(r"\b(?:exchange|redeem|turn[- ]?in|token)\b",text,re.I) and tags["item"]:
         return [clean(method="exchange", entity=i, name=n, side=side) for i,n in tags["item"]]
-    if tags["quest"]:
-        return [clean(method="quest", entity=i, name=n, zone=zone, side=side) for i,n in tags["quest"]]
-    if tags["object"]:
-        return [clean(method="container", entity=i, name=n, zone=zone, side=side) for i,n in tags["object"]]
+    for kind, method in (("quest","quest"), ("object","container")):
+        actors = tags[kind]
+        if actors:
+            details = actor_details(text,actors,zones,zone)
+            return [clean(method=method, entity=i, name=n, **extra) for (i,n),extra in zip(actors,details)]
     if job or (tags["spell"] and not tags["npc"] and re.search(r"\b(craft|recipe|create)",text,re.I)):
         fields = clean(method="crafted", profession=job[1].title() if job else None,
                        skill=int(job[2]) if job and job[2] else None, binding=boe)
@@ -118,7 +160,8 @@ def cell(text, links):
     vendor = re.search(r"\b(?:vendor|sold by|purchase[ds]? from|buy from)\b",text,re.I)
     if tags["npc"]:
         routes = []
-        for i,n in tags["npc"]:
+        details = actor_details(text,tags["npc"],zones,zone)
+        for (i,n),extra in zip(tags["npc"],details):
             if n and n.casefold() not in text.casefold():
                 continue
             if vendor:
@@ -127,9 +170,7 @@ def cell(text, links):
                 kind = "drop"
             else:
                 kind = "npc"
-            branch = re.search(re.escape(n) + r"\s*\((Alliance|Horde)\)",text) if n else None
-            routes.append(clean(method=kind, entity=i, name=n, zone=zone, side=branch[1] if branch else side,
-                                standing=reputation))
+            routes.append(clean(method=kind, entity=i, name=n, **extra))
         if routes:
             return routes
     if vendor:
@@ -141,8 +182,11 @@ def cell(text, links):
     if re.search(r"\b(?:tier\s*|t)0\.5\b.*quest",text,re.I):
         return [dict(method="quest", chain="Tier 0.5 quest chain")]
     if reputation or any(f.casefold() in text.casefold() for f,_ in FACTIONS):
-        factions = [clean(method="reputation", faction=f, standing=reputation, side=s)
-                    for f,s in FACTIONS if f.casefold() in text.casefold()]
+        actors = sorted(((s,f) for f,s in FACTIONS if f.casefold() in text.casefold()),
+                        key=lambda pair: text.casefold().find(pair[1].casefold()))
+        details = actor_details(text,actors,zones,zone)
+        factions = [clean(method="reputation", faction=f, standing=extra.get("standing") or reputation, side=s)
+                    for (s,f),extra in zip(actors,details)]
         return factions or [clean(method="reputation", standing=reputation, zone=zone, side=side)]
     if re.search(r"\bpvp\b", text,re.I):
         return [clean(method="pvp", rank=int(rank[1]) if rank else None, side=side)]

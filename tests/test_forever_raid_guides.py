@@ -136,6 +136,12 @@ for side,npc in pairs({Alliance="Gaelden Hammersmith",Horde="Grunnda Wolfheart"}
     local compact=ui:AcquisitionBrief(19325,"item:19325",true)
     assert(compact:find(npc,1,true) and compact:find("Exalted",1,true))
     assert(brief(19325):match("^[^\n]+")==compact)
+    local quest=ui:AcquisitionBrief(13965,"item:13965",true)
+    local expected=side=="Horde" and "For The Horde!" or "General Drakkisath's Demise"
+    assert(quest:find(expected,1,true) and quest:find(" · "..side,1,true),quest)
+    assert(not brief(13965):find("General Drakkisath's Demise · Blackrock Spire · Horde",1,true))
+    local paired=ui:AcquisitionBrief(226882,"item:226882",true)
+    assert(paired:find(side=="Alliance" and "Ironforge" or "Orgrimmar",1,true),paired)
 end
 addon.GetPlayerFactionName=faction
 assert(brief(12462):find("Sunken Temple",1,true) and not brief(12462):find("Conflicting"))

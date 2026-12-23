@@ -18,6 +18,7 @@ return function(scene, start, path, directOnly)
         if state == states[1] then controls[#controls + 1] = action end
     end
 
+    local countChanges = routes[start].ownedEmpty ~= nil
     local function enabled(button)
         return button:IsVisible() and button:IsEnabled()
     end
@@ -83,6 +84,10 @@ return function(scene, start, path, directOnly)
                 "The former Buy listings or hover remained visible")
         end
         local identity = pane .. "/" .. mode .. auctions:GetTab()
+        if countChanges then
+            assert(isAuction, "An update hid the player's auctions")
+            identity = identity .. C_AuctionHouse.GetNumOwnedAuctionTypes() .. C_AuctionHouse.GetNumBidTypes()
+        end
         return identity, table.concat({identity, glyphs, seller, count}, "/")
     end
 
@@ -102,10 +107,10 @@ return function(scene, start, path, directOnly)
         scene.event("ITEM_SEARCH_RESULTS_ADDED", buy.itemKey)
     end
 
-    local function event(which, ownDelta, bidDelta)
+    local function event(which, ownDelta, bidDelta, ...)
         local resets, dirty = scene.receivers()
         local shown = auctions:IsVisible()
-        scene.event(which)
+        scene.event(which, ...)
         local nextResets, nextDirty = scene.receivers()
         assert(nextResets - resets == (shown and ownDelta or 0) and nextDirty - dirty == (shown and bidDelta or 0),
             "Native Auction House event reached the wrong receiver: " .. which)
@@ -121,6 +126,10 @@ return function(scene, start, path, directOnly)
         hoverFirst = function() scene.movePointer(1) end, hoverSecond = function() scene.movePointer(2) end,
         leave = function() scene.movePointer(nil) end,
         myAuctions = function() scene.allTab:Click() end, myBids = function() scene.bidsTab:Click() end,
+        ownedEmpty = function() scene.counts(0); event("OWNED_AUCTIONS_UPDATED", 1, 0) end,
+        ownedRefill = function() scene.counts(2); event("OWNED_AUCTIONS_UPDATED", 1, 0) end,
+        bidsEmpty = function() scene.counts(nil, 0); event("BIDS_UPDATED", 0, 1) end,
+        bidAdded = function() scene.counts(nil, 1); event("BID_ADDED", 0, 1, 301) end,
         ownedEvent = function() event("OWNED_AUCTIONS_UPDATED", 1, 0) end,
         bidsEvent = function() event("BIDS_UPDATED", 0, 1) end,
         settings = function() SlashCmdList.BIGBISLIST("settings") end,
@@ -201,6 +210,11 @@ return function(scene, start, path, directOnly)
 
     SlashCmdList.BIGBISLIST("")
     H.settle()
+    if countChanges then
+        scene.open()
+        selectTab(tabs.Auctions)
+        H.settle()
+    end
     for index, action in ipairs(controls) do
         establish(start)
         print(table.concat({"direct-start", start, action, index}, "\t"))

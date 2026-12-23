@@ -2419,7 +2419,9 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                     name = record.strings[fieldValue(candidate,"zone","s",step)]
                     if type(name)~="string" then return end
                 end
-                if not name and (not areas or #areas<2) then return end
+                -- A decoded empty zone array is a definite nonmatch for
+                -- this path. Absent or damaged fields still need the matcher.
+                if not name and not areas then return end
                 local single = not zone or name == zone
                 local multiple = not zones or name and zones[name]
                 local cursor, size = 2, 0

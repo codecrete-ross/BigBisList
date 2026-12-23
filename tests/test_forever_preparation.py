@@ -1459,6 +1459,9 @@ local other = {candidate={zone="Other",zones={"Other"}}}
 local empty, missing = row(2), row(3,{})
 local rows = {row(1,{other}), empty, missing, row(4,{target}), row(5,{other})}
 rows[5].catalogOnly=true
+rows[6] = row(6,{{candidate={zones={}}}})
+rows[7] = row(7,{{candidate={zones={}}},target})
+rows[8] = row(8,{{candidate={}}})
 local page = {workspaceKey="endgame/By Slot",rows=rows,actions={}}
 local record = assert(rating:SavePreparedPage(owned,"zones",page,inputs,function() return true end))
 local function read()
@@ -1470,14 +1473,14 @@ local function read()
     end
     return table.concat(positions,",")
 end
-assert(read()=="2,3,4,5")
+assert(read()=="2,3,4,5,7,8")
 local token
 for i,name in ipairs(record.strings) do if name=="zones" then token="s"..i..";r%d+;" end end
 assert(token)
 for i,n in ipairs(record.nodes) do
     if type(n)=="string" then record.nodes[i]=n:gsub(token,function(v) return v:gsub("r%d+;","r99999;") end) end
 end
-assert(read()=="1,2,3,4,5","Corrupt zones incorrectly rejected a possible match")
+assert(read()=="1,2,3,4,5,6,7,8","Corrupt zones incorrectly rejected a possible match")
 ''')
 
     def test_prior_acquisition_revision_keeps_comparisons(self):

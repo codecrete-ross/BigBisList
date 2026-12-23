@@ -19,6 +19,39 @@ class Sources(unittest.TestCase):
         self.assertEqual(grants.cell("Sold by Pix Xizzix (75 )", [["npc",227853,"Pix Xizzix"]]),
                          [{"method":"vendor", "entity":227853, "name":"Pix Xizzix"}])
 
+    def test_actor_labels_and_restrictions_stay_on_their_own_paths(self):
+        pair = [["quest",4974,"For The Horde!"],["quest",5102,"General Drakkisath's Demise"]]
+        for links in (pair, pair[::-1]):
+            plain = " / ".join(link[2] for link in links)
+            self.assertTrue(all("side" not in f for f in grants.cell(plain,links)))
+        text = "For The Horde! (Horde) ( Blackrock Spire ) General Drakkisath's Demise (Alliance) ( Blackrock Spire )"
+        facts = grants.cell(text,pair + [["zone",1583,"Blackrock Spire"]])
+        self.assertEqual([(r["entity"],r["side"]) for r in facts],[(4974,"Horde"),(5102,"Alliance")])
+        self.assertEqual(grants.resolve(facts+grants.cell("For The Horde! / General Drakkisath's Demise",pair))[0],
+                         grants.resolve(facts)[0])
+        repeated = [["quest",84180,"Anthion's Parting Words"],["zone",1537,"Ironforge"],
+                    ["quest",84188,"Anthion's Parting Words"],["zone",1637,"Orgrimmar"]]
+        facts = grants.cell("Anthion's Parting Words (Alliance) ( Ironforge ) Anthion's Parting Words (Horde) ( Orgrimmar )",repeated)
+        self.assertEqual([(r["entity"],r["side"],r["zone"]) for r in facts],
+                         [(84180,"Alliance","Ironforge"),(84188,"Horde","Orgrimmar")])
+
+    def test_affiliation_constraints_cannot_cross_a_shared_cell(self):
+        vendors = [["npc",1,"John"],["npc",2,"Jill"]]
+        facts = grants.cell("Sold by John (Alliance) Honored or Jill (Horde) Exalted",vendors)
+        self.assertEqual([(r["entity"],r["side"],r["standing"]) for r in facts],
+                         [(1,"Alliance","Honored"),(2,"Horde","Exalted")])
+        facts = grants.cell("John (Alliance Only) or Jill",vendors)
+        self.assertNotIn("side",facts[1])
+        both = grants.cell("John Jill Alterac Valley , Exalted", vendors + [["zone",2597,"Alterac Valley"]])
+        self.assertEqual([f["standing"] for f in both],["Exalted","Exalted"])
+        partial = grants.cell("John Honored or Jill",vendors)
+        self.assertNotIn("standing",partial[1])
+        unnamed = grants.cell("The Barrow Deeps",[["npc",7,""],["zone",1,"The Barrow Deeps"]])
+        self.assertEqual(unnamed,[dict(method="npc",entity=7,zone="The Barrow Deeps")])
+        self.assertEqual(facts[0]["side"],"Alliance")
+        sources = grants.cell("Frostwolf Clan (Horde) Honored, Stormpike Guard (Alliance) Exalted",[])
+        self.assertEqual({r["side"]:r["standing"] for r in sources},{"Horde":"Honored","Alliance":"Exalted"})
+
     def test_database_relations_all_categories(self):
         for rel, typ, method in (("drops","npc","drop"),("sells","npc","vendor"),("creates","spell","crafted"),
                                  ("reward_choice","quest","quest"),("rewards","quest","quest"),("contains","object","container")):

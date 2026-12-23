@@ -7545,11 +7545,13 @@ def auction_pair_controls(out, lua, runtime, inputs, pin, build, callers, owned)
     return outcomes
 
 
-def auction_tab_model(out):
+def auction_tab_model(out, *, counts=False):
     from tools import forever_native_auction_tabs as model
 
+    if counts:
+        model = model.Listings
     out.mkdir(exist_ok=True)
-    path = out / "native-auction-tab-model.tsv"
+    path = out / ("native-auction-counts.tsv" if counts else "native-auction-tab-model.tsv")
     write_text(path, model.model_text())
     return model, path
 
@@ -7561,8 +7563,8 @@ def auction_tab_inputs(inputs, pin, callers, path):
             "native_tooltip_driver": digest(NATIVE_TOOLTIP_DRIVER)}
 
 
-def auction_tab_transitions(out, lua, runtime, inputs, pin, build, callers):
-    model, path = auction_tab_model(out)
+def auction_tab_transitions(out, lua, runtime, inputs, pin, build, callers, *, counts=False):
+    model, path = auction_tab_model(out, counts=counts)
     evidence = auction_tab_inputs(inputs, pin, callers, path)
     args = lambda origin: [pin, build, origin, "auction-tabs-walk", str(NATIVE_AUCTION_TABS), str(path)]
     return transition_ledger(out, lua, runtime, evidence, NATIVE_AUCTION_ROUTES, model.STATES, model.ACTIONS, args,
@@ -7593,9 +7595,19 @@ def auction_tab_controls(out, lua, runtime, inputs, pin, build, callers):
         write_text(variant, fixture.replace(anchor, replacement))
         scenarios.append((name, variant, origin, failure))
     result = []
-    evidence = auction_tab_inputs(inputs, pin, callers, path)
-    for name, driver, origin, failure in scenarios:
-        args = [pin, build, origin, "auction-tabs-direct", str(NATIVE_AUCTION_TABS), str(path)]
+    _, counts_path = auction_tab_model(out, counts=True)
+    stale = out / "auction-ignore-empty.lua"
+    anchor = "frames.SetDataProviderIndexRange = function(_, count) range = count end"
+    if fixture.count(anchor) != 1:
+        raise ValueError("Missing native auction count receiver")
+    write_text(stale, fixture.replace(anchor, anchor.replace("range = count", "if count > 0 then range = count end")))
+    scenarios = [(*row, path) for row in scenarios] + [
+        ("native-auction-counts-direct", NATIVE_AUCTION_ROUTES, "L/A121", None, counts_path),
+        ("auction-ignore-empty", stale, "L/A121", "L/A121/ownedEmpty first expected", counts_path),
+    ]
+    for name, driver, origin, failure, model_path in scenarios:
+        evidence = auction_tab_inputs(inputs, pin, callers, model_path)
+        args = [pin, build, origin, "auction-tabs-direct", str(NATIVE_AUCTION_TABS), str(model_path)]
         key = {**evidence, "native_fixture_driver": digest(driver), "origin": origin, "fault": failure}
         record, log = run_once(out, name, [lua, driver, runtime, *args], key)
         detected = record["exit"] == 0 if not failure else record["exit"] != 0 and failure in log.read_text(encoding="utf-8")
@@ -9048,7 +9060,10 @@ def transitions(out, lua, runtime, inputs):
         models["native-auction-paired-listings"] = paired
         tabs = auction_tab_transitions(out / "native-auction-tabs", lua, runtime, inputs, pin, build, auction_fixtures)
         models["native-auction-tabs"] = tabs
-        auction_status = "passed" if all(result["complete"] for result in (auction, workspace, paired, tabs)) else "failed"
+        counts = auction_tab_transitions(out / "native-auction-counts", lua, runtime, inputs, pin, build,
+                                         auction_fixtures, counts=True)
+        models["native-auction-counts"] = counts
+        auction_status = "passed" if all(result["complete"] for result in (auction, workspace, paired, tabs, counts)) else "failed"
     wishlist_storage_inputs = wishlist_storage_fixtures(inputs)
     if wishlist_storage_inputs:
         models["wishlist-storage"] = wishlist_storage_transitions(

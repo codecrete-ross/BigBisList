@@ -1,6 +1,6 @@
 """Offline cycle fixtures. No provider, remote, activation or upload calls."""
 from copy import deepcopy
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -114,6 +114,11 @@ class SemanticChanges(unittest.TestCase):
     def test_release_scope_is_positive(self):
         for path in (updates.PRE, updates.RAID, updates.ENHANCE, release.CANONICAL+"enhancements.json"):
             self.assertTrue(release.allowed_data(path), path)
+        for key, module in ((updates.PRE, updates.guides), (updates.RAID, updates.raid),
+                            (updates.ENHANCE, updates.enhancements)):
+            windows = PureWindowsPath(module.SNAPSHOT)
+            self.assertEqual(key, windows.as_posix())
+            self.assertFalse(release.allowed_data(str(windows)))
         self.assertIn("EnhancementsForever.lua", release.PAYLOADS)
         for path in ("new_policy", "enhancement_review", "published_gear", "attribute_conversions",
                      "acquisition_reviews", "raid_progression", "runtime_compatibility", "leveling_rules"):

@@ -12,7 +12,8 @@ from tools.forever_published_bis import source_errors
 from tools.forever_published_gear import digest
 from tools.project import load_json
 
-RAID, PRE, ENHANCE = map(str, (raid.SNAPSHOT, guides.SNAPSHOT, enhancements.SNAPSHOT))
+# These keys also name Git objects and must survive cross-platform replay.
+RAID, PRE, ENHANCE = (path.as_posix() for path in (raid.SNAPSHOT, guides.SNAPSHOT, enhancements.SNAPSHOT))
 NOTES = {
     PRE: "Updated Pre-Raid guide recommendations and their sources.",
     RAID: "Updated Tier 1 guide rankings, outfits or acquisition details.",
