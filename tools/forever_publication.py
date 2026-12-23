@@ -329,8 +329,14 @@ def run(root: Path, state: Path, day, *, revision=None):
                 value["held"] = held
         save(active, value)
         return value
+
+    def enabled():
+        # A lookup or full verification can outlive an operator's decision.
+        # Leave the last durable checkpoint intact if a remote write is declined.
+        return controls(root) == {BASELINE: tag, SWITCH: "true"}
+
     author = weekly.gh_json(root, "api", "user")["login"]
-    if controls(root) != {BASELINE: tag, SWITCH: "true"}:
+    if not enabled():
         return {"status": "disabled"}
     if receipt["status"] == "ready":
         journal = load_json(directory / "weekly.json")
@@ -347,7 +353,9 @@ def run(root: Path, state: Path, day, *, revision=None):
             # must reproject the original immutable cycle and rerun FullData.
             checkpoint(dict(receipt, status="repin", advanced=current))
             return dict(receipt, status="followup", reason="Main moved before submission")
-        receipt = weekly.submit(root, directory, tag, day, author, reprepare=False)
+        receipt = weekly.submit(root, directory, tag, day, author, reprepare=False, enabled=enabled)
+        if receipt["status"] == "disabled":
+            return receipt
         checkpoint(receipt)
     if receipt["status"] == "submitted":
         pr = weekly.gh_json(root, "pr", "view", str(receipt["number"]), "--json", "state,mergeCommit,headRefOid,autoMergeRequest")
@@ -358,6 +366,8 @@ def run(root: Path, state: Path, day, *, revision=None):
             if pr["state"] == "OPEN" and not pr.get("autoMergeRequest"):
                 if weekly.fetch_main(root) != receipt["base"]:
                     raise ValueError("Main moved before auto-merge")
+                if not enabled():
+                    return {"status": "disabled"}
                 weekly.command(root, "gh", "pr", "merge", str(receipt["number"]), "--auto",
                                "--squash","--match-head-commit",receipt["commit"])
             return receipt
@@ -371,15 +381,21 @@ def run(root: Path, state: Path, day, *, revision=None):
         save(directory / "publish.json", receipt)
         checkpoint(receipt)
     if receipt["status"] == "verified":
-        if controls(root) != {BASELINE: tag, SWITCH: "true"}:
+        if not enabled():
             return {"status": "disabled"}
-        receipt = weekly.publish(root, directory, tag)
+        # Only the queue owns cycle and held. All merge evidence, including the
+        # exact PR and artifact digest, must agree with the journal read by publish.
+        expected = {k: v for k, v in receipt.items() if k not in ("cycle", "held")}
+        receipt = weekly.publish(root, directory, tag, expected=expected, enabled=enabled)
+        if receipt["status"] == "disabled":
+            return receipt
         checkpoint(receipt)
     if receipt["status"] == "published":
         from tempfile import mkdtemp
         capture = Path(mkdtemp(prefix="ingestion-",dir=directory))
         raw, proof = Capture(capture, True).get("curseforge", FILES)
-        if re.search(rb'BigBiSList[-_ ]' + re.escape(receipt["version"].encode()) + rb'\.zip', raw):
+        filename = rb'BigBiSList[-_ ]' + re.escape(receipt["version"].encode()) + rb'\.zip'
+        if re.search(rb'(?<![\w.-])' + filename + rb'(?![\w.-])', raw):
             receipt.update(status="ingested", ingestion=proof)
             checkpoint(receipt)
             if cycle_id:

@@ -497,6 +497,178 @@ class WeeklyReleaseTests(unittest.TestCase):
                    status="provisional", slot="Acquisition", quality="rare", routes=[])
         self.assertIn("provisional", change_notes(catalog, {"items": {"123": row}})[0])
 
+    def test_daily_disable_at_each_submission_boundary(self):
+        from tools import forever_publication as daily
+        commit = self.data_patch()
+        tag, cycle = "0.15.0", "a" * 40
+        remote = self.root / ".git" / "remote.git"
+        release.git(self.root, "init", "--bare", str(remote))
+        release.git(self.root, "remote", "add", "origin", str(remote))
+        release.git(self.root, "push", "origin", self.base + ":refs/heads/main")
+        tree = weekly.git_text(self.root, "rev-parse", commit + "^{tree}")
+        ready = dict(weekly.validate_candidate(self.root, commit, tag), status="ready",
+                     base=self.base, tree=tree, cycle=cycle)
+        state = self.root / ".git" / "collector"
+        directory = state / "publication"
+        daily.save(directory / "active.json", ready)
+        daily.save(directory / "weekly.json", ready)
+        pr = dict(number=3, headRefOid=commit, url="review/3", state="OPEN")
+        settings = {daily.BASELINE: tag, daily.SWITCH: "true"}
+
+        def query(root, *args):
+            if args[0] == "api":
+                return {"login": "tester"}
+            if args[:2] == ("pr", "list"):
+                return []
+            self.assertEqual(args[:2], ("pr", "view"))
+            return pr
+
+        with (patch.object(daily, "baseline", return_value=tag),
+              patch.object(weekly, "published", return_value={"isDraft": False}),
+              patch.object(weekly, "gh_json", side_effect=query),
+              patch.object(weekly, "command") as writer,
+              patch.object(daily, "controls") as controls):
+            # First attempt stops before pushing. The second pushes only to the
+            # local bare repo. The third reuses it and stops after saving the PR.
+            for expected_branch, expected_pr in ((False, False), (True, False), (True, True)):
+                controls.side_effect = [settings] * (1 + int(expected_branch)) + [{}]
+                self.assertEqual(daily.run(self.root, state, "2026-12-23", revision=cycle)["status"], "disabled")
+                branch = weekly.git_text(self.root, "ls-remote", "--heads", "origin", weekly.DATA_BRANCH + "*")
+                self.assertEqual(bool(branch), expected_branch)
+                self.assertEqual(daily.load_json(directory / "active.json"), ready)
+                self.assertEqual(daily.load_json(directory / "weekly.json")["status"],
+                                 "submitted" if expected_pr else "ready")
+                self.assertEqual(writer.call_count, int(expected_pr))
+            self.assertEqual(writer.call_args.args[1:4], ("gh", "pr", "create"))
+            controls.side_effect = None
+            controls.return_value = settings
+            resumed = daily.run(self.root, state, "2026-12-24", revision=cycle)
+            self.assertEqual(resumed["status"], "submitted")
+            self.assertEqual(resumed["number"], 3)
+            self.assertEqual(writer.call_count, 2)
+            self.assertEqual(writer.call_args.args[1:5], ("gh", "pr", "merge", "3"))
+
+    def test_daily_disable_before_tag_creation_or_push(self):
+        commit = self.data_patch()
+        tag, version = "0.15.0", "0.15.1"
+        remote = self.root / ".git" / "remote.git"
+        release.git(self.root, "init", "--bare", str(remote))
+        release.git(self.root, "remote", "add", "origin", str(remote))
+        release.git(self.root, "push", "origin", commit + ":refs/heads/main")
+        state = self.root / ".git" / "receipts"
+        state.mkdir()
+        receipt = dict(weekly.validate_candidate(self.root, commit, tag), status="verified", pr=9)
+        weekly.json_file(state / "publish.json", receipt)
+        with (patch.object(weekly, "published", return_value={"isDraft": False}),
+              patch.object(weekly, "command") as announce):
+            for expected_local in (False, True):
+                checks = iter([True, False] if expected_local else [False])
+                result = weekly.publish(self.root, state, tag, expected=receipt, enabled=lambda: next(checks))
+                self.assertEqual(result["status"], "disabled")
+                self.assertEqual(bool(weekly.git_text(self.root, "tag", "--list", version)), expected_local)
+                self.assertFalse(weekly.git_text(self.root, "ls-remote", "--tags", "origin", "refs/tags/" + version))
+            announce.assert_not_called()
+
+    def test_daily_restart_rejects_a_different_verified_journal(self):
+        from tools import forever_publication as daily
+        commit = self.data_patch()
+        tag, cycle = "0.15.0", "c" * 40
+        verified = dict(weekly.validate_candidate(self.root, commit, tag), status="verified", pr=9)
+        state = self.root / ".git" / "collector"
+        directory = state / "publication"
+        active = dict(verified, cycle=cycle, held=[{"reason": "unavailable"}])
+        daily.save(directory / "active.json", active)
+        # Otherwise valid for the same tree and release. The active merge was a different PR.
+        daily.save(directory / "publish.json", dict(verified, pr=10))
+        release.git(self.root, "tag", verified["version"], commit)
+        with (patch.object(weekly, "fetch_main", return_value=commit),
+              patch.object(daily, "baseline", return_value=tag),
+              patch.object(daily, "controls", return_value={daily.BASELINE: tag, daily.SWITCH: "true"}),
+              patch.object(weekly, "gh_json", return_value={"login": "tester"}),
+              patch.object(weekly, "newest_tag", return_value=verified["version"]),
+              patch.object(weekly, "git_text", return_value=commit),
+              patch.object(weekly, "published", side_effect=lambda root, v: {"isDraft": False}
+                           if v == tag else None),
+              patch.object(weekly, "command") as announce):
+            with self.assertRaisesRegex(ValueError, "journal"):
+                daily.run(self.root, state, "2026-12-23", revision=cycle)
+            announce.assert_not_called()
+            self.assertEqual(daily.load_json(directory / "active.json"), active)
+
+    def test_daily_disable_between_tag_and_announcement_preserves_verified_cycle(self):
+        from tools import forever_publication as daily
+        commit = self.data_patch()
+        tag, cycle = "0.15.0", "c" * 40
+        state = self.root / ".git" / "collector"
+        directory = state / "publication"
+        verified = dict(weekly.validate_candidate(self.root, commit, tag), status="verified", pr=9)
+        active = dict(verified, cycle=cycle, held=[{"reason": "unavailable"}])
+        daily.save(directory / "active.json", active)
+        daily.save(directory / "publish.json", verified)
+        release.git(self.root, "tag", verified["version"], commit)
+        settings = {daily.BASELINE: tag, daily.SWITCH: "true"}
+        records = {tag: {"isDraft": False}}
+        notes = release.blob(self.root, commit, "RELEASE_NOTES.md").decode()
+
+        def published(root, version):
+            if version == verified["version"] and not records.get(version):
+                settings[daily.SWITCH] = "false"
+            return records.get(version)
+
+        def announce(root, *args):
+            self.assertEqual(args[:4], ("gh", "release", "create", verified["version"]))
+            records[verified["version"]] = dict(tagName=verified["version"], isDraft=False, body=notes)
+
+        with (patch.object(weekly, "fetch_main", return_value=commit),
+              patch.object(daily, "baseline", return_value=tag),
+              patch.object(daily, "controls", side_effect=lambda root: settings.copy()),
+              patch.object(weekly, "gh_json", return_value={"login": "tester"}),
+              patch.object(weekly, "newest_tag", return_value=verified["version"]),
+              patch.object(weekly, "git_text", return_value=commit),
+              patch.object(weekly, "published", side_effect=published) as lookup,
+              patch.object(weekly, "command", side_effect=announce) as writer,
+              patch.object(daily.Capture, "get", side_effect=[
+                  (b"OtherBigBiSList-0.15.1.zip BigBiSList-0.15.1.zip.old", {}),
+                  (b'file="BigBiSList-0.15.1.zip"', {"sha256": "proof"})]) as observe):
+            self.assertEqual(daily.run(self.root, state, "2026-12-23", revision=cycle)["status"], "disabled")
+            writer.assert_not_called()
+            observe.assert_not_called()
+            self.assertEqual(daily.load_json(directory / "active.json"), active)
+            settings[daily.SWITCH] = "true"
+            lookup.side_effect = lambda root, version: records.get(version)
+            for status in ("published", "ingested", "unchanged"):
+                self.assertEqual(daily.run(self.root, state, "2026-12-24", revision=cycle)["status"], status)
+            self.assertEqual(writer.call_count, 1)
+            self.assertEqual(observe.call_count, 2)
+            completed = daily.load_json(directory / "queue" / cycle / "complete.json")
+            self.assertEqual(completed["cycle"], cycle)
+            self.assertEqual(completed["held"], active["held"])
+            self.assertEqual(completed["ingestion"], {"sha256": "proof"})
+
+    def test_daily_disable_before_resuming_auto_merge(self):
+        from tools import forever_publication as daily
+        tag, commit, cycle = "0.15.0", "b" * 40, "c" * 40
+        state = self.root / ".git" / "collector"
+        active = state / "publication" / "active.json"
+        submitted = dict(status="submitted", number=1, commit=commit, base=self.base, cycle=cycle)
+        daily.save(active, submitted)
+        settings = {daily.BASELINE: tag, daily.SWITCH: "true"}
+
+        def query(root, *args):
+            if args[0] == "api":
+                return {"login": "tester"}
+            settings.clear()
+            return {"headRefOid": commit, "state": "OPEN", "autoMergeRequest": None}
+
+        with (patch.object(weekly, "fetch_main", return_value=self.base),
+              patch.object(daily, "baseline", return_value=tag),
+              patch.object(daily, "controls", side_effect=lambda root: settings.copy()),
+              patch.object(weekly, "gh_json", side_effect=query),
+              patch.object(weekly, "command") as writer):
+            self.assertEqual(daily.run(self.root, state, "2026-12-23", revision=cycle)["status"], "disabled")
+            self.assertEqual(daily.load_json(active), submitted)
+            writer.assert_not_called()
+
     def test_daily_release_recovery_verifies_merge_before_tagging(self):
         from unittest.mock import patch
         from tools import forever_publication as daily

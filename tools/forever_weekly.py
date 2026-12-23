@@ -567,7 +567,8 @@ def transfer_candidate(root: Path, state: Path, *, restore: bool) -> None:
         release.git(root, "bundle", "create", bundle, BUNDLE_REF, "^" + base)
 
 
-def submit(root: Path, state: Path, baseline: str, today: str, author: str, *, reprepare=True) -> dict:
+def submit(root: Path, state: Path, baseline: str, today: str, author: str, *,
+           reprepare=True, enabled=None) -> dict:
     receipt_path = state / "weekly.json"
     result = load_json(receipt_path)
     if result["status"] != "ready":
@@ -617,9 +618,13 @@ def submit(root: Path, state: Path, baseline: str, today: str, author: str, *, r
                 raise ValueError("The existing data branch differs from the verified patch")
             commit = remote
         else:
+            if enabled is not None and not enabled():
+                return {"status": "disabled"}
             release.git(root, *GIT_AUTH, "push", "origin", f"{commit}:{remote_ref}")
         body = state / "pr.md"
         write_text(body, f"Scripted Forever data refresh for {version}.\n\nVerified from {main} against live-tested {baseline}.\n")
+        if enabled is not None and not enabled():
+            return {"status": "disabled"}
         command(root, "gh", "pr", "create", "--base", "main", "--head", branch, "--title",
                 f"Refresh Forever gear data for {version}", "--body-file", str(body))
         pr = gh_json(root, "pr", "view", branch, "--json", "number,url,headRefOid")
@@ -632,6 +637,8 @@ def submit(root: Path, state: Path, baseline: str, today: str, author: str, *, r
     submitted = {**result, "status": "submitted", "commit": commit, "pr": pr["url"], "number": pr["number"]}
     if not reprepare:
         json_file(receipt_path, submitted)
+    if enabled is not None and not enabled():
+        return {"status": "disabled"}
     command(root, "gh", "pr", "merge", str(pr["number"]), "--auto", "--squash", "--match-head-commit", commit)
     return submitted
 
@@ -673,8 +680,10 @@ def verify_merge(root: Path, state: Path, commit: str, baseline: str, repository
     return {**result, "status": "verified", "pr": pull["number"]}
 
 
-def publish(root: Path, state: Path, baseline: str) -> dict:
+def publish(root: Path, state: Path, baseline: str, *, expected=None, enabled=None) -> dict:
     receipt = load_json(state / "publish.json")
+    if expected is not None and receipt != expected:
+        raise ValueError("Publication journal disagrees with the verified merge")
     if receipt["status"] != "verified":
         raise ValueError("Publishing requires a clean-commit full verification receipt")
     sha = checked_sha(receipt["commit"])
@@ -698,16 +707,22 @@ def publish(root: Path, state: Path, baseline: str) -> dict:
         try:
             local = release.tag_commit(root, version)
         except subprocess.CalledProcessError:
+            if enabled is not None and not enabled():
+                return {"status": "disabled"}
             release.git(root, *BOT, "tag", "-a", version, sha, "-m", f"Big BiS List {version}")
         else:
             if local != sha:
                 raise ValueError("A local release tag names a different commit")
+        if enabled is not None and not enabled():
+            return {"status": "disabled"}
         release.git(root, *GIT_AUTH, "push", "origin", f"{ref}:{ref}")
     notes = release.blob(root, sha, "RELEASE_NOTES.md").decode()
     existing = published(root, version)
     if existing is None:
         note_path = state / "release-notes.md"
         write_text(note_path, notes)
+        if enabled is not None and not enabled():
+            return {"status": "disabled"}
         command(root, "gh", "release", "create", version, "--verify-tag", "--title", version,
                 "--notes-file", str(note_path))
         existing = published(root, version)
