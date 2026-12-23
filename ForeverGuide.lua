@@ -1384,6 +1384,10 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Worn-slot grade selection changed. The catalog and all nine packed
+    -- class sections match c3973976, which uses the same cache identity.
+    ["9e0251cb406bab0d9ca7ebdbee9763a690ba86301d27dfc3656247995059fd8d"] =
+        "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a",
     -- Plan 39 changes the raid route lookup in DataIndex. Both packed bodies
     -- are byte-identical to 3a8c6f9e after the header and generation guard.
     ["acf1c8d077237cf6afab422a7a164168d11ffadd1b2bfd45aef38121523e5e0e"] =

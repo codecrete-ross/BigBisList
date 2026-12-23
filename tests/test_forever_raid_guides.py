@@ -355,6 +355,51 @@ ui.checkUpgradesButton:Click(); H.settle()
 assert(not scope.job)
 """, setup)
 
+    def test_raid_scores_survive_presentation_and_route_revision(self):
+        # 71619, prior published pack. Restore the verdict with the current
+        # compiler and source index, never across a client or scoring change.
+        setup = guide.SETUP.replace("level, worn = 49", "level, worn = 60")
+        setup += """
+GetBuildInfo = function() return "1.60.1", "71619" end
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", "Protection", "raid-1", "By Slot")
+local function show()
+    ui:Open(); H.settle()
+    return assert(ui.currentWorkspaceTarget.request.upgradeScope)
+end
+"""
+        run = preparation.ForeverPreparationTests.lua_run
+        saved = run(self, """
+BigBiSListData.guide_index.generation = "acf1c8d077237cf6afab422a7a164168d11ffadd1b2bfd45aef38121523e5e0e"
+BigBiSListData.runtime_indexes.discovery_revision = "b2c4f630530a8ef657b39b22cc9d7b8abe36f85c256067816d433b0c01c2b2cf"
+BigBiSListData.published_gear.signature = "2855d5a6c399e1d9198193f872e88636ab029cee20bca7f27731275d920cff2d"
+BigBiSListData.published_gear.comparison_signature = "52db78698cb63a714074ae9f55bc9ddf6629bac880c8bb93860c6ddb8ed418e2"
+local scope = show()
+ui.checkUpgradesButton:Click(); H.settle()
+assert(scope.results["13177"].delta > 0)
+assert(addon:GetCharacterDB().guideComparisons.views[scope.key])
+""" + preparation.SERIALIZE, setup)
+        restore = "addon:GetCharacterDB().guideComparisons = " + saved + chr(10)
+        run(self, restore + """
+local compare = rating.CompareTooltipItem
+rating.CompareTooltipItem = function(self, context, candidate, ...)
+    assert(candidate.key ~= "13177", "already checked this item")
+    return compare(self, context, candidate, ...)
+end
+local scope = show()
+assert(scope.results["13177"] and scope.results["13177"].delta > 0, "lost source-only result")
+assert(scope.facts == BigBiSListData.runtime_indexes.discovery_revision)
+ui.checkUpgradesButton:Click(); H.settle()
+assert(not scope.job)
+""", setup)
+        for change in ('BigBiSListData.guide_index.generation = "unrecognized"',
+                       'GetBuildInfo = function() return "1.60.1", "71427" end',
+                       'addon.ForeverScoring.adviceModelRevision = "changed"'):
+            with self.subTest(change=change):
+                run(self, restore + change + """
+assert(not show().results["13177"], "restored an incompatible verdict")
+""", setup)
+
     def test_resume_partial_results_in_a_fresh_process(self):
         run = preparation.ForeverPreparationTests.lua_run
         setup = guide.SETUP.replace("level, worn = 49", "level, worn = 60")
