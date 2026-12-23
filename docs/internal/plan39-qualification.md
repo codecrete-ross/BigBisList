@@ -223,3 +223,21 @@ payouts and further searches remain separate obligations.
 Use Git paths for all three guide snapshot keys on every host. Keep native
 filesystem separators out of the release allowlist. Check the updater keys
 with both Windows and POSIX paths before testing the release gate.
+
+## Route order and offscreen comparison controls
+
+A paired source needs the same faction choice on the list, in the inspector,
+on Wishlist, in Compare and in a short tooltip. Retain both alternatives and
+rank verified sources first. The preferred line comes from the structured
+faction field. A search for one seller must use that seller's path. A copy
+of both seller names in the publisher's summary cannot satisfy that search.
+Keep shared standings only where the wording groups the factions. A price,
+standing or access check on one branch never grants a fact on another.
+
+Run the raid source replay in separate Alliance and Horde processes. Check
+the first list label and Wishlist route for 13965 and 19325, then search
+for the other seller. The Soulforge replay activates the actual source cell
+for 22091 and checks the item and acquisition scroll position. The crowded
+keyboard replay follows every remaining ring candidate and returns over the
+viewport boundary, then checks nested Escape through the original selection.
+Native keyboard delivery and rendering still need player verification.

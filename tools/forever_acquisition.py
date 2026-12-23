@@ -108,7 +108,13 @@ def actor_details(text, actors, zones, zone):
             side = next(iter(sides)) if len(sides) == 1 else None
         locations = [z for z in zones if z.casefold() in tail.casefold()]
         area = locations[0] if len(locations)==1 else zone
-        levels = {s.title() for s in STANDING.findall(tail)}
+        # In "Exalted with A Honored with B", the second prefix belongs
+        # to the next link, even when no punctuation separates the two.
+        prefix = STANDING.pattern + r"\s+with\s+(?:The\s+)?$"
+        levels = {s.title() for s in STANDING.findall(re.sub(prefix, "", tail, flags=re.I))}
+        before = re.search(prefix, text[:offsets[i][0]], re.I)
+        if before:
+            levels.add(before[1].title())
         details.append(clean(side=side, zone=area, standing=next(iter(levels)) if len(levels)==1 else shared))
     return details
 
@@ -185,7 +191,16 @@ def cell(text, links):
         actors = sorted(((s,f) for f,s in FACTIONS if f.casefold() in text.casefold()),
                         key=lambda pair: text.casefold().find(pair[1].casefold()))
         details = actor_details(text,actors,zones,zone)
-        factions = [clean(method="reputation", faction=f, standing=extra.get("standing") or reputation, side=s)
+        # A leading "Exalted with A / B" or joint "A B Exalted" applies
+        # to both factions. A single named branch never fills its neighbor.
+        shared = reputation if len(actors) == 1 else None
+        if len(actors) > 1 and reputation:
+            group = r"(?:The )?" + r"(?:\s*(?:/|and|or|-)?\s+(?:The )?)".join(
+                re.escape(label) for _,label in actors)
+            level = re.escape(reputation)
+            if re.fullmatch(rf"(?:{level}\s+with\s+{group}|{group}\s+(?:{level}|\({level}\)))(?:\s+\(.*\)|\s+Vendor:)?",text,re.I):
+                shared = reputation
+        factions = [clean(method="reputation", faction=f, standing=extra.get("standing") or shared, side=s)
                     for (s,f),extra in zip(actors,details)]
         return factions or [clean(method="reputation", standing=reputation, zone=zone, side=side)]
     if re.search(r"\bpvp\b", text,re.I):
@@ -492,7 +507,7 @@ def build(root, snapshot, catalog, tier, guides, records):
             if origin == "archive" and key not in records and key not in guides["items"]:
                 row = catalog["assertions"][key]
                 records[key] = [row["name"],row["slot"],row["quality"],False,"item:"+key,label(f)]
-    index, checked = {}, {}
+    index, checked, preferred = {}, {}, {}
     for key,rows in sorted(facts.items()):
         if not rows or key.split(":")[0] in tier["quarantine"]:
             continue
@@ -525,13 +540,15 @@ def build(root, snapshot, catalog, tier, guides, records):
         holds[key] = [json.loads(s) for s in sorted({json.dumps(h,sort_keys=True) for h in holds[key]})]
         # Only use an exact previously verified actor to refine a generic NPC.
         prior = guides["routes"].get(key, [])
-        lines, paths = [], []
+        lines, paths, affiliations = [], [], {}
         for f in sorted(resolved,key=lambda x:(not grant(x),bool(missing(x)),not x.get("name"))):
             if any(isinstance(v,str) and not name(v) for v in f.values()):
                 raise ValueError("Invalid source field")
             detail = missing(f)
             text = label(f)
             lines.append(text + (" · " + detail if detail else ""))
+            if f.get("side"):
+                affiliations[lines[-1]] = f["side"]
             if key not in guides["items"] and key not in catalog["items"]:
                 continue
             if any(matches_source(f,p["source"]["primary_source"]) for p in prior):
@@ -545,7 +562,7 @@ def build(root, snapshot, catalog, tier, guides, records):
             paths.append(clean(verified=confirmed, new=is_raid and confirmed, method=kind,
                                encounter=f.get("name") or f.get("profession") or LABELS[f["method"]],
                                activity=f.get("zone") or LABELS[f["method"]], reputation=f.get("faction"),
-                               description=lines[-1], wowhead=True))
+                               description=lines[-1], side=f.get("side"), wowhead=True))
         paths.sort(key=lambda p:not p["verified"])
         if paths:
             guides["routes"].setdefault(key,[]).extend(paths)
@@ -554,7 +571,15 @@ def build(root, snapshot, catalog, tier, guides, records):
                 lines.append("Conflicting " + field + " · Check source")
         if lines:
             index[key] = list(dict.fromkeys(lines))
+            first = affiliations.get(index[key][0])
+            if first:
+                for position, line in enumerate(index[key], 1):
+                    side = affiliations.get(line)
+                    if side and side != first:
+                        preferred[key] = {side:position}
+                        break
     tier["sourceFacts"] = index
+    tier["sourcePreference"] = preferred
     for key, paths in guides["routes"].items():
         # Acquisition status is not access. Keep the independent set ledger untouched.
         if key in records and key not in tier["tokens"] and key not in tier["quarantine"] and any(

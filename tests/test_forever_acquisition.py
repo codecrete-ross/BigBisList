@@ -52,6 +52,21 @@ class Sources(unittest.TestCase):
         sources = grants.cell("Frostwolf Clan (Horde) Honored, Stormpike Guard (Alliance) Exalted",[])
         self.assertEqual({r["side"]:r["standing"] for r in sources},{"Horde":"Honored","Alliance":"Exalted"})
 
+    def test_standing_attaches_to_the_named_faction_only(self):
+        def standing(text):
+            return {f["side"]:f.get("standing") for f in grants.cell(text,[])}
+        self.assertEqual(standing("Frostwolf Clan (Horde) Honored, Stormpike Guard (Alliance)"),
+                         {"Horde":"Honored","Alliance":None})
+        self.assertEqual(standing("Frostwolf Clan (Horde), Stormpike Guard (Alliance) Honored"),
+                         {"Horde":None,"Alliance":"Honored"})
+        self.assertEqual(standing("Exalted with The Defilers Honored with The League of Arathor"),
+                         {"Horde":"Exalted","Alliance":"Honored"})
+        for shared in ("Exalted with Stormpike Guard / Frostwolf Clan",
+                       "Frostwolf Clan Stormpike Guard Exalted",
+                       "Frostwolf Clan / Stormpike Guard (Exalted)",
+                       "Stormpike Guard (Alliance): Requires Exalted, Frostwolf Clan (Horde): Requires Exalted,"):
+            self.assertEqual(standing(shared), {"Alliance":"Exalted","Horde":"Exalted"})
+
     def test_database_relations_all_categories(self):
         for rel, typ, method in (("drops","npc","drop"),("sells","npc","vendor"),("creates","spell","crafted"),
                                  ("reward_choice","quest","quest"),("rewards","quest","quest"),("contains","object","container")):

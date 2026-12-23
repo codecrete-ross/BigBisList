@@ -165,6 +165,46 @@ for key, actor in pairs({[11662]="Ok'thor the Breaker",[11735]="Hurley Blackbrea
 end
 """)
 
+    def test_raid_sources_follow_the_player_after_route_filters(self):
+        for faction in ("Alliance", "Horde"):
+            setup = guide.SETUP.replace("level, worn = 49", "level, worn = 60")
+            setup = setup.replace("Paladin", "Warrior").replace("PALADIN", "WARRIOR").replace("Retribution", "Fury")
+            if faction == "Horde":
+                setup = setup.replace("Alliance","Horde").replace("Human","Orc").replace("HUMAN","ORC")
+            self.lua_run(r"""
+local side=addon:GetPlayerFactionName()
+assert(side=="%s" and side==UnitFactionGroup("player"))
+addon:SetContentMode("endgame")
+addon:SetSelection("Warrior","Fury","raid-1","By Slot")
+ui:Open(); H.settle()
+ui:ChooseRaidGuide("Wowhead","slots")
+local function lookup(key,query)
+    ui:ClearFilters()
+    ui:SetFilter("search",query or key); H.settle()
+    for _,entry in ipairs((ui.renderModel.sourceModel or ui.renderModel).entries) do
+        if entry.data and entry.data.stat_identity==key then return entry.data end
+    end
+    error("Missing Tier 1 identity "..key)
+end
+do
+    local expected = side=="Alliance" and "General Drakkisath's Demise" or "For The Horde!"
+    local seller = side=="Alliance" and "Gaelden Hammersmith" or "Grunnda Wolfheart"
+    for key,name in pairs({["13965"]=expected,["19325"]=seller}) do
+        local row=lookup(key)
+        local source=ui:GetRowAcquisitionDisplay(row)
+        assert(source:find(name,1,true),"List showed "..source.." for "..side)
+        assert(row.discoveryRoute:match("^[^\n]+"):find(name,1,true),row.discoveryRoute)
+        local saved={item_id=tonumber(key),item_link="item:"..key}
+        ui:ApplyRaidWishlist({saved},ui:GetSelection())
+        assert(saved.discoveryRoute:match("^[^\n]+"):find(name,1,true),saved.discoveryRoute)
+        assert(not addon:RaidAccessOptions(row.raidRoute))
+    end
+    local other = side=="Alliance" and "Grunnda Wolfheart" or "Gaelden Hammersmith"
+    local row=lookup("19325",other)
+    assert(row.raidRoute.encounter==other, "Explicit source filter was ignored: "..tostring(ui:GetFilters().search).." / "..row.discoveryRoute)
+end
+""" % faction, setup)
+
     def test_soulforge_tooltip_recycled_across_identities(self):
         from tests.test_forever_tooltips import ForeverTooltipTests
         ForeverTooltipTests.setUpClass()
@@ -216,8 +256,17 @@ assert(read():find("Take Lightforge Helm and Lightforge Breastplate to Deliana i
 assert(read():find("Soulforge Breastplate") and read():find("Soulforge Helm"))
 assert(not ui:AcquisitionBrief(226997, "item:226997"):find("Deliana"))
 assert(not ui:AcquisitionBrief(22091, "item:226997"))
-ui:ShowInspectorFor(22091,helm,"phase"); H.settle()
-assert(ui.detailsOffsets.route==0, "source shortcut skipped the selected acquisition")
+local source
+for _,frame in ipairs(ui.activeRenderFrames) do
+    if frame.boundData and frame.boundData.item_id==22091 then
+        source=frame.cellHovers.acquisition or frame.cellHovers.source
+    end
+end
+assert(source and source:IsVisible(),"Soulforge Helm has no clickable source")
+source:GetScript("OnMouseUp")(source,"LeftButton"); H.settle()
+assert(ui:IsInspectorVisible() and ui.detailsCompareButton.boundData.item_id==22091)
+assert(ui.detailsOffsets.route==0 and ui.detailsScroll:GetVerticalScroll()==0,
+    "source shortcut skipped the selected acquisition")
 assert(ui.detailsWidgetPools.text[1].title:GetText()=="Acquisition")
 ui.detailsBackButton:Click(); H.settle()
 rows = search("Soulforge Helm")

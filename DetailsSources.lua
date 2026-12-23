@@ -420,6 +420,20 @@ function UI:GetAcquisitionQuestProgress(source)
     return nextQuest, progress
 end
 
+-- Only the compiler knows which qualifier belongs to this occurrence.
+-- Leave the stored lines unchanged for other characters and list filters.
+function UI:AcquisitionLines(tier, key)
+    local lines = tier and tier.sourceFacts and tier.sourceFacts[key]
+    local preference = tier and tier.sourcePreference and tier.sourcePreference[key]
+    local first = preference and preference[addon:GetPlayerFactionName()]
+    if not first or not lines or not lines[first] then return lines end
+    local ordered = {lines[first]}
+    for i,line in ipairs(lines) do
+        if i ~= first then ordered[#ordered+1] = line end
+    end
+    return ordered
+end
+
 -- This is display evidence only. Never infer completion from ownership, an
 -- identically named item, a publisher grade or a missing quest-log result.
 function UI:AcquisitionBrief(itemId, link, compact)
@@ -431,32 +445,17 @@ function UI:AcquisitionBrief(itemId, link, compact)
     if link then key = addon.ForeverGearRating:NormalizeLink(itemId, link) end
     if not key or tier.quarantine[tostring(itemId)] then return end
     local item = items and items[key]
-    local lines = tier.sourceFacts and tier.sourceFacts[key]
+    local lines = self:AcquisitionLines(tier, key)
     if not item or not item.turn_in and not item.held then
         if not lines or not lines[1] then return end
-        local first, warning = 1, nil
-        if #lines > 1 then
-            -- The emitted side is a separate field. It can choose the
-            -- display order, never eligibility or the route used to score.
-            local side = addon:GetPlayerFactionName()
-            local other = side == "Horde" and "Alliance" or side == "Alliance" and "Horde"
-            local function hasSide(line, value)
-                return (line .. " · "):find(" · " .. value .. " · ",1,true)
-            end
-            local prefer = other and hasSide(lines[1],other)
-            for i,line in ipairs(lines) do
-                if prefer and hasSide(line,side) then first,prefer = i,false end
-                if not warning and line:find("^Conflicting ") then warning = line end
-            end
-        end
-        local result = "Wowhead · " .. lines[first]
+        local result = "Wowhead · " .. lines[1]
         if compact then
-            if warning and warning ~= lines[first] then result = result .. "\n" .. warning end
+            for i=2,#lines do
+                if lines[i]:find("^Conflicting ") then return result .. "\n" .. lines[i] end
+            end
             return result
         end
-        for i,line in ipairs(lines) do
-            if i ~= first then result = result .. "\n" .. line end
-        end
+        for i=2,#lines do result = result .. "\n" .. lines[i] end
         return result, true
     end
     if item.held then return item.held .. " · Item " .. key .. " · Set " .. item.set_id end

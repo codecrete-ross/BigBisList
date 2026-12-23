@@ -4943,6 +4943,8 @@ function UI:StartBrowseFocus()
                 end
             elseif group=="compare" then
                 add(UI.comparisonBackButton,"return","Back to Details")
+                add(UI.comparisonPrev,"earlier","Earlier phase columns")
+                add(UI.comparisonNext,"later","Later phase columns")
                 local function comparison(rows,pinned)
                     local scroll = UI.comparisonScroll
                     for _,row in ipairs(rows or {}) do
@@ -4982,6 +4984,34 @@ function UI:StartBrowseFocus()
             end
             return list
         end
+        -- Compare recycles rows, including the ones at both viewport edges.
+        -- Move to the adjacent model entry before looking up the rebound frame.
+        local function scrollComparison(current, move)
+            local entries = UI.slotComparison.entries
+            local scroll = UI.comparisonScroll
+            local height = scroll:GetHeight()
+            for i,entry in ipairs(entries) do
+                if entry.data == current then
+                    for j=i+move,move>0 and #entries or 1,move do
+                        local nextEntry = entries[j]
+                        local data = nextEntry.data
+                        if nextEntry.kind=="row" and data and data.item_id then
+                            local id = UI:GetRowKey(data,"comparison")
+                            if not id or height < nextEntry.height then return end
+                            local offset = scroll:GetVerticalScroll()
+                            local target = math.max(nextEntry.top+nextEntry.height-height,math.min(offset,nextEntry.top))
+                            target = math.max(0,math.min(target,scroll:GetVerticalScrollRange()))
+                            if math.abs(target-offset)<.5 then return end
+                            focus.key = "candidate/"..id
+                            -- OnVerticalScroll binds the rows and restores focus.
+                            scroll:SetVerticalScroll(target)
+                            return true
+                        end
+                    end
+                    return
+                end
+            end
+        end
         function focus:Resolve(move)
             if not self:HasFocus() or not self.group then return end
             if self.context~=UI:GetNavigationContextKey() or UI.settingsSelection then self:Leave(); return end
@@ -5007,6 +5037,11 @@ function UI:StartBrowseFocus()
                 self:Leave()
                 if UI.searchBox:IsVisible() then UI.searchBox:SetFocus() end
                 return
+            end
+            if self.group=="compare" and move and move~=0 and index and self.key:match("^candidate/") then
+                local adjacent = list[index+move]
+                if (not adjacent or not adjacent.key:match("^candidate/"))
+                    and scrollComparison(list[index].frame.comparisonData, move) then return end
             end
             index=index or ancestor or first or 1
             if self.pageMove then
@@ -6552,7 +6587,7 @@ function UI:GetRowAcquisitionDisplay(data)
         if BigBiSList.isForever and (source == "Unknown" or source == "Unconfirmed" or source == "Unknown loot") then
             local tier = BigBiSListData.runtime_indexes.raid
             local key = rawget(data,"stat_identity") or rawget(data,"variant_id") or tostring(data.item_id)
-            local facts = tier and tier.sourceFacts and tier.sourceFacts[key]
+            local facts = self:AcquisitionLines(tier, key)
             if facts then source = facts[1] end
         end
         if display.future and display.acquisition_phase then

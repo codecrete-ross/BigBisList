@@ -1819,7 +1819,7 @@ local function catalogRows(context, search, checkpoint)
             if record then
                 row.discoveryPending, row.discoveryRoute = record[4], record[6]
                 local tier = BigBiSListData.runtime_indexes.raid
-                local facts = tier and tier.sourceFacts and tier.sourceFacts[key]
+                local facts = UI:AcquisitionLines(tier, key)
                 if facts then row.discoveryRoute = table.concat(facts, "\n") end
             end
             rows[#rows + 1] = row
@@ -4666,6 +4666,28 @@ local function raidRoute(route)
     return table.concat(parts, " · ")
 end
 
+-- Stable order within each evidence level. A matching seller or quest
+-- remains first only if it also passes the active source filters.
+local function playerRaidPaths(paths, side)
+    if not paths[2] or not side then return paths end
+    local matching = false
+    for _,route in ipairs(paths) do
+        if route.side == side then matching = true; break end
+    end
+    if not matching then return paths end
+    local ordered = {}
+    for _,verified in ipairs({true,false}) do
+        for _,same in ipairs({true,false}) do
+            for _,route in ipairs(paths) do
+                if (route.verified == true) == verified and (route.side == side) == same then
+                    ordered[#ordered+1] = route
+                end
+            end
+        end
+    end
+    return ordered
+end
+
 local function tierRow(key, selection, route, pending, description)
     local indexes = BigBiSListData.runtime_indexes
     local record = indexes.discovery[key]
@@ -4799,7 +4821,7 @@ function UI:BindRaidClaim(row, claim, page)
     row.raidGuideText = addon:RaidGuideLabel(claim, confirmed)
     if not confirmed then
         local tier = BigBiSListData.runtime_indexes.raid
-        local facts = tier.sourceFacts and tier.sourceFacts[row.stat_identity]
+        local facts = self:AcquisitionLines(tier, row.stat_identity)
         row.acquisition_display.source_label = row.raidRoute and row.raidRoute.wowhead and row.raidRoute.encounter
             or facts and facts[1] or "Unconfirmed"
     end
@@ -4870,7 +4892,7 @@ function UI:ApplyRaidWishlist(rows, selection)
             self:GetBisPurpose(selection), addon:GetPlayerFactionName())
         local reviewed = indexes.raid.acquisitions and indexes.raid.acquisitions[key]
         if record or claim or reviewed then
-            local lines, paths = {}, addon:RaidAcquisitionPaths(key)
+            local lines, paths = {}, playerRaidPaths(addon:RaidAcquisitionPaths(key), addon:GetPlayerFactionName())
             if reviewed and reviewed.held then lines[1] = reviewed.held end
             for _, route in ipairs(paths) do
                 lines[#lines + 1] = (route.verified and "" or "Provisional · ") .. raidRoute(route)
@@ -4947,7 +4969,7 @@ function UI:RaidComparisonRows(state)
         for key in pairs(addon:RaidGuideClaims(state.class, state.spec)) do
             local claim = addon:RaidGuidePick(state.class, state.spec, key, nil, outfit and outfit.number, self:GetBisPurpose(state), addon:GetPlayerFactionName())
             if claim and claim.slot == state.slot then
-                local route = addon:RaidAcquisitionPaths(key)[1]
+                local route = playerRaidPaths(addon:RaidAcquisitionPaths(key), addon:GetPlayerFactionName())[1]
                 local row = tierRow(key, state, route, not addon:RaidConfirmed(key), route and raidRoute(route) or "Acquisition unconfirmed")
                 self:BindRaidClaim(row, claim, page)
                 if row then candidates[#candidates+1] = selectedRoute(row) end
@@ -5048,8 +5070,11 @@ function UI:RenderRaidTier(selection, filters)
                 if rating:NormalizeLink(tonumber(link:match("%d+")), link) ~= row.stat_identity then return false end
             elseif tonumber(search) then
                 if tonumber(search) ~= row.item_id then return false end
-            elseif not (row.name .. " " .. row.discoveryRoute):lower():find(search, 1, true) then
-                return false
+            else
+                -- A publisher may list both sellers on the claim. Keep a
+                -- seller search on the same path as the other facets.
+                local summary = row.raidRoute and row.source_summary or row.discoveryRoute
+                if not (row.name .. " " .. summary):lower():find(search, 1, true) then return false end
             end
         end
         if any(filters.slots) and not filters.slots[row.slot] then
@@ -5168,8 +5193,9 @@ function UI:RenderRaidTier(selection, filters)
                 end
             end
         end
+        local side = filters.faction or addon:GetPlayerFactionName()
         for _, key in ipairs(keys(paths)) do
-            for _, route in ipairs(paths[key]) do
+            for _, route in ipairs(playerRaidPaths(paths[key], side)) do
                 local reference = references[key]
                 local reviewed = tier.acquisitions and tier.acquisitions[key]
                 local row = tierRow(key, selection, route or nil, not route or not route.verified,

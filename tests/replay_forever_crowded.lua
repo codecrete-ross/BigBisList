@@ -173,6 +173,31 @@ return function(H, ui, addon, rating, mode)
     keys:GetScript("OnEnterPressed")(keys); H.settle()
     assert(ui.slotComparison.reference.slotKey=="Finger0")
     local candidateKey = advance("candidate/")
+    local scroll=ui.comparisonScroll
+    local function current()
+        local choice=assert(keys:Resolve())
+        assert(choice.frame:IsVisible() and choice.key==keys.key and keys.mark:IsVisible())
+        return choice.frame.comparisonData
+    end
+    local candidates, index = {}, nil
+    for _,entry in ipairs(ui.slotComparison.entries) do
+        if entry.kind=="row" and entry.data.item_id then
+            candidates[#candidates+1]=entry.data
+            if entry.data==current() then index=#candidates end
+        end
+    end
+    assert(index and scroll:GetVerticalScrollRange()>0 and #candidates>1,"Expected an overflowing Ring comparison")
+    local initial=scroll:GetVerticalScroll()
+    for i=index+1,#candidates do
+        keys:GetScript("OnTabPressed")(keys); H.settle()
+        assert(current()==candidates[i],"Tab missed candidate "..i.." / "..#candidates)
+    end
+    assert(scroll:GetVerticalScroll()>initial,"Compare focus wrapped before the last candidate")
+    for i=#candidates-1,index,-1 do
+        keys:GetScript("OnKeyDown")(keys,"UP"); H.settle()
+        assert(current()==candidates[i],"Up missed candidate "..i)
+    end
+    assert(keys.key==candidateKey)
     keys:GetScript("OnEnterPressed")(keys); H.settle()
     assert(ui.slotComparison.detailsOpen and keys.group=="details" and keys.key=="Back")
     keys:GetScript("OnEscapePressed")(keys); H.settle()
