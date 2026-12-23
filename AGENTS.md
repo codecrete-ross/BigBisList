@@ -21,6 +21,13 @@ completion criteria for player-facing plans and reviews.
   criteria, the repository working directory, branch and starting commit, and
   a link back to the originating planning chat. The same implementation chat
   owns every phase, follow-up fix, test, verification and CI run for that plan.
+- Verify [complete plan handoffs and visual review](docs/internal/adr/2026-12-23-complete-plan-handoffs-and-visual-review.md).
+  Send every approved specification and later decision to its owner. Check
+  the exact prompt, references and returned recipient. Require the owner's
+  acknowledgement and evidence or an explicit gap for each requirement.
+  For a redesign, show the populated candidate beside the original and get
+  the player's approval before replacing the installed addon. Keep other
+  work moving. Installation and gameplay acceptance remain separate.
 - Push commits for approved work to the project's development branches on
   the public `codecrete-ross/BigBisList` repository as part of implementation
   and CI. The user has given [standing approval for these pushes](docs/internal/adr/2026-12-04-development-branch-pushes.md),

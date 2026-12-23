@@ -10,6 +10,8 @@ The [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=loc
 4. All implementation phases, follow-up fixes, tests, verification and CI follow-through belong to that same implementation chat. The planning chat does not monitor it.
 5. When execution ends, the implementation chat sends its report directly to the originating chat using `send_message_to_thread`. Include what landed, what was verified locally and live, anything incomplete, deferred or blocked and the reasons, plus relevant commits, PRs and evidence. Record pending player acceptance explicitly when applicable. The planning chat carries the report into the [implementation status record](status.md) and subsequent plans.
 
+Use the [complete handoff and visual review procedure](../adr/2026-12-23-complete-plan-handoffs-and-visual-review.md) for each approval and revision. Planning checks the exact text, attachments and returned recipient. The registered owner acknowledges the full brief and reports evidence or gaps for each requirement. Show populated redesigns to the player for approval before installation.
+
 Record material decisions or reversals in an ADR with the date, affected plans, decision and rationale. Link the ADR from the status record so future readers can trace changes from the original approval. [Governance decision](../adr/2026-11-29-implementation-chats.md)
 
 ## Archived approvals
