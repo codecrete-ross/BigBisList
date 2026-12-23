@@ -43,6 +43,9 @@ def check_inputs():
     for row in output("git", "ls-files", "--stage", "-z").split("\0"):
         if row and not row.startswith("160000 "):
             resident(ROOT / row.split("\t", 1)[1])
+    # Resolve the same test selection as FullData before reserving hosted workers.
+    # Run in a fresh process so discovery cannot alter the coordinator environment.
+    output(sys.executable, "-B", "-m", "tests.forever_release_suite", "--list")
 
 
 def output(*args):

@@ -12,7 +12,7 @@ from tools.forever_regression import TimingThresholdMiss
 
 
 SHARED_MODULES = frozenset({
-    "test_project_io", "test_release_notes", "test_ui_widgets",
+    "test_project_io", "test_release_notes", "test_ui_widgets", "test_verify_plan_brief",
 })
 
 # These older modules use Anniversary data, fixtures or client entry points.

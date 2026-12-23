@@ -35,9 +35,15 @@ if (-not ($FullData -and $LocalForeverPrerelease -and $Flavor -eq 'forever')) { 
 
     def test_residency_checks_files_and_ignores_gitlinks(self):
         index = "100644 a 0\tname with spaces\x00160000 b 0\tvendor/pin\x00"
-        with patch.object(q, "output", return_value=index), patch.object(q, "resident") as check:
+        with patch.object(q, "output", side_effect=[index, "listed"]) as invoke, patch.object(q, "resident") as check:
             q.check_inputs()
             check.assert_called_once_with(q.ROOT / "name with spaces")
+            invoke.assert_called_with(sys.executable, "-B", "-m", "tests.forever_release_suite", "--list")
+
+    def test_unclassified_suite_stops_before_staging(self):
+        failure = subprocess.CalledProcessError(1, "tests.forever_release_suite")
+        with patch.object(q, "output", side_effect=["", failure]), self.assertRaises(subprocess.CalledProcessError):
+            q.check_inputs()
 
     def test_three_concurrent_resources_and_exclusive_mac(self):
         overlap = Barrier(3, timeout=5)
