@@ -578,6 +578,42 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
     if #block.rows > 0 then return block end
 end
 
+-- Compact set changes describe a physical swap. Only share a warning
+-- across roles when we can name both exact copies and the slot. Leave
+-- composite swaps and projections attached to their original verdicts.
+local function compactSetNotes(tooltip)
+    local nextLine, seen = #tooltip.lines + 1
+    return function(trace, reverse, text, family)
+        local from, to, slot
+        for key, old in pairs(trace.before) do
+            if old ~= trace.after[key] then
+                if slot then return end
+                slot, from, to = key, old, trace.after[key]
+            end
+        end
+        if not from or not to or not from.item_link or not to.item_link then return end
+        for key in pairs(trace.after) do if not trace.before[key] then return end end
+        if reverse then from, to = to, from end
+        local named = reverse and to or from
+        local name = named.facts and named.facts.name or named.name
+        if not name then return end
+        local key = table.concat({slot, from.item_link, to.item_link, family or "", text}, "\031")
+        if seen and seen[key] then return true end
+        seen = seen or {}
+        seen[key] = true
+        local lead = (reverse and "With " or "Replacing ") .. name
+        local count = #tooltip.lines
+        tooltip:AddLine(family and text or lead .. " · " .. text, 1, .82, .4, true)
+        if not tooltip.lines.unreadable and #tooltip.lines == count + 1 then
+            -- Keep the authored acquisition and native lines ahead of this
+            -- note, outside the colored per-purpose groups.
+            table.insert(tooltip.lines, nextLine, table.remove(tooltip.lines))
+            nextLine = nextLine + 1
+        end
+        return true
+    end
+end
+
 local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded, prepared, step)
     local blocks, bySpec = {}, {}
     for _, row in ipairs(statBlock and statBlock.rows or {}) do
@@ -605,6 +641,7 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
         end
     end
     local widgets, rating = BigBiSList.Widgets, BigBiSList.ForeverGearRating
+    local shared = not expanded and statBlock and compactSetNotes(tooltip)
     for _, row in ipairs(blocks) do
         if step then step() end
         local spec = row.class == selection.class and row.spec or row.class .. " " .. row.spec
@@ -625,7 +662,7 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
                 end
             end
             if guideRank or statBlock.extraCopy then tooltip:AddLine(statBlock.extraCopy and "  Additional copy" or "  Your gear", .86, .89, .95, false) end
-            widgets:AddPurposeRows(tooltip, row.result, row.view, expanded, advisory, step)
+            widgets:AddPurposeRows(tooltip, row.result, row.view, expanded, advisory, step, shared)
             if row.view and row.view.requirement then tooltip:AddLine(row.view.requirement, 0.76, 0.8, 0.86, false) end
             local choice = row.assessment or row
             local offer = statBlock and statBlock.offer

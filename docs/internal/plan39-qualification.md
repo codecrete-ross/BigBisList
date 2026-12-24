@@ -241,3 +241,33 @@ for 22091 and checks the item and acquisition scroll position. The crowded
 keyboard replay follows every remaining ring candidate and returns over the
 viewport boundary, then checks nested Escape through the original selection.
 Native keyboard delivery and rendering still need player verification.
+
+## Selection and set effects
+
+The full Protection opening replay follows the ranked list through the
+physical Ring 2 shortcut, an upgrade check, both purposes, item hover,
+Details, Compare, Wishlist, My Gear and Clear all. Check the selected copy,
+the actual replacement and an explicit comparison baseline independently.
+Missing estimates have no numeric value. The held source on the top helmet
+cannot change the publisher's position or grant access to that item.
+
+The equipment advice replays exercise Soulforge Bracers 22088 and 226970,
+a mixed family, and a stationary pointer over Spike Crested Bracers. Check
+seven to six pieces separately from six to five. The compact tooltip names
+the exact swap before its verdicts. A shared warning requires a single
+changed slot and both links. Keep distinct swaps separate. Alt retains the
+full per-purpose explanation. Restoring owned advice from formats 5 and 6
+must retain validated decisions without drawing obsolete set text or
+repeating scores on hover. The presentation change leaves the comparison
+storage version unchanged.
+
+Before packaging, the UI inspection suite checks literal fault injections
+against the current source. Only the packaged controls establish detection.
+The normal ammunition comparison must follow the reference selected through
+the native menu. Its two controls must fail on a stale reference and an
+unexpected phase page respectively. Check the actual dropdown and event
+handlers from the build-pinned client.
+
+The installed visual review remains open. No replacement, including a
+data-only update, can proceed until the player has reviewed and approved
+the final populated comparison. Release and gameplay checks remain separate.

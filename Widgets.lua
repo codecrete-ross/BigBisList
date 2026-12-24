@@ -101,13 +101,40 @@ function Widgets:GearEffectCondition(result)
     end
 end
 
+-- "Set bonuses" is the canonical effect category produced by
+-- forever_comparison. Name a family only if it is the sole uncertain
+-- effect on the changed pieces. Keep ambiguous and weapon effects local.
+local function uncertainSet(trace)
+    local family
+    if not trace or not trace.before or not trace.after then return end
+    for slot, previous in pairs(trace.before) do
+        local nextItem = trace.after[slot]
+        if previous ~= nextItem then
+            if not nextItem or slot == "MainHand" or slot == "OffHand" or slot == "Ranged" then return end
+            for _, piece in ipairs({previous, nextItem}) do
+                local item = piece.facts
+                if not item or item.unreadable_effects then return end
+                for _, effect in ipairs(item.effects or {}) do
+                    local set = item.effect_set
+                    if effect ~= "Set bonuses" or not set or not set.key or not set.name
+                        or family and family.key ~= set.key then return end
+                    family = set
+                end
+            end
+        end
+    end
+    for slot in pairs(trace.after) do if not trace.before[slot] then return end end
+    return family
+end
+
 -- Presentation consumes decisions, never their English explanations or scores.
 function Widgets:PurposeRows(result, view, advisory, expanded)
     local firstEquip = result and result.forecast
     result = firstEquip or result
     local rows, qualification, qualificationPriority = {}, nil, math.huge
-    local function qualify(text, priority)
-        if priority < qualificationPriority then qualification, qualificationPriority = text, priority end
+    local effectTrace
+    local function qualify(text, priority, trace)
+        if priority < qualificationPriority then qualification, qualificationPriority, effectTrace = text, priority, trace end
     end
     local labels = {survival = "Survivability", threat = "Threat", sustained = "Sustain", throughput = "Throughput"}
     local function add(evaluation, projection, basis)
@@ -148,12 +175,16 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         elseif decision.weightReversal then qualify("Short fights may differ", 3)
         elseif decision.purposeUncertainty then qualify("Block threat unmodeled", 3)
         elseif decision.attackUncertainty and not weightTradeoff then qualify(decision.attackUncertainty, 3)
-        elseif decision.blocker and decision.blocker.stat then qualify("Need " .. decision.blocker.stat, 2)
+        elseif decision.blocker and decision.blocker.stat then
+            local item = decision.blocker.name
+            qualify(decision.blocker.stat .. " unavailable" .. (item and (" for " .. item) or ""), 2)
         elseif decision.buildUnavailable then
             qualify(decision.buildUnavailable == "talents" and "Talents unavailable" or "Client model unverified", 4)
         elseif weightTradeoff then qualify(decision.attackUncertainty, 5)
         elseif conditional then
-            qualify(decision.comparisonTrace and decision.comparisonTrace.hasEffects and "Effect unmodeled" or "Estimated", 6)
+            local trace = decision.comparisonTrace
+            if trace and trace.hasEffects then qualify("Effect unmodeled", 6, trace)
+            else qualify("Estimated", 6) end
         end
         rows[#rows + 1] = {id = evaluation.id, purpose = labels[evaluation.id] or evaluation.label
             or (evaluation.id == "damage" and "Damage")
@@ -183,14 +214,14 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         end
     end
     local function addProjection(projection, decision, label, evaluation)
-        local priorQualification, priorPriority = qualification, qualificationPriority
+        local priorQualification, priorPriority, priorTrace = qualification, qualificationPriority, effectTrace
         qualification, qualificationPriority = nil, math.huge
         local basis = projection.comparisonBasis
         if basis == "equipped" and view and view.comparisonBasis == "selected" then basis = "selected" end
         local row = add({label = label, result = decision, relation = evaluation and evaluation.relation,
             baseline = evaluation and evaluation.baseline, confidence = evaluation and evaluation.confidence,
             build = evaluation and evaluation.build}, projection.id, basis)
-        row.qualification, qualification, qualificationPriority = qualification, priorQualification, priorPriority
+        row.qualification, qualification, qualificationPriority, effectTrace = qualification, priorQualification, priorPriority, priorTrace
         if not expanded and primary and row.verdict == primary.verdict and not projection.result.buildOutcomes then rows[#rows] = nil end
         return row
     end
@@ -219,7 +250,7 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
             end
         end
     end
-    return rows, qualification, primary
+    return rows, qualification, primary, effectTrace
 end
 
 function Widgets:ColorText(text, r, g, b)
@@ -297,8 +328,8 @@ function Widgets:AddSituationRows(tooltip, decision, expanded)
     end
 end
 
-function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory, step)
-    local rows, qualification = self:PurposeRows(result, view, advisory, expanded)
+function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory, step, shared)
+    local rows, qualification, _, effectTrace = self:PurposeRows(result, view, advisory, expanded)
     for _, row in ipairs(rows) do
         if step then step() end
         local r, g, b = self:PurposeColor(row)
@@ -320,7 +351,7 @@ function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory, step)
                 local subject = table.concat(names, " + ")
                 detail(subject .. (row.uncertain and " may rate higher" or #names > 1 and " rate higher" or " rates higher"), true)
             end
-            self:AddSetThresholds(detail, decision, true)
+            self:AddSetThresholds(detail, decision, true, not row.projection and shared)
         elseif row.verdict == "Best owned" and decision.comparisonTrace and decision.comparisonTrace.context
             and not decision.comparisonTrace.context.leveling and not row.projection then
             local action = decision.equipSwap or decision.equippedComparison
@@ -331,10 +362,10 @@ function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory, step)
                     detail((action.conditional or row.uncertain) and "Possible improvement over " .. table.concat(names, " + ")
                         or "Replaces " .. table.concat(names, " + "), true)
                 end
-                self:AddSetThresholds(detail, action)
+                self:AddSetThresholds(detail, action, nil, shared)
             end
         elseif not expanded and not row.projection and decision.delta and decision.delta < 0 then
-            self:AddSetThresholds(detail, decision.equippedComparison or decision)
+            self:AddSetThresholds(detail, decision.equippedComparison or decision, nil, shared)
         end
         if expanded then
             if row.buildCondition then detail(row.buildCondition, true) end
@@ -344,9 +375,13 @@ function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory, step)
             if row.effectDetail then detail(row.effectDetail, true) end
         end
     end
+    if shared and effectTrace then
+        local set = uncertainSet(effectTrace)
+        if set and shared(effectTrace, false, set.name .. " bonus value uncertain", set.key) then qualification = nil end
+    end
     if qualification then
         local defense = qualification:find("^Defense ") ~= nil
-        tooltip:AddLine("  " .. qualification, defense and .98 or .76, defense and .65 or .80, defense and .57 or .86, false)
+        tooltip:AddLine("  " .. qualification, defense and .98 or .76, defense and .65 or .80, defense and .57 or .86, true)
         if tooltip.StyleLast then tooltip:StyleLast({kind = "qualification", indent = 12}) end
     end
     return rows
@@ -1555,7 +1590,7 @@ local function setThresholds(decision, add, keep, reverse)
     end
 end
 
-function Widgets:AddSetThresholds(detail, decision, reverse)
+function Widgets:AddSetThresholds(detail, decision, reverse, shared)
     -- Guide membership and the exact effect set can describe the same
     -- threshold. Collapse identical wording only within this swap and role.
     local seen
@@ -1563,6 +1598,7 @@ function Widgets:AddSetThresholds(detail, decision, reverse)
         if seen and seen[text] then return end
         seen = seen or {}
         seen[text] = true
+        if shared and shared(decision.comparisonTrace, reverse, text) then return end
         detail(text, true)
     end
     setThresholds(decision, function(gained, bonus)

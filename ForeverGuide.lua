@@ -3522,7 +3522,7 @@ function rating:QueueSavedBrowseProjection(record, pageKey, key, owned, rows, cu
 end
 
 -- Settled display records use the same graph format as personal comparisons.
-rating.adviceFormatVersion = 6
+rating.adviceFormatVersion = 7
 -- Wishlist saves the item view, independently of the external tooltip lines.
 rating.wishlistFormatVersion = 5
 
@@ -3648,7 +3648,7 @@ function rating:AdviceScope(owned, player, entry, priorFormat)
     local encounter, version = addon:GetEncounterSignature(), priorFormat or self.adviceFormatVersion
     local inputs = self:SavedInputKey(version, player.class, player.level, player.specs, (player.raidPresentation or player.guidePhase or player.phase),
         race, faction, phase, talents, defense, tooltips, locale, encounter)
-    local field = priorFormat and "previousAdviceScope" or "adviceScope"
+    local field = priorFormat and ("previousAdviceScope" .. priorFormat) or "adviceScope"
     local previous = inventory[field]
     if previous and previous.inputs == inputs then return previous.scope end
     if not inventory.adviceSignature then inventory.adviceSignature = self:SavedInputKey(inventory.nativeInputs or {}) end

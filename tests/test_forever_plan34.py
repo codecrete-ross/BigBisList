@@ -110,11 +110,13 @@ assert(tested>=143 and count>=15, tested.." conditions in "..count.." specs")
 """)
 
     def test_prior_format_retains_decisions_and_rebuilds_bracer_text_on_hover(self):
-        self.replay(r"""
+        for previous in (5, 6):
+            with self.subTest(previous=previous):
+                self.replay("local previous=" + str(previous) + "\n" + r"""
 gear[10]=nil
 local highlights=addon.AcquisitionHighlights
 local version=rating.adviceFormatVersion
-rating.adviceFormatVersion=5
+rating.adviceFormatVersion=previous
 ui:PrepareRememberedWorkspace()
 H.settle()
 local prior=assert(highlights.warm)
@@ -140,6 +142,7 @@ includes(ItemRefTooltip,"When you need hit")
 for _,tip in ipairs({GameTooltip,ItemRefTooltip}) do
     includes(tip,"7 to 6 pieces · 6-piece Soulforge Armor bonus retained")
 end
+assert(calls==0,"Hover rescored an existing comparison after the text format changed")
 """)
 
     def test_short_tip_preserves_exact_soulforge_family_when_the_bonus_changes(self):
@@ -165,7 +168,18 @@ local function check(wrist, covered)
     H.settle()
     if covered then
         includes(ItemRefTooltip,"Pre-Raid downgrade")
-        includes(ItemRefTooltip,"Loses 6-piece Soulforge Armor bonus")
+        local shown=text(ItemRefTooltip)
+        local warning="Loses 6-piece Soulforge Armor bonus"
+        assert(select(2,shown:gsub("Loses 6%-piece Soulforge Armor bonus",""))==1,shown)
+        assert(shown:find(warning,1,true)<shown:find("Retribution",1,true),shown)
+        includes(ItemRefTooltip,"Soulforge Bracers")
+        includes(ItemRefTooltip,"Threat downgrade")
+        includes(ItemRefTooltip,"Sustain downgrade")
+        includes(ItemRefTooltip,"Throughput downgrade")
+        excludes(ItemRefTooltip,"Need Armor")
+        includes(ItemRefTooltip,"Armor unavailable for Spike Crested Bracers")
+        assert(select(2,shown:gsub("Soulforge Armor bonus value uncertain",""))==1,shown)
+        excludes(ItemRefTooltip,"Effect unmodeled")
     else
         excludes(ItemRefTooltip,"Loses 6-piece Soulforge Armor bonus")
         includes(ItemRefTooltip,"Pre-Raid best owned")
@@ -228,8 +242,8 @@ includes(ItemRefTooltip,"Pre-Raid best owned")
 includes(ItemRefTooltip,"Possible improvement over Soulforge Bracers")
 for _, tip in ipairs({GameTooltip,ItemRefTooltip}) do
     includes(tip,"7 to 6 pieces · 6-piece Soulforge Armor bonus retained")
-    local ret=assert(H.tooltipText(tip):match("Retribution(.-)Holy"))
-    assert(select(2,ret:gsub("bonus retained",""))==1,"duplicate retained set threshold")
+    local shown=H.tooltipText(tip)
+    assert(select(2,shown:gsub("bonus retained",""))==1,shown)
     oneSection(tip)
 end
 H.fireEvent("EQUIPMENT_SWAP_PENDING")
@@ -244,8 +258,9 @@ includes(GameTooltip,"Pre-Raid best owned")
 includes(ItemRefTooltip,"Pre-Raid downgrade")
 includes(ItemRefTooltip,"Loses 6-piece Soulforge Armor bonus")
 excludes(GameTooltip,"7 to 6")
-local ret=assert(H.tooltipText(ItemRefTooltip):match("Retribution(.-)Holy"))
-assert(select(2,ret:gsub("Loses 6%-piece Soulforge Armor bonus",""))==1,"duplicate loss")
+local shown=H.tooltipText(ItemRefTooltip)
+assert(select(2,shown:gsub("Loses 6%-piece Soulforge Armor bonus",""))==1,shown)
+assert(shown:find("Loses 6-piece",1,true)<shown:find("Retribution",1,true),shown)
 local state=assert(GameTooltip.__bigBisListState)
 assert(not state.expandedAdvice and state.requestExpansion)
 H.modifiers.alt=true

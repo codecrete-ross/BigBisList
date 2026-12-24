@@ -2563,7 +2563,7 @@ local function waitForWarmTooltip(warm, id)
     warm.tooltipWaiters[id] = true
 end
 
--- Format 5 has the same input and mark contract. Only an unranked,
+-- Formats 5 and 6 have the same input and mark contract. Only an unranked,
 -- non-equipped item outside set transitions can reuse its old text.
 local function compatibleAdviceText(warm, entry)
     if entry.kind == "equipment" then return false end
@@ -2598,18 +2598,20 @@ end
 
 local function readOwnedAdvice(warm, entry, scope, key, current, checkpoint)
     local root = addon:GetCharacterDB().guideComparisons
-    if scope and rating.adviceFormatVersion == 6 and rating:HasSavedAdvice()
+    if scope and rating.adviceFormatVersion == 7 and rating:HasSavedAdvice()
         and not (rating:SavedScopeRecords(root, scope) or {})[key] then
-        local prior = rating:AdviceScope(warm.owned, warm.player, entry, 5)
-        if prior and (rating:SavedScopeRecords(root, prior) or {})[key] then
-            local saved, inputs = rating:ReadAdvice(warm.owned, prior, key, current, checkpoint)
-            if saved and type(saved.tooltip) == "table" and not compatibleAdviceText(warm, entry) then
-                -- Reuse the validated decision without painting stale text.
-                -- Normal hover builds the new explanation on demand.
-                return {decisionOnly=true, mark=saved.mark, assessmentKey=saved.assessmentKey,
-                    unavailable=saved.unavailable}, inputs
+        for version = 6, 5, -1 do
+            local prior = rating:AdviceScope(warm.owned, warm.player, entry, version)
+            if prior and (rating:SavedScopeRecords(root, prior) or {})[key] then
+                local saved, inputs = rating:ReadAdvice(warm.owned, prior, key, current, checkpoint)
+                if saved and type(saved.tooltip) == "table" and not compatibleAdviceText(warm, entry) then
+                    -- Reuse the validated decision without painting stale text.
+                    -- Normal hover builds the new explanation on demand.
+                    return {decisionOnly=true, mark=saved.mark, assessmentKey=saved.assessmentKey,
+                        unavailable=saved.unavailable}, inputs
+                end
+                return saved, inputs
             end
-            return saved, inputs
         end
     end
     return rating:ReadAdvice(warm.owned, scope, key, current, checkpoint)

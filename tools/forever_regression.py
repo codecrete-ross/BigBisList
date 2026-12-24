@@ -6674,8 +6674,8 @@ def player_controls(out, lua, runtime, inputs):
         results.append({"case": name, "exit": record["exit"], "detected_as_expected": detected})
     ammo_callers = ammo_compare_fixtures(inputs)
     stale_ammo_reference = mutation_copy(runtime, out, "stale-ammo-reference", "UI.lua", [(
-        "            local target = BigBiSList.isForever and (data.reference_context or (comparison.statRank and data)) or itemId\n",
-        "            local target = BigBiSList.isForever and (data.reference_context or data) or itemId\n",
+        'data.reference_context or ((comparison.statRank or comparison.phase == "raid-1") and data)',
+        'data.reference_context or data',
     )])
     unexpected_phase_page = mutation_copy(runtime, out, "unexpected-ammo-phase-page", "ComparisonUI.lua", [(
         "    local visible, pages = {}, 1\n",

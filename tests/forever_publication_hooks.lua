@@ -12,10 +12,10 @@ return function(addon, tooltip, H, current)
     end
     local purposes = addon.Widgets.PurposeRows
     function addon.Widgets:PurposeRows(result, ...)
-        local rows, qualification, primary = purposes(self, result, ...)
+        local rows, qualification, primary, effectTrace = purposes(self, result, ...)
         local probe = current()
         if probe then probe:rows(tooltip.__bigBisListState, result, rows, primary) end
-        return rows, qualification, primary
+        return rows, qualification, primary, effectTrace
     end
     local function watch(name, stage)
         local original = addon.Widgets[name]

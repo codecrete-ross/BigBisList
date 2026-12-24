@@ -24,21 +24,21 @@ end
             ("winner", """
 local rows=addon.Widgets.PurposeRows
 function addon.Widgets:PurposeRows(...)
-    local list,qualification,primary=rows(self,...)
+    local list,qualification,primary,effectTrace=rows(self,...)
     for _,row in ipairs(list) do
         if row.verdict=="Best owned" then row.verdict="Downgrade" end
     end
-    return list,qualification,primary
+    return list,qualification,primary,effectTrace
 end
 """, "Expected Pre-Raid best owned"),
             ("reference", """
 local rows=addon.Widgets.PurposeRows
 function addon.Widgets:PurposeRows(...)
-    local list,qualification,primary=rows(self,...)
+    local list,qualification,primary,effectTrace=rows(self,...)
     for _,row in ipairs(list) do
         if row.verdict=="Equipped" then row.result.replacements={{name="Wrong comparison"}} end
     end
-    return list,qualification,primary
+    return list,qualification,primary,effectTrace
 end
 """, "Expected Spike Crested Bracers may rate higher"),
             ("threshold", "addon.Widgets.AddSetThresholds=function() end", "Expected 7 to 6 pieces"),

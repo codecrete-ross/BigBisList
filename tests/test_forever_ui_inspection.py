@@ -1,4 +1,5 @@
 """Interaction checks, mutation controls and simulated toolbar previews."""
+import ast
 import html
 import json
 import os
@@ -86,6 +87,28 @@ def record(destination: Path):
 
 
 class InspectionTests(unittest.TestCase):
+    def test_literal_package_faults_still_apply_once(self):
+        """Catch stale injections before the slower package replays run."""
+        source = ADDON_DIR / "tools/forever_regression.py"
+        modules, inspected = {}, set()
+        for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call) or getattr(node.func, "id", None) != "mutation_copy":
+                continue
+            try:
+                name, module, changes = map(ast.literal_eval, node.args[2:])
+            except (TypeError, ValueError):
+                # Dynamic changes need their actual fixture and package.
+                continue
+            inspected.add(name)
+            with self.subTest(control=name, module=module):
+                if module not in modules:
+                    modules[module] = (ADDON_DIR / module).read_text(encoding="utf-8")
+                text = modules[module]
+                for original, fault in changes:
+                    self.assertEqual(text.count(original), 1, f"{name} at {source.name} line {node.lineno}")
+                    text = text.replace(original, fault)
+        self.assertIn("stale-ammo-reference", inspected)
+
     def test_crowded_window(self):
         run = crowded()
         self.assertEqual(run.returncode, 0, run.stderr + run.stdout[-1000:])
