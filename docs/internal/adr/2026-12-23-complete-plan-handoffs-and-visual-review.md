@@ -85,3 +85,17 @@ stay off the live client. Show material visual changes again. Keep unrelated
 development, offline verification and isolated rehearsals moving. Ordinary
 data-only updates retain their existing rules. Gameplay acceptance after
 installation and approval for public launch remain separate decisions.
+
+## Plan 39 development approval
+
+On December 23 the player clarified the scope of the hold after it had
+also prevented source edits. All remaining Plan 39 development may proceed,
+including changes to the visible interface, bug fixes and verification.
+The owner acknowledged the clarification and will return a new comparison.
+
+For this hold, defer every installation, including automatic and data-only
+updates. Planning must show the fully populated final candidate beside the
+player's original screenshot and relay explicit approval of that exact
+design before any installation. Review 4 remains a draft. Recheck any
+material change with the player. Gameplay acceptance and public launch
+approval remain separate.
