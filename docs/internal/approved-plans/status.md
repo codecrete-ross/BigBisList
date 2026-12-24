@@ -38,6 +38,8 @@ Mac ran 985 tests with two skips. All 379 package controls, 187 host controls, b
 
 The Mac suite ran 990 tests with two skips. All 379 package controls, 187 host controls and both captured workflows passed. [Hosted verification](https://github.com/codecrete-ross/BigBisList/actions/runs/51541764220) met local prerelease criteria with no blockers. Strict checks failed with 19 timing diagnostics. The saved list appeared in 216.7 ms against a 100 ms target. The player decision on Review 10 is pending. Keep `c3973976` installed. Windows verification, gameplay and public launch remain separate.
 
+**Review 10 approved, December 24.** After seeing the populated side-by-side, the player explicitly asked for installation of [Review 10](../adr/2026-12-23-complete-plan-handoffs-and-visual-review.md#review-10-installation-decision). Planning verified the approval against the original message, reviewed files and qualified Mac package and sent it to the registered Plan 39 owner. The request covers only `15b49a4e`. The newer `ce477e40` changes two tests. The approved package remains unchanged.
+
 ## Forever raid BiS recommendations
 
 **December 22, 2026.** Planning sent the full [Plan 38](38-forever-raid-bis-recommendations.md) to [one implementation owner](thread://01a2a089-0d33-7d62-bf69-21ff248fedcc?hostId=local) using GPT‑6.3 Astra with extra-high reasoning. The project is `/Users/kehlankrumme/Documents/Big BiS List`. The starting commit for `codex/forever-plan38` is `ff7fd7debdc69d4232b056484a6225c2fbf6491f` on `codex/forever-integration`.
