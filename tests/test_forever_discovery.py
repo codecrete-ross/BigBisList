@@ -111,14 +111,43 @@ class SearchTests(unittest.TestCase):
 
     lua_run = guide_tests.ForeverGuidePerformanceTests.lua_run
 
+    def warden_cases(self):
+        # The guide already lists Ravus on both builds. Only the independent
+        # discovery record promotes when the exact tooltip grant is captured.
+        item = discovery.load_json(guide_tests.ADDON_DIR / discovery.CATALOG)["items"]["279034"]
+        self.assertIs(item["recommendation"], False)
+        verified = [r for r in item["routes"] if r["status"] == "verified"]
+        self.assertTrue(any(r["status"] == "provisional" and r.get("encounter") == "Ravus and Darlissa"
+                            and discovery.TRACKER in r["sources"] for r in item["routes"]))
+        if verified:
+            self.assertTrue(any(not r.get("activity") and r.get("encounter") == "Ravus" and r["method"] == "drop"
+                                and discovery.TOOLTIP + "item/279034" in r["sources"] for r in verified))
+        self.assertEqual(item["status"], "verified" if verified else "provisional")
+        yield "packaged", "local confirmed = " + ("true" if verified else "false") + "\n"
+        # Exercise the other snapshot in a fresh process without changing saved data.
+        alternate = 'false, "item:279034", "Ravus"' if not verified else 'true'
+        yield "alternate", f'''local confirmed = {"false" if verified else "true"}
+BigBiSListData.runtime_indexes.discovery["279034"] = {{
+    "Corrupted Gloves of the Warden", "Acquisition", "epic", {alternate}
+}}
+'''
+
     def test_native_tooltip(self):
         from tests.test_forever_tooltips import ForeverTooltipTests
         ForeverTooltipTests.setUpClass()
-        ForeverTooltipTests().lua_run("""
+        for case, setup in self.warden_cases():
+            with self.subTest(case=case):
+                ForeverTooltipTests().lua_run(setup + """
 showNative(GameTooltip, "item:279034"); H.settle()
-includes(GameTooltip, "Ravus")
-includes(GameTooltip, "Provisional"); oneSection(GameTooltip)
-includes(GameTooltip, "unconfirmed")
+includes(GameTooltip, "Wowhead · Drop · Ravus · Location unconfirmed")
+excludes(GameTooltip, "Barrow Deeps")
+excludes(GameTooltip, "Darlissa")
+excludes(GameTooltip, "Guide rank")
+if confirmed then excludes(GameTooltip, "Provisional")
+else includes(GameTooltip, "Provisional") end
+oneSection(GameTooltip)
+""", full_catalog=True)
+        ForeverTooltipTests().lua_run("""
 showNative(GameTooltip, "item:10090"); H.settle()
 excludes(GameTooltip, "Provisional")
 local display = addon.ForeverItemDisplays
@@ -152,7 +181,9 @@ assert(calls == 0, "Missing effect evidence enabled a provisional verdict")
 
     def test_search(self):
         setup = guide_tests.SETUP.replace("local level, worn = 49", "local level, worn = 60", 1)
-        self.lua_run(r"""
+        for case, fixture in self.warden_cases():
+            with self.subTest(case=case):
+                self.lua_run(fixture + r"""
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin", "Retribution", "PR", "By Slot")
 ui:Open(); H.settle()
@@ -177,12 +208,32 @@ local function lookup(text, id, confirmed)
     assert(result, "missing " .. text)
     return result
 end
-lookup("279034", 279034)
-lookup("Corrupted Gloves of the Warden", 279034)
-lookup("item:279034", 279034)
+for _, query in ipairs({"279034", "Corrupted Gloves of the Warden", "item:279034"}) do
+    local row = lookup(query, 279034, confirmed)
+    assert(row.stat_identity == "279034" and row.slot == "Acquisition")
+    assert(not addon:RaidConfirmed(row.stat_identity), "token counted as equipment")
+    if confirmed then assert(row.discoveryRoute == "Ravus", tostring(row.discoveryRoute))
+    else assert(not row.discoveryRoute) end
+    if query == "item:279034" then
+        ui:ShowInspectorFor(279034, row, "phase"); H.settle()
+        local acquisition, provisional, unknown = false, false, false
+        for _, block in ipairs(ui.detailsWidgetPools.text) do
+            if block:IsShown() then
+                local title, body = block.title:GetText(), block.body:GetText()
+                if title == "Acquisition" or title == "Source details" then
+                    assert(not body:find("Barrow Deeps", 1, true) and not body:find("Darlissa", 1, true), body)
+                    if title == "Acquisition" then acquisition = body:find("Ravus", 1, true) end
+                    unknown = unknown or body:find("Location unconfirmed", 1, true)
+                elseif title == "Provisional" then provisional = true end
+            end
+        end
+        assert(acquisition and unknown and provisional == (not confirmed), "wrong Details state")
+    end
+end
 local records = BigBiSListData.runtime_indexes.discovery
 records["279034:1"] = {"Variant test", "Head", "rare", true, "item:279034::::::1"}
-assert(lookup("item:279034::::::1", 279034).stat_identity == "279034:1")
+local variant = lookup("item:279034::::::1", 279034)
+assert(variant.stat_identity == "279034:1" and not variant.discoveryRoute)
 records["279034:1"] = nil
 assert(lookup("272403", 272403, true).discoveryRoute:find("Ancient of Decay", 1, true))
 local item = lookup("278253", 278253, true)

@@ -28,13 +28,14 @@ return function(H, ui, addon, rating)
         kind="ranked", order=1, slot="Trinket", positions={13,14}}
     page.byIdentity = {["17064"]={injected}}
     local index = BigBiSListData.runtime_indexes
-    local item, route = index.discovery["17064"], index.raid.routes["17064"][1]
-    -- The exact token-free Onyxia drop is now known. Inject the old provisional
-    -- state explicitly, including the independent Wowhead path.
-    local priorStatus, priorRoute = item[4], route.verified
+    local item, routes = index.discovery["17064"], index.raid.routes["17064"]
+    -- Isolate the simulated route from every real path, including later
+    -- tooltip grants. Mutating just the first path can leave a valid alternate.
+    local route = {activity="Onyxia's Lair", encounter="Onyxia", method="drop", new=true, verified=false}
+    local priorStatus = item[4]
     local paths = index.raid.guides.routes["17064"]
     assert(not priorStatus and addon:RaidConfirmed("17064"))
-    item[4], route.verified, index.raid.guides.routes["17064"] = true, false, nil
+    item[4], index.raid.routes["17064"], index.raid.guides.routes["17064"] = true, {route}, nil
     ui.topThreeButton:Click(); H.settle()
     assert(ui.renderModel.rowCount == 0, "Provisional top three")
     item[4], route.verified, injected.order = false, true, -1
@@ -235,7 +236,8 @@ return function(H, ui, addon, rating)
     owned.variants[variant] = "equipped"
     assert(ui:TierProgress(group, owned, "Paladin").equipped == 0)
     indexes.discovery[variant], indexes.raid.routes[variant] = nil, nil
-    item[4], route.verified, index.raid.guides.routes[key] = priorStatus, priorRoute, paths
+    item[4], index.raid.routes[key], index.raid.guides.routes[key] = priorStatus, routes, paths
+    assert(addon:RaidConfirmed(key), "Lost confirmed Onyxia paths after fixture restoration")
     ui:SetPhase("PR"); H.settle()
     assert(selection.tab == "Enhance" and ui:GetFilters("By Slot") == pre)
     ui:SetPhase("raid-1"); H.settle()
