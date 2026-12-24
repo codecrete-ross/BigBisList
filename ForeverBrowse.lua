@@ -4690,6 +4690,17 @@ local function raidRoute(route)
     return table.concat(parts, " · ")
 end
 
+-- The price is a current claim. This seller is only a lead from a
+-- previous offer at the same price, never evidence of stock or access.
+function UI:ReportedVendorStep(row)
+    local path = row and row.raidRoute
+    if row and row.discoveryPending and path and path.wowhead and path.price and path.reportedSeller
+        and not path.verified and not path.reputation and not path.standing and row.discoveryRoute == raidRoute(path) then
+        return "Wowhead price · " .. path.price, "Check with " .. path.reportedSeller ..
+            " (reported seller). Stock and unlock requirements unconfirmed."
+    end
+end
+
 -- Stable order within each evidence level. A matching seller or quest
 -- remains first only if it also passes the active source filters.
 local function playerRaidPaths(paths, side)
@@ -4889,12 +4900,19 @@ function UI:CheckedRaidAdvice(row, link)
     end
 end
 
+local function raidEstimate(ui, row, delta)
+    local text = rating:EstimateSwapPoints(delta)
+    if not row.class or not row.spec then return text end
+    local _, label = rating:GetEndgamePurpose(row.class, row.spec, ui:GetRaidBrowsePurpose(row))
+    return label .. " " .. text
+end
+
 function UI:RaidSwapText(row)
     if row.slot ~= "Acquisition" then
         if row.comparison and row.comparison.purposes then
             return self:RaidPurposeText(row.comparison, true)
         elseif row.comparison and row.comparison.score_delta then
-            return withSetNote(rating:EstimateSwapPoints(row.comparison.score_delta)
+            return withSetNote(raidEstimate(self, row, row.comparison.score_delta)
                 .. " vs " .. (row.comparison.reference or "best owned"), row.comparison.setNote)
         elseif row.comparison then
             return withSetNote("No reliable estimate for this reference", row.comparison.setNote)
@@ -4909,10 +4927,10 @@ function UI:RaidSwapText(row)
             return withTradeoff(self, row, advice, reference)
         elseif row.raidDelta then
             if row.raidReplaces == nil and not row.raidSetNote then
-                return rating:EstimateSwapPoints(row.raidDelta) .. " vs best owned\nExact swap not saved · Choose a reference in Compare"
+                return raidEstimate(self, row, row.raidDelta) .. " vs best owned\nExact swap not saved · Choose a reference in Compare"
             end
             local reference = row.raidReplaces and (" · Replaces " .. wornReference(self, row.raidReplaces)) or " vs best owned"
-            local advice = withSetNote(rating:EstimateSwapPoints(row.raidDelta) .. reference, row.raidSetNote)
+            local advice = withSetNote(raidEstimate(self, row, row.raidDelta) .. reference, row.raidSetNote)
             return withTradeoff(self, row, advice, row.raidReplaces)
         elseif row.raidSetNote then
             return withSetNote("No reliable estimate", row.raidSetNote)

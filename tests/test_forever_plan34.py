@@ -147,14 +147,24 @@ for _,tip in ipairs({GameTooltip,ItemRefTooltip}) do
     includes(tip,"7 to 6 pieces · 6-piece Soulforge Armor bonus retained")
 end
 assert(calls==0,"Hover rescored an existing comparison after the text format changed")
+-- Reopen equipment while compact, and reopen the bag with Alt held.
+showNative(GameTooltip,"item:226970","GetInventoryItem",{"player",9})
+ItemRefTooltip:Hide()
+H.settle()
+includes(GameTooltip,"6-piece Soulforge Armor bonus retained")
+assert(calls==0,"Compact rehover scored before Alt")
 local function alt(down)
     H.modifiers.alt=down
     H.fireEvent("MODIFIER_STATE_CHANGED","LALT",down and 1 or 0)
+    if not ItemRefTooltip:IsShown() then
+        showNative(ItemRefTooltip,"item:280061","GetBagItem",{0,1})
+    end
     H.settle()
     for _,tip in ipairs({GameTooltip,ItemRefTooltip}) do
         oneSection(tip)
         local state=assert(tip.__bigBisListState)
-        assert(state.expanded==down and state.expandedAdvice and not state.requestExpansion)
+        assert(state.expanded==down and state.expandedAdvice and not state.requestExpansion,
+            tip==GameTooltip and "Alt after compact rehover" or "Alt held during rehover")
         includes(tip,"6-piece Soulforge Armor bonus retained")
     end
 end

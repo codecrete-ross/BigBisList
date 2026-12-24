@@ -881,8 +881,14 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         end
     end
     local acquisition = self.isForever and self.UI and self.UI.AcquisitionBrief and self.UI:AcquisitionBrief(itemId, itemLink, true)
+    local sellerStep
     if raidAdvice and row.raidRoute and row.raidRoute.reportedSeller and row.discoveryRoute then
-        acquisition = row.discoveryRoute
+        local price, step = self.UI:ReportedVendorStep(row)
+        if price and pendingDiscovery and not showExpanded then
+            acquisition, sellerStep = price, step
+        else
+            acquisition = row.discoveryRoute
+        end
     end
     if #rawMatches == 0 and not statBlock and not raidAdvice and not guidePreview and not mark and not pendingDiscovery and not acquisition then return end
     if #rawMatches > 0 then
@@ -905,7 +911,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         offer = offer, statBlock = statBlock, mark = mark, live = live, selection = selection,
         itemId = itemId, itemLink = itemLink, phase = effectivePhaseKey,
         guidePreview = guidePreview, preview = preview, discoverySlot = pendingDiscovery, acquisition = acquisition,
-        raidAdvice = raidAdvice,
+        raidAdvice = raidAdvice, sellerStep = sellerStep,
         matches = matches, rawCount = #rawMatches, maxRows = maxRows, expanded = not not showExpanded,
     }
 end
@@ -940,7 +946,9 @@ local function tooltipPresentation(self, prepared, settings, checkpoint)
         tooltip:AddLine(prepared.raidAdvice, 0.92, 0.90, 0.83, true)
     end
     if prepared.acquisition then tooltip:AddLine(prepared.acquisition, 0.86, 0.88, 0.91, true) end
-    if prepared.discoverySlot then
+    if prepared.sellerStep then
+        tooltip:AddLine(prepared.sellerStep, 0.86, 0.88, 0.91, true)
+    elseif prepared.discoverySlot then
         local concise = prepared.raidAdvice and prepared.acquisition and not showExpanded
         if not concise then tooltip:AddLine("Provisional", 1, 0.82, 0.28) end
         local note = self:DiscoveryExplanation(prepared.discoverySlot, statBlock or prepared.raidAdvice)
@@ -1125,6 +1133,8 @@ local function stopTooltipWork(state, reason)
 end
 
 local function retireHover(tooltip, state, reason)
+    -- Preserve the need for a breakdown, never the previous hover's closure.
+    if state and state.requestExpansion then state.deferredOnHide = true end
     stopTooltipWork(state, reason)
     if state and state.identityTimeout then
         pcall(state.identityTimeout.Cancel, state.identityTimeout)
@@ -1259,6 +1269,8 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     local changed = revision ~= state.revision or ownership ~= state.ownership or player ~= state.player
         or state.input ~= input or state.offer ~= offer or state.mark ~= mark
         or state.updating ~= not not ui.ownershipUpdating or state.unverifiedBank ~= unverifiedBank
+    local deferred = rehover and not changed and state.deferredOnHide
+    state.deferredOnHide = nil
     if changed then
         stopTooltipWork(state, "tooltip inputs changed")
         if state.player and player and (state.player.guidePhase ~= player.guidePhase or state.player.raidPresentation ~= player.raidPresentation) then
@@ -1285,7 +1297,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         if not state.job then state.settled = nil end
     elseif rehover then
         publishHover(addon, tooltip, state, settings, true)
-        return
+        if not deferred then return end
     end
     local storageDefenseChanged = defenseChanged and (state.bag or state.managedBinding)
     if storageDefenseChanged then
@@ -1310,6 +1322,17 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
             and revision == addon.ForeverScoring.revision
             and ownership == (ui.domainVersions and ui.domainVersions.ownership)
             and player == addon:GetTooltipPlayerContext() and state.updating == not not ui.ownershipUpdating
+    end
+    if deferred then
+        if not tooltipExpanded(addon, settings) then
+            state.requestExpansion = function()
+                if not current() or state.job or not tooltipStillMatches(tooltip, state) then return end
+                state.requestExpansion, state.settled = nil, nil
+                refreshForeverTooltip(addon, tooltip, state, info, data, settings)
+            end
+            return
+        end
+        state.settled = nil
     end
     local warm, warming, decisionOnly
     if highlights and highlights.GetWarmTooltip and not comparisonTooltipContext(tooltip)

@@ -13066,8 +13066,10 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     -- evidence below those controls, without delaying a live quest step.
     local primary = routeText or brief and not (general and displayOption and not (detailData and detailData.discoveryOnly))
         and brief:match("^[^\n]+")
+    local price, sellerStep
+    if routeText and self.ReportedVendorStep then price, sellerStep = self:ReportedVendorStep(detailData) end
     if primary then
-        anchor = self:CreateDetailsText(content, anchor, "Acquisition", primary)
+        anchor = self:CreateDetailsText(content, anchor, "Acquisition", price or primary)
         contentHeight = contentHeight + anchor.contentHeight
     end
     if raidAdvice and not compared then showAdvice() end
@@ -13091,7 +13093,8 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         end
     end
     if detailData and detailData.discoveryPending then
-        anchor = self:CreateDetailsText(content, anchor, "Provisional", BigBiSList:DiscoveryExplanation(detailData.slot, raidAdvice ~= nil))
+        anchor = self:CreateDetailsText(content, anchor, sellerStep and "Next step" or "Provisional",
+            sellerStep or BigBiSList:DiscoveryExplanation(detailData.slot, raidAdvice ~= nil))
         contentHeight = contentHeight + anchor.contentHeight
         if detailData.discoveryOnly then
             evidence()
