@@ -1384,6 +1384,10 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Isolating simultaneous equipment proposals leaves the packed catalog
+    -- and nine class sections byte-identical to 67d332a2.
+    ["3b63f56d59660cfae2cd634e79bb5a452e3921f033e198967bcbfb066bc0e13c"] =
+        "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a",
     -- Tier 1 purpose selection only. The catalog and nine class sections
     -- match 55126ede byte for byte after the full producer rebuild.
     ["77f9856807b9d56962f3ed1c19eb144aac7e962250921ba5908c160c07a97d4a"] =
@@ -2346,6 +2350,11 @@ local function unpackFields(packed, strings, checkpoint, delta)
     if key == nil then return fields end
 end
 
+-- A decimal integer with 309 digits can overflow the client's double.
+-- Leave such a token to the full decoder, just like an exponent or sign
+-- that cannot be validated by the fast path.
+local oversizedInteger = "[nsr]" .. string.rep("%d", 309)
+
 local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
     if type(record.nodeCount) ~= "number" or #record.nodes ~= record.nodeCount or type(record.root) ~= "string" then return end
     local nodes, decoded, bad = record.nodes, {}, false
@@ -2374,9 +2383,19 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
         end
     end
     local function validPairs(body)
-        -- Strip whole pairs in native string code. No table allocation or
-        -- dictionary resolution for the hundreds of unrelated row fields.
-        return body:gsub("s%d+;[tf]",""):gsub("s%d+;[nsr][%+%-%d%.eE]+;","")==""
+        if #body >= 309 and body:find(oversizedInteger) then return false end
+        -- Keep a one-byte boundary for each complete pair. Removing pairs
+        -- could join two fragments of a damaged reference into a valid one.
+        local rest, ids = body:gsub("s%d+;[nsr]%d+;", "|")
+        if #rest == ids then return true end
+        local tail, flags = rest:gsub("s%d+;[tf]", "|")
+        if #tail == ids + flags then return true end
+        -- Negative and fractional numbers are rare in these path tables.
+        local remaining = tail:gsub("s%d+;n([^;]+);", function(token)
+            local value = tonumber(token)
+            if value and math.abs(value) < math.huge then return "" end
+        end)
+        return #remaining == ids + flags
     end
     local function fieldValue(node,field,kind,step)
         local token = fieldToken(field,step)

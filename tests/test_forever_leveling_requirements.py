@@ -1,5 +1,7 @@
 """An exact comparison is evidence for review only. Missing records never justify exclusions."""
+from contextlib import closing
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -22,6 +24,55 @@ class LevelingRequirements(unittest.TestCase):
         self.assertEqual(read(("Shoulders", 3, 43, -1, 1)), "slot_review")
         self.assertEqual(read(("Other", 3, 43, -1, 3)), "identity_review")
         self.assertEqual(read(None), "no_current_requirement")
+
+    def test_armor_scope_uses_only_real_cells_and_keeps_access_separate(self):
+        def cell(spec, level, race=1):
+            return "Paladin", spec, race, "Alliance", "Shoulder", level, "unreviewed_availability"
+
+        gaps = {cell("Protection", 39): {1}, cell("Protection", 40): {1, 2},
+                cell("Protection", 40, 3): {2}, cell("Holy", 41): {1}, cell("Protection", 42): set()}
+        scope = requirements.armor_scopes(gaps)
+        self.assertEqual(scope[1], {"Mail": 1, "Plate": 1, "any": 1})
+        self.assertEqual(scope[2], {"Plate": 2})
+        current = ("Shoulders", 3, 18, -1, 3, 4, 3)
+        facts = [dict(kind="client_metadata", client_build="old", armor_type="Plate"),
+                 dict(kind="item", armor_type="Mail")]
+        resolve = requirements.armor_assessment
+        self.assertEqual(resolve(scope[1], current, facts, "reviewed", "needs_access_or_equipment_review"),
+                         "matches_some_scopes")
+        self.assertEqual(resolve(scope[2], current, facts, "reviewed", "needs_access_or_equipment_review"),
+                         "outside_recommended_armor")
+        self.assertEqual(resolve({"Mail": 3}, current, facts, "reviewed", "needs_access_or_equipment_review"),
+                         "matches_all_scopes")
+        self.assertEqual(resolve(scope[2], current, facts, "old", "needs_access_or_equipment_review"),
+                         "armor_conflict")
+        for missing in (None, (*current[:5], 2, 3), (*current[:5], 4, 0)):
+            self.assertEqual(resolve(scope[2], missing, facts, "reviewed", "needs_access_or_equipment_review"),
+                             "unverified_armor")
+        for status in ("slot_review", "identity_review", "no_current_requirement"):
+            self.assertEqual(resolve(scope[2], current, facts, "reviewed", status), "unverified_armor")
+        self.assertEqual(resolve({}, current, facts, "reviewed", "needs_access_or_equipment_review"),
+                         "no_reopened_scope")
+
+    def test_matching_equip_levels_do_not_hide_an_armor_disagreement(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            pin = root / "pin.json"
+            pin.write_text('{"inputs":{"client_export":{}}}', encoding="utf8")
+            for name, subclass in (("first", 3), ("second", 4)):
+                path = root / name
+                path.mkdir()
+                (path / "index.json").write_text('{"source":{}}', encoding="utf8")
+                with closing(sqlite3.connect(path / "export.sqlite")) as db:
+                    db.executescript("""
+                        CREATE TABLE Item (ID, InventoryType, ClassID, SubclassID);
+                        CREATE TABLE ItemSparse (ID, InventoryType, Display_lang, RequiredLevel, AllowableClass);
+                        INSERT INTO ItemSparse VALUES (1, 3, 'Shoulders', 40, -1);
+                    """)
+                    db.execute("INSERT INTO Item VALUES (1, 3, 4, ?)", (subclass,))
+                    db.commit()
+            with self.assertRaisesRegex(ValueError, "requirements differ"):
+                requirements.reconcile(root / "first", root / "second", pin)
 
     def test_one_export_cannot_be_counted_twice(self):
         with TemporaryDirectory() as folder:

@@ -1362,6 +1362,29 @@ for _, generation in ipairs({rebuilt, "3bafdd3c76c9785fe4c656848c413e0bd6281ca12
 end
 ''')
 
+    def test_isolated_proposals_rebuild_keeps_71619_saved_results(self):
+        self.lua_run(r"""
+GetBuildInfo = function() return "1.60.1", "71619" end
+local bundle = assert(BigBiSListData.guide_index)
+local owned = ui:GetOwnedSnapshot()
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+bundle.generation = "77f9856807b9d56962f3ed1c19eb144aac7e962250921ba5908c160c07a97d4a"
+assert(rating:SavePreparedPage(owned, "offers", {rows={{item_id=272409, name="Ring of Awareness"}}}, inputs, current))
+rating:SaveAdvice(owned, "item-advice", "ring", {notice="retained comparison"}, inputs, current)
+local stored = assert(addon:GetCharacterDB().guideComparisons)
+bundle.generation = "3b63f56d59660cfae2cd634e79bb5a452e3921f033e198967bcbfb066bc0e13c"
+rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
+local page = rating:GetSavedPreparedPage(owned, "offers")
+assert(page and page.rows[1].item_id==272409, "Lost reviewed page during proposal rebuild")
+assert(rating:ReadAdvice(owned, "item-advice", "ring", current).notice=="retained comparison")
+assert(addon:GetCharacterDB().guideComparisons==stored)
+bundle.generation = string.rep("0",64)
+rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
+assert(not rating:GetSavedPreparedPage(owned, "offers"))
+assert(not rating:ReadAdvice(owned, "item-advice", "ring", current))
+""")
+
     def test_equivalent_ring_rebuild_keeps_71427_comparisons(self):
         self.lua_run(r"""
 GetBuildInfo = function() return "1.60.1", "71427" end
@@ -1494,6 +1517,29 @@ assert(read()=="2,3,4,5,7,8,9,10,11,13,14,15",read())
 assert(read("Alliance")=="2,3,4,5,7,8,10,11,13,14,15",read("Alliance"))
 assert(read("Horde")=="2,3,4,5,7,8,9,10,11,13,14",read("Horde"))
 assert(read("Alliance",true)==read("Alliance"))
+-- A malformed pair cannot prove a negative. A complete-looking flag
+-- embedded in a broken number must never stitch its fragments together.
+local first
+for index, view in pairs(record.viewport) do
+    if view.item_id == 1 then first = index; break end
+end
+local intact = assert(record.nodes[first])
+local key = "s" .. (#record.strings + 1) .. ";"
+record.strings[#record.strings + 1] = "filterTest"
+local function withExtra(encoded)
+    record.nodes[first] = intact:sub(1,1) .. key .. encoded .. intact:sub(2)
+    local kept = read("Alliance", true)
+    record.nodes[first] = intact
+    return kept
+end
+local stable = read("Alliance", true)
+for _, token in ipairs({"n0;", "t", "f", "n-0.75;", "n3e-5;"}) do
+    assert(withExtra(token) == stable, "A valid field changed the zone projection")
+end
+for _, token in ipairs({"n1s1;t;", "n1s1;r2;;", "n--1;", "n1e999;", "n1|;", "s-5;",
+                         "n" .. string.rep("9", 309) .. ";"}) do
+    assert(withExtra(token) == "1," .. stable, "Zone pruning hid a malformed row with " .. token)
+end
 -- Relocate a string so its former dictionary entry is unused, then damage
 -- the old entry. No negative projection may trust an incomplete token scan.
 local old

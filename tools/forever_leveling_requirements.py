@@ -1,12 +1,14 @@
 """Reconcile remaining leveling evidence without accepting or rewriting the reviewed baseline."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
 
 from tools import forever_prerelease as gate, forever_release as release
+from tools.forever_armor import recommended_armor
+from tools.forever_availability import ARMOR_TYPES
 from tools.project import ROOT, load_json
 
 
@@ -15,15 +17,16 @@ def observations(folder, source):
         raise ValueError("Client export does not match the compatibility evidence")
     db = (folder / "export.sqlite").resolve(strict=True)
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True)) as connection:
-        return {key: (name, slot, level, classes, sparse) for key, name, slot, level, classes, sparse in connection.execute(
-            """SELECT Item.ID, Display_lang, Item.InventoryType, RequiredLevel, AllowableClass, ItemSparse.InventoryType
+        return {key: tuple(values) for key, *values in connection.execute(
+            """SELECT Item.ID, Display_lang, Item.InventoryType, RequiredLevel, AllowableClass, ItemSparse.InventoryType,
+                      Item.ClassID, Item.SubclassID
                FROM Item LEFT JOIN ItemSparse USING (ID)""")}
 
 
 def classify(candidate, pending, observation, reviewed):
     if not observation or observation[2] is None:
         return "no_current_requirement"
-    name, slot, level, _, sparse = observation
+    name, slot, level, _, sparse = observation[:5]
     if sparse != slot or slot not in (1, 3):
         return "slot_review"
     if pending["affected"]["slots"] != [{1: "Head", 3: "Shoulder"}[slot]]:
@@ -41,6 +44,36 @@ def classify(candidate, pending, observation, reviewed):
     return "no_positive_minimum" if level <= 0 else "needs_access_or_equipment_review"
 
 
+def armor_scopes(reopened):
+    """Count actual affected cells per item, without crossing races, levels or roles."""
+    scopes = defaultdict(Counter)
+    for (kind, spec, _, _, slot, level, _), identifiers in reopened.items():
+        armor = recommended_armor(kind, spec, level, slot) or "any"
+        for key in identifiers:
+            scopes[key][armor] += 1
+    return scopes
+
+
+def armor_assessment(scope, fact, observations, reviewed, assessment):
+    """Recommendation policy alone cannot grant an item, settle a gap or restrict equipment."""
+    if not scope:
+        return "no_reopened_scope"
+    if not fact or assessment in {"slot_review", "identity_review", "no_current_requirement"}:
+        return "unverified_armor"
+    item_class, subclass = fact[5:]
+    if item_class != 4 or subclass not in (1, 2, 3, 4):
+        return "unverified_armor"
+    armor = ARMOR_TYPES[subclass]
+    prior = {row["armor_type"] for row in observations if row.get("armor_type")
+             and row.get("kind") in {"item", "client_metadata", "client_hotfix"}
+             and row.get("client_build") in (None, reviewed)}
+    if prior - {armor}:
+        return "armor_conflict"
+    if not set(scope) & {armor, "any"}:
+        return "outside_recommended_armor"
+    return "matches_some_scopes" if set(scope) - {armor, "any"} else "matches_all_scopes"
+
+
 def reconcile(first, second, pin):
     doc = load_json(ROOT / release.CANONICAL / "leveling_candidate_audit.json")
     source = load_json(pin)["inputs"]["client_export"]
@@ -55,22 +88,35 @@ def reconcile(first, second, pin):
     changed = gate.compare((gaps, pending), baseline)
     ids = set(changed["new_or_changed_candidates"])
     candidates = {r["item_id"]: r for r in doc["candidates"]}
+    reopened = {k: items for k, items in gaps.items() if k not in baseline[0] or not items <= baseline[0][k]}
+    scopes = armor_scopes(reopened)
+    prior_doc = json.loads(release.blob(ROOT, gate.REVIEWED, release.CANONICAL + "leveling_candidate_audit.json"))
+    prior = {r["item_id"]: r for r in prior_doc["candidate_reviews"]}
     rows = []
     for entry in doc["candidate_reviews"]:
         key = entry["item_id"]
         if key not in pending:
             continue
         fact = one.get(key)
-        rows.append(dict(item=key, changed=key in ids, status=entry["status"],
-                         assessment=classify(candidates[key], entry, fact, doc["client_build"]),
+        candidate = candidates[key]
+        assessment = classify(candidate, entry, fact, doc["client_build"])
+        scope = scopes.get(key, {})
+        armor = armor_assessment(scope, fact, candidate["observations"], doc["client_build"], assessment)
+        before = prior.get(key, {})
+        rows.append(dict(item=key, changed=key in ids, status=entry["status"], assessment=assessment,
+                         previous=before.get("status", "not_in_inventory"),
+                         same_candidate=before.get("candidate_digest") == candidate["candidate_digest"],
+                         recommended_armor_cells=scope, armor_assessment=armor,
                          affected=entry["affected"], required_level=fact[2] if fact else None,
                          missing=entry["missing_fact"], retry=entry["next_evidence_trigger"]))
     above = {r["item"] for r in rows if r["assessment"] == "above_affected_levels"}
-    reopened = {k: items for k, items in gaps.items() if k not in baseline[0] or not items <= baseline[0][k]}
     return dict(baseline=gate.REVIEWED, policy_build=doc["client_build"], observed_build=source["build"],
                 highest_push=source["highest_push"], locked_rows=sum(v["rows"] for v in source["locked_rows"]),
                 uncovered=len(gaps), reopened=len(reopened), pending=len(rows), changed=len(ids),
                 changed_assessments=Counter(r["assessment"] for r in rows if r["changed"]),
+                changed_previous_status=Counter(r["previous"] for r in rows if r["changed"]),
+                changed_same_candidate=sum(r["same_candidate"] for r in rows if r["changed"]),
+                changed_armor_assessments=Counter(r["armor_assessment"] for r in rows if r["changed"]),
                 reopened_by_slot=Counter(k[4] for k in reopened),
                 reopened_without_candidates=Counter(k[4] for k, items in reopened.items() if not items),
                 reopened_with_other_unresolved_items=sum(bool(items-above) for items in reopened.values()),

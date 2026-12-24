@@ -4632,7 +4632,7 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
     end
     options[2] = options[2] or EMPTY_CHOICES
     local scenario, scorer = context.referenceScenario, addon.ForeverScoring
-    local value, mirrored
+    local makeEvaluator
     if #partners > 0 then
         local partial = copy(context)
         partial.equipmentFacts = outside
@@ -4645,7 +4645,7 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
                 for id in pairs(pool.pending) do pending[id] = true end
             end
         end
-        value = function(first, second)
+        local function evaluatePartners(first, second)
             local yield = rating:GetWorkCheckpoint()
             local gear = copy(outside)
             gear[group.definitions[1].key] = first.instance
@@ -4693,14 +4693,13 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
             search(1, 0)
             if best then return best.score, best.conditional, best.protected, best.gear, best.defensePoints, defenseCeiling end
         end
+        makeEvaluator = function() return evaluatePartners end
     elseif not peer and scorer and scorer.ReferenceItem
         and (context.activeBuild or scenario.sets or scenario.caps or scenario.conversions or scenario.effect_expectations
             or scenario.effect_benchmark) then
-        local gear = copy(outside)
         -- Physical placements and their preferences stay distinct. Plain
         -- rings contribute identical stats in either order, so share only
         -- the total and the combined uncertainty inside this loadout.
-        mirrored = group.key == "Ring" and {}
         local function plain(instance)
             if instance == EMPTY_CHOICE then return true end
             local ref = instance.referenceItem
@@ -4708,33 +4707,39 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
             return item and not (item.effect_rules and next(item.effect_rules) or item.set_id or item.effect_set
                 or item.set_bonuses and next(item.set_bonuses) or item.unreadable_effects or item.missing_effects)
         end
-        value = function(first, second)
-            local left, right = first.instance, second.instance
-            gear[group.definitions[1].key] = left
-            if group.definitions[2] then gear[group.definitions[2].key] = right end
-            left, right = left or EMPTY_CHOICE, right or EMPTY_CHOICE
-            local known = mirrored and mirrored[left] and mirrored[left][right]
-            local total, conditional
-            if known then
-                total, conditional = known[1], known[2]
-            else
-                local uncertain
-                total, uncertain = rating:ReferenceLoadout(context, gear)
-                for _, definition in ipairs(group.definitions) do
-                    conditional = conditional or uncertain[definition.inventorySlotId]
+        -- A tooltip and a badge can resume different proposals against one
+        -- owned baseline. Each search needs its own gear across yields.
+        makeEvaluator = function()
+            local gear = copy(outside)
+            local mirrored = group.key == "Ring" and {}
+            return function(first, second)
+                local left, right = first.instance, second.instance
+                gear[group.definitions[1].key] = left
+                if group.definitions[2] then gear[group.definitions[2].key] = right end
+                left, right = left or EMPTY_CHOICE, right or EMPTY_CHOICE
+                local known = mirrored and mirrored[left] and mirrored[left][right]
+                local total, conditional
+                if known then
+                    total, conditional = known[1], known[2]
+                else
+                    local uncertain
+                    total, uncertain = rating:ReferenceLoadout(context, gear)
+                    for _, definition in ipairs(group.definitions) do
+                        conditional = conditional or uncertain[definition.inventorySlotId]
+                    end
+                    if mirrored and plain(left) and plain(right) then
+                        mirrored[right] = mirrored[right] or {}
+                        mirrored[right][left] = {total, conditional}
+                    end
                 end
-                if mirrored and plain(left) and plain(right) then
-                    mirrored[right] = mirrored[right] or {}
-                    mirrored[right][left] = {total, conditional}
-                end
+                local protected, _, _, defensePoints = rating:DefenseReference(context, gear)
+                return total, conditional, protected, nil, defensePoints
             end
-            local protected, _, _, defensePoints = rating:DefenseReference(context, gear)
-            return total, conditional, protected, nil, defensePoints
         end
     end
+    local value = makeEvaluator and makeEvaluator()
     local baseline, alternatives = bestLoadout(options[1], options[2], value, value and not peer and not offered)
-    mirrored = nil
-    local state = { outside = outside, options = options, unresolved = unresolved, value = value, revision = revision,
+    local state = { outside = outside, options = options, unresolved = unresolved, makeEvaluator = makeEvaluator, revision = revision,
         blocker = blocker, pending = pending, alternatives = alternatives or {}, baseline = baseline }
     return state
 end
@@ -4772,8 +4777,10 @@ end
 
 local function ownedProposal(context, group, state, instance, quantity, layouts)
     local best, chosen, chosenIndex, defenseCeiling
+    local value = state.makeEvaluator and state.makeEvaluator()
+    local standalone = group.definitions[2] and {}
     for index, definition in ipairs(group.definitions) do
-        local option = ownedOption(context, state.outside, definition, instance)
+        local option = ownedOption(context, state.outside, definition, instance, standalone)
         if option then
             -- A reviewed effect-only item still needs a legal target slot.
             option.hasPoints = option.score ~= nil
@@ -4792,7 +4799,7 @@ local function ownedProposal(context, group, state, instance, quantity, layouts)
             end
             local first = index == 1 and { option } or complementary
             local second = index == 2 and { option } or complementary
-            local proposal = bestLoadout(first, second, state.value)
+            local proposal = bestLoadout(first, second, value)
             if proposal and proposal.defenseCeiling then
                 defenseCeiling = math.max(defenseCeiling or proposal.defenseCeiling, proposal.defenseCeiling)
             end
@@ -4838,7 +4845,7 @@ end
 local function ownedAlternative(context, group, state, held, winningGear)
     local alternative = state.alternatives[held]
     if alternative == nil then
-        alternative = not state.value and bestLoadout(state.options[1], state.options[2], nil, nil, held) or false
+        alternative = not state.makeEvaluator and bestLoadout(state.options[1], state.options[2], nil, nil, held) or false
         state.alternatives[held] = alternative
     end
     if not alternative then return end
@@ -4856,7 +4863,7 @@ local function ownedAlternative(context, group, state, held, winningGear)
     end
     for index, definition in ipairs(group.definitions) do
         local winner, previousChoice = state.baseline[index], alternative[index]
-        if not state.value then result.conditional = result.conditional or previousChoice.conditional end
+        if not state.makeEvaluator then result.conditional = result.conditional or previousChoice.conditional end
         if winner.instance and previous[winner.instance] then
             result.retained[#result.retained + 1] = referenceItem(winner.instance, definition.label)
         end
@@ -5007,7 +5014,7 @@ local function singlePurposeSwap(context, group, candidate, quantity, held)
         local proposed = best[index].instance
         gear[definition.key] = proposed
         local previous = baseline[index].instance
-        if not state.value then
+        if not state.makeEvaluator then
             result.conditional = result.conditional or baseline[index].conditional or best[index].conditional
         end
         if (previous and previous.state == "bank") or (other and other.state == "bank") then result.bank = true end

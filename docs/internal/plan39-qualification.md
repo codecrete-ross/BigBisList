@@ -199,6 +199,22 @@ within its ordinary request cap. It also checks missing materials, formulas,
 consumables, tokens and gear. Already registered snapshots retain their
 regular refresh path. New observations cannot authorize scoring or access.
 
+The 1,418 newly pending IDs retain their earlier candidate digests.
+Of these, 1,360 were outside the previous gap ranges and 58 had verified
+routes. Compare the two exports' item classes and subclasses, then apply
+the recommendation policy to each actual reopened cell. The armor type
+matches every affected cell for 169 IDs, some for 81, and none for 564.
+The remaining 604 lack compatible evidence. A policy mismatch does not
+prevent equipping the item. These counts change no approvals or gaps.
+
+Of the 58 with a previous route, 55 fall outside the affected tank armor
+recommendations. Tusken Helm 6686 and Whisperwind Headdress 6688 need
+level 29 evidence for the route and a resolution of conflicting equipment
+requirements. Their reviewed routes start at 30. Lightforge Spaulders
+16729 require a route for levels 55–57. The reviewed drop starts at 58.
+Those are conservative thresholds. A later route cannot rule out an
+earlier one.
+
 ## Paired sources and auction coverage
 
 The authenticated replay matched all 4,027 Tier 1 Wowhead cells across 28 pages.
@@ -267,6 +283,23 @@ The normal ammunition comparison must follow the reference selected through
 the native menu. Its two controls must fail on a stale reference and an
 unexpected phase page respectively. Check the actual dropdown and event
 handlers from the build-pinned client.
+
+## Interrupted comparisons and saved filters
+
+The overlapping offers test pauses a comparison at an actual scoring
+checkpoint. A second offer must leave the first proposal's physical slots
+unchanged. On the level 60 fixture, the ring supplying 140 Defense stays
+in Ring 2, the first offer replaces Ring 1, and both evaluations keep
+440 Defense. Repeat with uninterrupted work. Mirror only the total and
+combined uncertainty of an interchangeable plain ring pair. Check legal
+placements and Defense independently. An unreadable effect still prevents
+a reliable verdict.
+
+The saved zone test inserts malformed tokens into a nonmatching row.
+The fast filter must pass it to the ordinary decoder with original
+ordinals intact. Keep the prior saved page and tooltip advice only across
+a verified equivalent Guide build. The full catalog and all nine class
+sections must agree. An unrecognized generation must miss the cache.
 
 The installed visual review remains open. No replacement, including a
 data-only update, can proceed until the player has reviewed and approved

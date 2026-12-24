@@ -1608,6 +1608,101 @@ if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 includes(tip, "Worn gloves\n    +16.1 points")
 ''')
 
+    def test_overlapping_offers_keep_separate_gear_while_scoring(self):
+        for interrupt in ("false", "true"):
+            with self.subTest(interrupt=interrupt):
+                self.lua_run("local interrupt = " + interrupt + "\n" + r'''
+H.equipped[11], H.equipped[12] = 900001, 900002
+level = 60
+rows["900002"][5].defense = 140
+local context = rating:GetContext("Paladin", "Protection", "PR", level, ui:GetOwnedSnapshot())
+context.referenceScenario.purpose_models = {{id="threat", label="Threat", confidence="estimate",
+    weights={{1,60,{stamina=1}}}, defense_reference={skill=440, minimum_level=60, enemy_level=63}}}
+local ref = rating.ReferenceLoadout
+local active, blocked, changed
+function rating:ReferenceLoadout(ctx, gear, ...)
+    local left = gear.Finger0
+    local observe = not blocked and left and left.facts.id == 900003 and gear.Finger1 and gear.Finger1.facts.id == 900002
+    if observe then active = true end
+    local total, uncertain, loadout, breakdown = ref(self, ctx, gear, ...)
+    if observe then
+        active = false
+        changed = gear.Finger0 ~= left
+    end
+    return total, uncertain, loadout, breakdown
+end
+local function ask(id)
+    local item = rating:GetTooltipItem(id, "item:"..id)
+    return rating:CompareTooltipItem(context, item, false, nil, true, {skipPlacement=true})
+end
+local result, other
+if not interrupt then
+    result, other = ask(900003), ask(900004)
+else
+    local first = coroutine.create(function() return ask(900003) end)
+    -- Pause at a real checkpoint before the permanent Defense check.
+    rating.work = {thread = first, steps = 0, checkpoint = function()
+        if active and not blocked then
+            blocked = true
+            coroutine.yield("first")
+        end
+    end}
+    local ok, stopped = coroutine.resume(first)
+    local held = rating.work
+    rating.work = nil
+    assert(ok and stopped == "first", tostring(stopped))
+    other = ask(900004)
+    rating.work = held
+    ok, result = coroutine.resume(first)
+    rating.work = nil
+    assert(ok and coroutine.status(first) == "dead", tostring(result))
+end
+local purpose = rating:GetPurposeContexts(context)[1]
+for _, swap in ipairs({result, other}) do
+    assert(swap.definition.key == "Finger0" and swap.gear.Finger1.facts.id == 900002,
+        "The ring supplying 140 Defense moved out of Ring 2")
+    assert(#swap.replacements == 1 and swap.replacements[1].name == "Stronger ring")
+    local protected, defense = rating:DefenseReference(purpose, swap.gear)
+    assert(protected and defense == 440)
+end
+assert(result.delta == 1 and result.gear.Finger0.facts.id == 900003)
+assert(other.delta == 6 and other.gear.Finger0.facts.id == 900004)
+if interrupt then assert(changed == false, "Concurrent proposal overwrote the suspended pair") end
+''')
+
+    def test_ring_proposal_reuses_only_interchangeable_pair_scores(self):
+        unknown = 'item.facts.missing_effects = {"Unknown trigger"}; item.facts.unreadable_effects = true'
+        for annotation in ("", unknown, "item.facts.set_bonuses = {{pieces=2}}"):
+            with self.subTest(annotation=annotation):
+                self.lua_run(r'''
+H.equipped[11], H.equipped[12] = 900001, 900002
+local context = rating:GetContext("Paladin", "Protection", "LEVELING", level, ui:GetOwnedSnapshot())
+local item = rating:GetTooltipItem(900003, "item:900003")
+''' + annotation + r'''
+local scorer = addon.ForeverScoring
+local score, reversed, forward = scorer.ScoreLoadout, 0, 0
+function scorer.ScoreLoadout(gear, ...)
+    local left, right = gear[11] and gear[11].id, gear[12] and gear[12].id
+    if left == 900003 and right == 900002 then forward = forward + 1 end
+    if left == 900002 and right == 900003 then reversed = reversed + 1 end
+    return score(gear, ...)
+end
+local swap = rating:CompareTooltipItem(context, item, false, nil, true, {skipPlacement=true})
+assert(swap.delta == 5 and swap.definition.key == "Finger1" and #swap.replacements == 1)
+assert(swap.replacements[1].name == "Blood Ritual Ring" and swap.gear.Finger0.facts.id == 900001)
+-- The other pair loses. Both legal placements must still be checked, but
+-- the second calculation is necessary only when effects may differ.
+assert(forward == 1)
+if item.facts.missing_effects or item.facts.set_bonuses then
+    assert(reversed == 1, "An effect-bearing ring skipped a physical placement")
+    if item.facts.unreadable_effects then
+        assert(swap.conditional and not rating:ReliableGain(swap), "An unpriced effect became a reliable gain")
+    end
+else
+    assert(reversed == 0, "A plain candidate repeated the other ring's pair score")
+end
+''')
+
     def test_owned_comparison_matches_reformatted_links_without_proposing_an_extra_copy(self):
         self.lua_run(r'''
 H.equipped[11], H.equipped[12] = 900001, 900002
