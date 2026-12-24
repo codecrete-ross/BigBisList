@@ -1782,7 +1782,10 @@ function BigBiSList:AddTooltipInfo(tooltip, tooltipData)
     if managed and info and readable(info.getterName) == "GetHyperlink" and highlights and highlights.WatchCachedTooltipRow then
         highlights:WatchCachedTooltipRow(owner)
     end
-    if isSame(cached) then
+    if isSame(cached) and cached.settled then
+        -- Reopening can start a deferred Alt job. Its mutable state belongs
+        -- to this hover until it settles again, even if the user leaves now.
+        if tooltip.__bigBisLastReady == cached then tooltip.__bigBisLastReady = nil end
         tooltip.__bigBisListState = cached
         refreshForeverTooltip(self, tooltip, cached, info, tooltipData, settings, nil, true)
         return

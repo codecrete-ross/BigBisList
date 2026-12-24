@@ -119,8 +119,8 @@ local scorer=assert(addon.ForeverScoring)
 local score,calls=assert(scorer.ScoreLoadout),0
 function scorer.ScoreLoadout(...) calls=calls+1; return score(...) end
 """
-        for previous in (5, 6):
-            with self.subTest(previous=previous):
+        for previous, interrupt in ((5, False), (6, False), (5, True), (6, True)):
+            with self.subTest(previous=previous, interrupt=interrupt):
                 saved = self.replay(probe + "rating.adviceFormatVersion=" + str(previous) + r"""
 ui:PrepareRememberedWorkspace()
 H.settle()
@@ -129,7 +129,8 @@ local prior=assert(highlights.warm)
 assert(prior.entries["0:1"] and prior.entries["0:1"].tooltip,"Missing original bag model")
 assert(prior.entries["equipment:9"] and prior.entries["equipment:9"].tooltip,"Missing original equipped model")
 """ + SERIALIZE)
-                self.replay(probe + "addon:GetCharacterDB().guideComparisons=" + saved + r"""
+                reopen = "local interrupt=" + ("true" if interrupt else "false") + "\n"
+                self.replay(probe + reopen + "addon:GetCharacterDB().guideComparisons=" + saved + r"""
 ui:PrepareRememberedWorkspace()
 H.settle()
 assert(calls==0,"Repeated scoring during a formatting upgrade")
@@ -158,6 +159,15 @@ local function alt(down)
     H.fireEvent("MODIFIER_STATE_CHANGED","LALT",down and 1 or 0)
     if not ItemRefTooltip:IsShown() then
         showNative(ItemRefTooltip,"item:280061","GetBagItem",{0,1})
+        if interrupt then
+            -- Neither queued expansion has been allowed a frame yet.
+            for _,tip in ipairs({GameTooltip,ItemRefTooltip}) do
+                assert(tip.__bigBisListState.job,"Expected a queued Alt explanation")
+                tip:Hide()
+            end
+            showNative(GameTooltip,"item:226970","GetInventoryItem",{"player",9})
+            showNative(ItemRefTooltip,"item:280061","GetBagItem",{0,1})
+        end
     end
     H.settle()
     for _,tip in ipairs({GameTooltip,ItemRefTooltip}) do
