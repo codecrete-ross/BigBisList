@@ -1311,10 +1311,10 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
             and ownership == (ui.domainVersions and ui.domainVersions.ownership)
             and player == addon:GetTooltipPlayerContext() and state.updating == not not ui.ownershipUpdating
     end
-    local warm, warming
+    local warm, warming, decisionOnly
     if highlights and highlights.GetWarmTooltip and not comparisonTooltipContext(tooltip)
         and not addon.ForeverItemDisplays:PendingDiscoverySlot(state.itemId, state.link) then
-        warm, warming = highlights:GetWarmTooltip(state.itemId, state.link, state.owner, info, offer)
+        warm, warming, decisionOnly = highlights:GetWarmTooltip(state.itemId, state.link, state.owner, info, offer)
     end
     if warm and not warm.expanded and ((state.defenseRecovering or oldExpanded) and tooltipExpanded(addon, settings)
         or state.settled and state.expandedAdvice and not state.waiting and not next(state.pending or {})) then
@@ -1439,7 +1439,10 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
             publishHover(addon, tooltip, state, settings, false, checkpoint)
         end
         local expandedAdvice
-        local deferExpansion = ui.currentOwned and ui.currentOwned.fromSetSwitch
+        -- Migrated decisions have valid scores but no current explanation.
+        -- Keep the swap and its drawbacks visible. Build the detailed math
+        -- only when requested, just as after an equipment set change.
+        local deferExpansion = (decisionOnly or ui.currentOwned and ui.currentOwned.fromSetSwitch)
             and settings.showAllOnAlt and not tooltipExpanded(addon, settings)
         if not deferExpansion and (settings.showAllOnAlt or settings.compact == false) then
             for _, row in ipairs(block and block.rows or {}) do

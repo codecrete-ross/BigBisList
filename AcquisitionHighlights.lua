@@ -2598,19 +2598,25 @@ end
 
 local function readOwnedAdvice(warm, entry, scope, key, current, checkpoint)
     local root = addon:GetCharacterDB().guideComparisons
-    if scope and rating.adviceFormatVersion == 7 and rating:HasSavedAdvice()
-        and not (rating:SavedScopeRecords(root, scope) or {})[key] then
-        for version = 6, 5, -1 do
-            local prior = rating:AdviceScope(warm.owned, warm.player, entry, version)
-            if prior and (rating:SavedScopeRecords(root, prior) or {})[key] then
-                local saved, inputs = rating:ReadAdvice(warm.owned, prior, key, current, checkpoint)
-                if saved and type(saved.tooltip) == "table" and not compatibleAdviceText(warm, entry) then
-                    -- Reuse the validated decision without painting stale text.
-                    -- Normal hover builds the new explanation on demand.
-                    return {decisionOnly=true, mark=saved.mark, assessmentKey=saved.assessmentKey,
-                        unavailable=saved.unavailable}, inputs
+    if scope and rating.adviceFormatVersion == 7 and rating:HasSavedAdvice() then
+        local records = rating:SavedScopeRecords(root, scope)
+        if type(records) ~= "table" or not records[key] then
+            for version = 6, 5, -1 do
+                local prior = rating:AdviceScope(warm.owned, warm.player, entry, version)
+                local previous = prior and rating:SavedScopeRecords(root, prior)
+                if type(previous) == "table" and previous[key] then
+                    local saved, inputs = rating:ReadAdvice(warm.owned, prior, key, current, checkpoint)
+                    if saved then
+                        if type(saved.tooltip) == "table" and (saved.unavailable or not compatibleAdviceText(warm, entry)) then
+                            -- Keep the decision, but never display legacy set
+                            -- warnings or blockers that omit the item name.
+                            return {decisionOnly=true, mark=saved.mark, assessmentKey=saved.assessmentKey,
+                                unavailable=saved.unavailable}, inputs
+                        end
+                        return saved, inputs
+                    end
+                    if not current() then return end
                 end
-                return saved, inputs
             end
         end
     end
@@ -2664,6 +2670,7 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
     end
     if entry and not stillBound(entry) then return end
     local tooltip = entry and entry.tooltip
+    local decisionOnly = entry and entry.decisionOnly
     local bound = offer and offer.owned and offer.sourceId == sourceId and offer
     if not tooltip and not bound and getter == "GetInventoryItem" and sourceId then
         for key, copy in pairs(warm.owned.equippedSlots or {}) do
@@ -2683,7 +2690,7 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
                 link = copy.item_link, guid = copy.guid}
         end
     end
-    if not tooltip and bound and stillBound(bound) and rating.snapshot == warm.owned and rating.inventory then
+    if not tooltip and not decisionOnly and bound and stillBound(bound) and rating.snapshot == warm.owned and rating.inventory then
         local scope = warm.scope or rating:AdviceScope(warm.owned, warm.player, bound)
         local key = scope and rating:SavedInputKey(bound.kind, sourceId, bound.link, bound.guid)
         if key then
@@ -2692,12 +2699,13 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
             if not verified then
                 local function current() return adviceCurrent(warm) and stillBound(bound) end
                 local saved, dependencies = readOwnedAdvice(warm, bound, scope, key, current)
-                if saved and type(saved.tooltip) == "table" then
+                if saved and (saved.decisionOnly or type(saved.tooltip) == "table") then
                     verified = {saved = saved, dependencies = dependencies}
                     warm.earlyAdvice[key] = verified
                 end
             end
             tooltip = verified and verified.saved.tooltip
+            decisionOnly = verified and verified.saved.decisionOnly
         end
     end
     if not tooltip then
@@ -2707,7 +2715,7 @@ function highlights:GetWarmTooltip(id, link, owner, info, offer)
             building = true
         end
         if building then waitForWarmTooltip(warm, id) end
-        return nil, building
+        return nil, building, decisionOnly
     end
     if entry and not entry.firstHover and warm.progress then
         entry.firstHover = true

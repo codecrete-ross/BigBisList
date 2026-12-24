@@ -202,6 +202,28 @@ return function(H,ui,addon,rating,mode)
         assert(row(19325).cells.personal:GetText()=="Equipped")
         assert(row(22339).cells.stat_rank:GetText():find("#4",1,true))
         local callsBefore=scores
+        do
+            -- Installed Tier 1 pages persisted the delta and loss alone.
+            -- Ring 2 is selected, but this swap displaced Ring 1.
+            local saved=ui.currentWorkspaceTarget.request.upgradeScope
+            local key=awareness.boundData.stat_identity
+            local exact=saved.results[key]
+            local comparisonsBefore=comparisons
+            local copy={}
+            for field,value in pairs(awareness.boundData) do copy[field]=value end
+            saved.results[key]={delta=exact.delta,loss=exact.loss}
+            assert(ui:ProjectRaidCheck(copy,{},saved,{}))
+            assert(ui:PersonalColumn(copy)=="+19.3 points\nPrior check")
+            local text=assert(ui:CheckedRaidAdvice(copy,copy.item_link))
+            assert(text:find("Exact swap not saved",1,true) and text:find("Compare",1,true))
+            assert(not text:find("Ring 1") and not text:find("Ring 2"))
+            assert(not ui:CheckedRaidAdvice(awareness.boundData,copy.item_link))
+            saved.results[key]=exact
+            assert(not ui:CheckedRaidAdvice(copy,copy.item_link))
+            assert(ui:ProjectRaidCheck(copy,{},saved,{}))
+            assert(ui:PersonalColumn(copy)=="+19.3 points\nSwap Ring 1")
+            assert(scores==callsBefore and comparisons==comparisonsBefore,"Restoring a prior score requested work")
+        end
         gear.all:Click(); H.settle()
         assert(row(280937).cells.personal:GetText()=="","untested result labelled unavailable")
         assert(scores==callsBefore)

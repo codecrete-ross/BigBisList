@@ -4908,6 +4908,9 @@ function UI:RaidSwapText(row)
             end
             return withTradeoff(self, row, advice, reference)
         elseif row.raidDelta then
+            if row.raidReplaces == nil and not row.raidSetNote then
+                return rating:EstimateSwapPoints(row.raidDelta) .. " vs best owned\nExact swap not saved · Choose a reference in Compare"
+            end
             local reference = row.raidReplaces and (" · Replaces " .. wornReference(self, row.raidReplaces)) or " vs best owned"
             local advice = withSetNote(rating:EstimateSwapPoints(row.raidDelta) .. reference, row.raidSetNote)
             return withTradeoff(self, row, advice, row.raidReplaces)
@@ -5168,7 +5171,9 @@ function UI:RaidSwap(row, owned, evaluate, selectedPurpose)
         local old = result.replacements and #result.replacements==1 and result.replacements[1]
         local replaces = old and old.state=="equipped" and old.slot and old.slot:gsub("^Finger", "Ring")
         cache[key] = {delta=result.delta, loss=rating:PreparedOwnedLoss(row, {swap=result}),
-            replaces=replaces or nil, setNote=setNote(result)}
+            -- False records that we checked and no single equipped copy
+            -- was displaced. Older pages have no replacement field.
+            replaces=replaces or false, setNote=setNote(result)}
         return cache[key]
     end
     -- A legal swap can have a known set change even if effects prevent
@@ -5269,6 +5274,7 @@ function UI:RaidComparisonRows(state)
                 local swap = self:RaidSwap(row, self.currentOwned, true, purpose)
                 if swap then
                     comparison.score_delta, comparison.purposes = swap.delta, swap.purposes
+                    comparison.reference = wornReference(self, swap.replaces)
                     comparison.replacementsByPurpose = swap.replacementsByPurpose
                     comparison.setsByPurpose, comparison.setNote = swap.setsByPurpose, swap.setNote
                 end

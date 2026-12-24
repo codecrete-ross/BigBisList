@@ -7460,6 +7460,7 @@ function UI:PersonalColumn(data, ownership)
         if type(delta) == "number" then
             local points=service:EstimateSwapPoints(delta)
             local old=result.replaces
+            if scope.raid and old==nil and not result.setNote then return points.."\nPrior check" end
             if old and (old:find("^Ring ") or old:find("^Trinket ")) then
                 return points.."\nSwap "..old
             end
@@ -11225,7 +11226,14 @@ function UI:RefreshGearSelection()
                     lines[#lines + 1] = piece.name .. (piece.state == "bank" and " · Bank" or piece.state == "bag" and " · Bags" or "")
                 end
             end
-            appendText(lines, view.comparisonDetail)
+            -- A saved page can predate the current wording. Reuse its
+            -- validated swap and format only the selected slot's reason.
+            local reason = view.comparisonDetail
+            if reason and view.swap then
+                local _, current = BigBiSList.Widgets:PurposeRows(view.swap, view)
+                reason = current or reason
+            end
+            appendText(lines, reason)
             appendText(lines, view.personalScope)
             if placement and placement.rank then appendText(lines, view.strength) end
             summary.rating:SetText(table.concat(lines, "\n"))

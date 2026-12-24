@@ -128,7 +128,7 @@ local function uncertainSet(trace)
 end
 
 -- Presentation consumes decisions, never their English explanations or scores.
-function Widgets:PurposeRows(result, view, advisory, expanded)
+function Widgets:PurposeRows(result, view, advisory, expanded, namedBlocker)
     local firstEquip = result and result.forecast
     result = firstEquip or result
     local rows, qualification, qualificationPriority = {}, nil, math.huge
@@ -176,8 +176,11 @@ function Widgets:PurposeRows(result, view, advisory, expanded)
         elseif decision.purposeUncertainty then qualify("Block threat unmodeled", 3)
         elseif decision.attackUncertainty and not weightTradeoff then qualify(decision.attackUncertainty, 3)
         elseif decision.blocker and decision.blocker.stat then
-            local item = decision.blocker.name
-            qualify(decision.blocker.stat .. " unavailable" .. (item and (" for " .. item) or ""), 2)
+            local item = namedBlocker and decision.blocker.name ~= "Unknown" and decision.blocker.name
+            local stat = decision.blocker.stat
+            -- My Gear already names the item. A standalone tooltip can
+            -- also depend on facts about a different item in the same slot.
+            qualify(item and (stat .. " unavailable for " .. item) or "Need " .. stat, 2)
         elseif decision.buildUnavailable then
             qualify(decision.buildUnavailable == "talents" and "Talents unavailable" or "Client model unverified", 4)
         elseif weightTradeoff then qualify(decision.attackUncertainty, 5)
@@ -329,7 +332,7 @@ function Widgets:AddSituationRows(tooltip, decision, expanded)
 end
 
 function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory, step, shared)
-    local rows, qualification, _, effectTrace = self:PurposeRows(result, view, advisory, expanded)
+    local rows, qualification, _, effectTrace = self:PurposeRows(result, view, advisory, expanded, true)
     for _, row in ipairs(rows) do
         if step then step() end
         local r, g, b = self:PurposeColor(row)

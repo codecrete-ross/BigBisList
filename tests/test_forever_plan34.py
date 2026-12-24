@@ -6,6 +6,7 @@ import unittest
 from tempfile import TemporaryDirectory
 
 from tests.test_addon_runtime_lua import find_lua51
+from tests.test_forever_preparation import SERIALIZE
 from tests.test_forever_tooltips import FIXTURE
 from tools.forever_regression import TimingThresholdMiss
 from tools.project import ADDON_DIR
@@ -19,6 +20,7 @@ class ForeverEquipmentAdviceTests(unittest.TestCase):
             "\nassert(#H.errors==0, table.concat(H.errors,'\\n'))",
         )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        return result.stdout
 
     def test_unchanged_owned_variant_preserves_scoring_through_relog(self):
         with TemporaryDirectory() as directory:
@@ -110,23 +112,25 @@ assert(tested>=143 and count>=15, tested.." conditions in "..count.." specs")
 """)
 
     def test_prior_format_retains_decisions_and_rebuilds_bracer_text_on_hover(self):
-        for previous in (5, 6):
-            with self.subTest(previous=previous):
-                self.replay("local previous=" + str(previous) + "\n" + r"""
+        probe = r"""
 gear[10]=nil
 local highlights=addon.AcquisitionHighlights
-local version=rating.adviceFormatVersion
-rating.adviceFormatVersion=previous
+local scorer=assert(addon.ForeverScoring)
+local score,calls=assert(scorer.ScoreLoadout),0
+function scorer.ScoreLoadout(...) calls=calls+1; return score(...) end
+"""
+        for previous in (5, 6):
+            with self.subTest(previous=previous):
+                saved = self.replay(probe + "rating.adviceFormatVersion=" + str(previous) + r"""
 ui:PrepareRememberedWorkspace()
 H.settle()
+assert(calls>0,"Cold equipment preparation did not reach the scoring probe")
 local prior=assert(highlights.warm)
 assert(prior.entries["0:1"] and prior.entries["0:1"].tooltip,"Missing original bag model")
 assert(prior.entries["equipment:9"] and prior.entries["equipment:9"].tooltip,"Missing original equipped model")
-rating.adviceFormatVersion=version
-highlights.warm=nil
-local score,calls=rating.ScoreLoadout,0
-function rating:ScoreLoadout(...) calls=calls+1; return score(self,...) end
-highlights:WarmOwnedAdvice(ui.currentOwned)
+""" + SERIALIZE)
+                self.replay(probe + "addon:GetCharacterDB().guideComparisons=" + saved + r"""
+ui:PrepareRememberedWorkspace()
 H.settle()
 assert(calls==0,"Repeated scoring during a formatting upgrade")
 local warm=assert(highlights.warm)
@@ -143,6 +147,74 @@ for _,tip in ipairs({GameTooltip,ItemRefTooltip}) do
     includes(tip,"7 to 6 pieces · 6-piece Soulforge Armor bonus retained")
 end
 assert(calls==0,"Hover rescored an existing comparison after the text format changed")
+local function alt(down)
+    H.modifiers.alt=down
+    H.fireEvent("MODIFIER_STATE_CHANGED","LALT",down and 1 or 0)
+    H.settle()
+    for _,tip in ipairs({GameTooltip,ItemRefTooltip}) do
+        oneSection(tip)
+        local state=assert(tip.__bigBisListState)
+        assert(state.expanded==down and state.expandedAdvice and not state.requestExpansion)
+        includes(tip,"6-piece Soulforge Armor bonus retained")
+    end
+end
+alt(true)
+local expandedCalls=calls
+alt(false)
+alt(true)
+assert(calls==expandedCalls,"Toggling Alt repeated a completed explanation")
+""")
+
+    def test_prior_advice_recovers_only_valid_compatible_text(self):
+        self.replay(r"""
+gear={}
+local highlights=addon.AcquisitionHighlights
+local version=rating.adviceFormatVersion
+rating.adviceFormatVersion=5
+ui:PrepareRememberedWorkspace()
+H.settle()
+local prior=assert(highlights.warm)
+local bag=assert(prior.entries["0:1"])
+-- Isolate the old-format reader from this fixture's missing native armor.
+rating.inventory.bySource["0:1"].status=nil
+assert(bag.tooltip,"Missing original bag presentation")
+rating.adviceFormatVersion=version
+local v5=assert(rating:AdviceScope(prior.owned,prior.player,bag,5))
+local v6=assert(rating:AdviceScope(prior.owned,prior.player,bag,6))
+local bagKey=rating:SavedInputKey(bag.kind,bag.sourceId,bag.link,bag.guid)
+local records,read=rating.SavedScopeRecords,rating.ReadAdvice
+-- Isolate a non-set, unranked copy that would normally reuse old text.
+function rating:GetPublishedSituations() end
+local mode,seen
+function rating:SavedScopeRecords(root, scope)
+    if scope==v6 then
+        if mode=="broken scope" then return 31 end
+        if mode=="stale inputs" then return {[bagKey]=true} end
+    end
+    return records(self,root,scope)
+end
+function rating:ReadAdvice(owned,scope,key,...)
+    if scope==v6 and key==bagKey then seen.invalid=true; return end
+    local item,inputs=read(self,owned,scope,key,...)
+    if scope==v5 and key==bagKey and item then
+        seen.valid=true
+        item.unavailable=mode=="unavailable"
+    end
+    return item,inputs
+end
+for _,case in ipairs({"compatible","unavailable","stale inputs","broken scope"}) do
+    mode,seen=case,{}
+    highlights.warm=nil
+    highlights:WarmOwnedAdvice(ui.currentOwned)
+    H.settle()
+    local entry=assert(highlights.warm.entries["0:1"],case)
+    assert(seen.valid and (not not seen.invalid)==(case=="stale inputs"),"Wrong fallback for "..case)
+    if case=="unavailable" then
+        assert(entry.decisionOnly and entry.unavailable and not entry.tooltip,"Reused an old generic blocker")
+    else
+        assert(entry.tooltip and not entry.decisionOnly,"Dropped a compatible tooltip for "..case)
+    end
+end
 """)
 
     def test_short_tip_preserves_exact_soulforge_family_when_the_bonus_changes(self):
