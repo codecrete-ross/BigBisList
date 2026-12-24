@@ -1462,25 +1462,56 @@ rows[5].catalogOnly=true
 rows[6] = row(6,{{candidate={zones={}}}})
 rows[7] = row(7,{{candidate={zones={}}},target})
 rows[8] = row(8,{{candidate={}}})
+local function option(side, sides)
+    return {side=side, source={side=side, sides=sides}}
+end
+local trade = {is_trade_option=true, _source_paths={}, _path_context={phase=1,paths={{candidate={is_trade_option=true}}}}}
+local function routes(id, ...)
+    rows[id]=row(id)
+    rows[id].access_options={...}
+end
+routes(9,option("Horde"))
+routes(10,option("Horde",{"Alliance"}))
+routes(11,option("Horde"),rows[4].access_options[1])
+routes(12,trade)
+routes(13,trade,rows[4].access_options[1])
+routes(14,{is_trade_option=true,_source_paths={},_path_context={phase=1,paths={target}}})
+routes(15,option("Alliance"))
 local page = {workspaceKey="endgame/By Slot",rows=rows,actions={}}
 local record = assert(rating:SavePreparedPage(owned,"zones",page,inputs,function() return true end))
-local function read()
+local function read(side,many)
     local restored = assert(rating:GetSavedPreparedPage(owned,"zones"))
-    local visible,positions = restored.readZoneRows("Target",nil,1)
+    local single, multiple = "Target",nil
+    if many then single,multiple=nil,{Target=true, Elsewhere=true} end
+    local visible,positions = restored.readZoneRows(single,multiple,1,nil,side)
     assert(visible and positions)
     for i,r in ipairs(visible) do
         assert(r==restored.readPreparedRow(positions[i]) and r.item_id==positions[i])
     end
     return table.concat(positions,",")
 end
-assert(read()=="2,3,4,5,7,8")
+assert(read()=="2,3,4,5,7,8,9,10,11,13,14,15",read())
+assert(read("Alliance")=="2,3,4,5,7,8,10,11,13,14,15",read("Alliance"))
+assert(read("Horde")=="2,3,4,5,7,8,9,10,11,13,14",read("Horde"))
+assert(read("Alliance",true)==read("Alliance"))
+-- Relocate a string so its former dictionary entry is unused, then damage
+-- the old entry. No negative projection may trust an incomplete token scan.
+local old
+for i,name in ipairs(record.strings) do if name=="Case 1" then old=i end end
+local spare=#record.strings+1
+record.strings[spare],record.strings[old]="Case 1",false
+for i,n in ipairs(record.nodes) do
+    if type(n)=="string" then record.nodes[i]=n:gsub("s"..old..";","s"..spare..";") end
+end
+assert(read("Alliance",true)=="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15","Unsafe negative projection")
+record.strings[old]="unused"
 local token
 for i,name in ipairs(record.strings) do if name=="zones" then token="s"..i..";r%d+;" end end
 assert(token)
 for i,n in ipairs(record.nodes) do
     if type(n)=="string" then record.nodes[i]=n:gsub(token,function(v) return v:gsub("r%d+;","r99999;") end) end
 end
-assert(read()=="1,2,3,4,5,6,7,8","Corrupt zones incorrectly rejected a possible match")
+assert(read()=="1,2,3,4,5,6,7,8,9,10,11,13,14,15","Corrupt zones incorrectly rejected a possible match")
 ''')
 
     def test_prior_acquisition_revision_keeps_comparisons(self):

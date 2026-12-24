@@ -1384,6 +1384,10 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Tier 1 purpose selection only. The catalog and nine class sections
+    -- match 55126ede byte for byte after the full producer rebuild.
+    ["77f9856807b9d56962f3ed1c19eb144aac7e962250921ba5908c160c07a97d4a"] =
+        "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a",
     -- Worn-slot grade selection changed. The catalog and all nine packed
     -- class sections match c3973976, which uses the same cache identity.
     ["9e0251cb406bab0d9ca7ebdbee9763a690ba86301d27dfc3656247995059fd8d"] =
@@ -2349,11 +2353,12 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
     -- Older pages have no filter projection. Walk just the references linking
     -- a row to its paths, without decoding seller, item and recipe subtrees.
     -- A match still runs the normal character and single-path filters.
-    local tokens,indexed
+    local tokens,indexed,invalidStrings
     local function fieldToken(field,step)
         if not tokens then
             tokens={access_options=false,_path_context=false,phase=false,paths=false,
-                candidate=false,zone=false,zones=false}
+                candidate=false,zone=false,zones=false,source=false,side=false,sides=false,
+                is_trade_option=false,_source_paths=false}
             indexed=0
         end
         if tokens[field] then return tokens[field] end
@@ -2361,7 +2366,7 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
             if step and indexed%32==0 then step() end
             indexed = indexed+1
             local text = record.strings[indexed]
-            if type(text)~="string" then return end
+            if type(text)~="string" then invalidStrings=true; return end
             if tokens[text]==false then
                 tokens[text]="s"..indexed..";"
                 if text==field then return tokens[field] end
@@ -2386,7 +2391,31 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
         local node = nodes[index]
         if type(node)=="string" and node:sub(1,1)=="t" then return node end
     end
-    local function matchesPreparedZone(node, zone, zones, phase, step)
+    local function hasField(node, key, step)
+        local token = fieldToken(key,step)
+        return token and node:find(token,2,true)
+    end
+    local function oppositeSide(option, faction, step)
+        if not faction or faction == "all" or hasField(option,"_path_context",step) then return false end
+        local source = packedTable(fieldValue(option,"source","r",step))
+        if not source or hasField(source,"sides",step) then return false end
+        local side = fieldValue(source,"side","s",step)
+        local other = faction == "Alliance" and "Horde" or faction == "Horde" and "Alliance"
+        return other and side and record.strings[side] == other and fieldValue(option,"side","s",step) == side
+    end
+    local function tradeOnly(option, candidate, step)
+        local token = fieldToken("is_trade_option",step)
+        if not token or hasField(option,"source",step) or hasField(candidate,"source",step)
+            or hasField(option,"zone",step) or hasField(option,"zones",step)
+            or packedTable(fieldValue(option,"_source_paths","r",step)) ~= "t" then return false end
+        local function trade(node)
+            local a,b = node:find(token,2,true)
+            return a and node:sub(b+1,b+1)=="t" and not node:find(token,b+1,true)
+                and validPairs(node:sub(2,a-1)) and validPairs(node:sub(b+2))
+        end
+        return trade(option) and trade(candidate)
+    end
+    local function matchesPreparedZone(node, zone, zones, phase, step, faction)
         -- A string token may also appear as a value. Parse complete key/value
         -- pairs and let the normal matcher handle gaps or damaged references.
         if type(node) ~= "string" or type(record.strings) ~= "table" then return end
@@ -2400,47 +2429,54 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
             if tonumber(n) ~= ordinal or type(option) ~= "string" or option:sub(1,1)~="t" then return end
             offset = after
             local context = packedTable(fieldValue(option,"_path_context","r",step))
-            if not context or fieldValue(context,"phase","n",step) ~= phase then return end
-            local paths = packedTable(fieldValue(context,"paths","r",step))
-            if not paths or #paths < 2 then return end
-            local pos, count = 2, 0
-            while pos <= #paths do
-                count = count + 1
-                local j, id, nextPos = paths:match("^n(%d+);r(%d+);()", pos)
-                local path = id and nodes[tonumber(id)]
-                if tonumber(j) ~= count or type(path) ~= "string" or path:sub(1,1)~="t" then return end
-                pos = nextPos
-                local candidate = packedTable(fieldValue(path,"candidate","r",step))
-                if not candidate then return end
-                local zonesToken = fieldToken("zones",step)
-                local zoneToken = fieldToken("zone",step)
-                local areas,name
-                if zonesToken and candidate:find(zonesToken,2,true) then
-                    areas = packedTable(fieldValue(candidate,"zones","r",step))
-                    if not areas then return end
+            if not context then
+                if not oppositeSide(option,faction,step) then return end
+            else
+                if fieldValue(context,"phase","n",step) ~= phase then return end
+                local paths = packedTable(fieldValue(context,"paths","r",step))
+                if not paths or #paths < 2 then return end
+                local pos, count = 2, 0
+                while pos <= #paths do
+                    count = count + 1
+                    local j, id, nextPos = paths:match("^n(%d+);r(%d+);()", pos)
+                    local path = id and nodes[tonumber(id)]
+                    if tonumber(j) ~= count or type(path) ~= "string" or path:sub(1,1)~="t" then return end
+                    pos = nextPos
+                    local candidate = packedTable(fieldValue(path,"candidate","r",step))
+                    if not candidate then return end
+                    local zonesToken = fieldToken("zones",step)
+                    local zoneToken = fieldToken("zone",step)
+                    local areas,name
+                    if zonesToken and candidate:find(zonesToken,2,true) then
+                        areas = packedTable(fieldValue(candidate,"zones","r",step))
+                        if not areas then return end
+                    end
+                    if zoneToken and candidate:find(zoneToken,2,true) then
+                        name = record.strings[fieldValue(candidate,"zone","s",step)]
+                        if type(name)~="string" then return end
+                    end
+                    -- A decoded empty zone array is a definite nonmatch for
+                    -- this path. Absent or damaged fields still need the matcher.
+                    if not name and not areas and not tradeOnly(option,candidate,step) then return end
+                    local single = not zone or name == zone
+                    local multiple = not zones or name and zones[name]
+                    local cursor, size = 2, 0
+                    while areas and cursor <= #areas do
+                        size = size + 1
+                        local k,value,nextArea = areas:match("^n(%d+);s(%d+);()", cursor)
+                        local area = value and record.strings[tonumber(value)]
+                        if tonumber(k) ~= size or type(area) ~= "string" then return end
+                        cursor = nextArea
+                        single = single or area == zone
+                        multiple = multiple or zones and zones[area]
+                    end
+                    if single and multiple then return true end
                 end
-                if zoneToken and candidate:find(zoneToken,2,true) then
-                    name = record.strings[fieldValue(candidate,"zone","s",step)]
-                    if type(name)~="string" then return end
-                end
-                -- A decoded empty zone array is a definite nonmatch for
-                -- this path. Absent or damaged fields still need the matcher.
-                if not name and not areas then return end
-                local single = not zone or name == zone
-                local multiple = not zones or name and zones[name]
-                local cursor, size = 2, 0
-                while areas and cursor <= #areas do
-                    size = size + 1
-                    local k,value,nextArea = areas:match("^n(%d+);s(%d+);()", cursor)
-                    local area = value and record.strings[tonumber(value)]
-                    if tonumber(k) ~= size or type(area) ~= "string" then return end
-                    cursor = nextArea
-                    single = single or area == zone
-                    multiple = multiple or zones and zones[area]
-                end
-                if single and multiple then return true end
             end
         end
+        -- A failed dictionary walk cannot prove that a field was absent.
+        -- Retain this and subsequent rows for ordinary validation.
+        if invalidStrings then return end
         return false
     end
     local decode
@@ -2580,7 +2616,7 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                     function out.readPreparedRow(index, step)
                         return decode(rowFields[index], step)
                     end
-                    function out.readZoneRows(zone,zones,phase,step)
+                    function out.readZoneRows(zone,zones,phase,step,faction)
                         local matches, ordinals = {}, {}
                         for i=1,#rowFields do
                             if step then step() end
@@ -2590,7 +2626,7 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
                             if not node then return end
                             local view = record.viewport and record.viewport[tonumber(id)]
                             if type(view)~="table" or view.catalogOnly
-                                or matchesPreparedZone(node,zone,zones,phase,step) ~= false then
+                                or matchesPreparedZone(node,zone,zones,phase,step,faction) ~= false then
                                 local row = decode(code,step)
                                 if not row then return end
                                 matches[#matches+1], ordinals[#matches+1] = row,i

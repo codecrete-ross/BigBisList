@@ -961,6 +961,25 @@ local function refreshExternalPhase(addon, selection)
     end
 end
 
+-- A Tier 1 selection applies to the same profile in every view, including
+-- stationary external tooltips. Never initialise a view while reading it.
+function BigBiSList:GetRaidPurpose(class, spec)
+    local state = self:GetCharacterDB().raidViews
+    local view = state and state.bisList
+    local key = class .. "/" .. spec
+    local chosen = view and type(view.comparisonPurposes) == "table" and view.comparisonPurposes[key]
+    local single = view and type(view.purposes) == "table" and view.purposes[key]
+    local service = self.ForeverGearRating
+    if not service or not service.GetEndgamePurpose then return single end
+    local default = service:GetEndgamePurpose(class, spec)
+    if type(chosen) == "table" then
+        local second = default == "survival" and "threat" or default == "sustained" and "throughput"
+        if second and chosen[second] then return chosen[default] and "both" or second end
+        if chosen[default] then return default end
+    end
+    return (service:GetEndgamePurpose(class, spec, single))
+end
+
 function BigBiSList:GetTooltipPlayerContext()
     if not self.isForever then return nil end
     local character = self:GetCharacterDB()
@@ -1003,15 +1022,13 @@ function BigBiSList:GetTooltipPlayerContext()
     cached.guidePhase = externalGuidePhase(self, character.selection, cached.phase)
     if cached.guidePhase and self.GetRaidPublisher then
         local publisher = self:GetRaidPublisher()
-        local view = character.raidViews and character.raidViews.bisList
-        local purposes = view and type(view.purposes) == "table" and view.purposes or {}
         local outfits = type(character.raidOutfits) == "table" and character.raidOutfits or {}
         local indexes = BigBiSListData.runtime_indexes
         local parts = {"raid-1", publisher, indexes and indexes.discovery_revision or ""}
         for _, spec in ipairs(specs) do
             local profile = class .. "/" .. spec.name
             parts[#parts + 1] = profile
-            parts[#parts + 1] = tostring(purposes[profile] or "")
+            parts[#parts + 1] = tostring(self:GetRaidPurpose(class, spec.name) or "")
             parts[#parts + 1] = tostring(outfits[profile .. "/" .. publisher] or "")
         end
         cached.raidPresentation = table.concat(parts, "\031")

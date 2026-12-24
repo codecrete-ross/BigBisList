@@ -333,12 +333,13 @@ function UI:SetComparisonReference(reference)
             end
         else
             for _, row in ipairs(state.rows) do
-                if (row == reference or row.item_id == tonumber(reference)) and
-                    addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link) then
+                if row == reference or row.item_id == tonumber(reference) then
+                    if matched and matched.stat_identity ~= row.stat_identity then return false end
                     matched = row
-                    break
                 end
             end
+            local facts = matched and addon.ForeverItemDisplays:ReviewedComparisonFacts(matched.item_id, matched.item_link)
+            if not facts or facts.key ~= matched.stat_identity then return false end
         end
         if not matched then return false end
         state.raidPhysical = matched.slotKey or state.raidPhysical
@@ -504,7 +505,9 @@ function UI:RefreshComparisonPool(force)
     state.ownedSnapshot = self.currentOwned
     state.rows, state.contexts, state.poolSignature = rows, rows.contexts or {}, signature
     state.swapBasis = rows.swapBasis
-    if state.phase == "raid-1" then state.reference = rows.reference
+    if state.phase == "raid-1" then
+        state.reference, state.raidOwned = rows.reference, self.currentOwned
+        state.raidPurpose = self:GetRaidBrowsePurpose(state)
     elseif state.statRank then state.reference = rows.reference or state.reference
     elseif type(state.reference) == "table" and state.reference.slotKey or state.reference == nil then state.reference = rows.reference
     else state.reference = rows.reference and (rows.reference.slotKey and rows.reference or rows.reference.item_id) end
@@ -512,6 +515,10 @@ function UI:RefreshComparisonPool(force)
     for _, context in ipairs(state.contexts) do
         local pinned = { item_id = context.item_id, item_link = context.item_link, name = context.name, slot = state.slot, context = context, class = state.class, spec = state.spec, phase = state.phase,
             owned_state = "equipped", occupancy = context.occupancy, reference_context = context, equipped_bis = context.equipped_bis }
+        if state.phase == "raid-1" then
+            pinned.slotKey, pinned.stat_identity = context.slotKey, context.stat_identity
+                or context.item_id and addon.ForeverGearRating:NormalizeLink(context.item_id, context.item_link)
+        end
         if state.statRank then
             pinned.stat_rank, pinned.stat_identity = context.stat_rank, context.stat_identity
             pinned.stat_rank_scope = context.stat_rank_scope
@@ -526,12 +533,13 @@ function UI:RefreshComparisonPool(force)
     end
     if state.selectedItemId then
         local selected
+        local exact = state.statRank or state.phase == "raid-1"
         for _, row in ipairs(rows) do
-            if row.item_id == state.selectedItemId and (not state.statRank or self:GetRowKey(row, "comparison") == state.selectedKey) then
+            if row.item_id == state.selectedItemId and (not exact or self:GetRowKey(row, "comparison") == state.selectedKey) then
                 selected = row; break
             end
         end
-        if state.statRank and not selected then
+        if exact and not selected then
             for _, row in ipairs(state.pinned) do
                 if self:GetRowKey(row, "comparison") == state.selectedKey then selected = row; break end
             end
@@ -622,7 +630,9 @@ function UI:RebuildComparisonEntries()
             row.comparison = addon:CompareRecommendationItems(row.item_id, referenceId(state.reference), state.class, state.spec, state.phase, state.slot, referenceContext)
             row.comparisonReferenceKey = referenceKey
         end
-        if not state.statRank then row.is_reference = row.item_id == referenceId(state.reference) end
+        if state.phase == "raid-1" then
+            row.is_reference = state.raidReference and row.stat_identity == state.raidReference.stat_identity or false
+        elseif not state.statRank then row.is_reference = row.item_id == referenceId(state.reference) end
         local group = textSort and { key = "all", priority = 0 } or comparisonRowGroup(row, state)
         row.comparisonGrade = group.grade
         local key = group.key
@@ -836,7 +846,10 @@ function UI:BindComparisonRow(row, entry, pinned)
     for _, target in pairs(row.targets) do target:Hide() end
     row.iconButton:Hide(); row.star:Hide(); row.referenceButton:Hide(); row.sourceTarget:Hide()
     local selected = entry.data and entry.data.item_id == referenceId(state.reference)
-    if state.statRank and entry.data then
+    if state.phase == "raid-1" and entry.data then
+        selected = pinned and state.reference and entry.data.context.slotKey == state.reference.slotKey
+            or not pinned and entry.data.is_reference
+    elseif state.statRank and entry.data then
         selected = pinned and entry.data.context.slotKey == state.reference.slotKey or entry.data.is_reference
     end
     if state.compact and entry.data and state.focusKey == entry.data.stat_identity then selected = true end
@@ -979,8 +992,10 @@ function UI:BindComparisonRow(row, entry, pinned)
         if state.phase == "raid-1" then
             comparisonText = comparison.score_delta and addon.ForeverGearRating:EstimateSwapPoints(comparison.score_delta)
                 .. (comparison.reference and " vs " .. comparison.reference or " vs best owned") or "Comparison unavailable"
-            if data.discoveryPending then comparisonText = "Provisional · " .. comparisonText end
-            hover = data.discoveryRoute or comparisonText
+            if comparison.purposes then comparisonText = self:RaidPurposeText(comparison) end
+            if data.discoveryPending and not comparison.purposes then comparisonText = "Provisional · " .. comparisonText end
+            hover = (comparison.purposes and self:RaidPurposeText(comparison, true) or comparisonText)
+                .. (data.discoveryRoute and "\n" .. data.discoveryRoute or "")
         end
         setCell(row.evidenceText, comparisonText, columns.evidence.x, columns.evidence.width, entry.height, lines)
         widgets:BindTooltip(row, hover)
@@ -1392,7 +1407,14 @@ function UI:RenderSlotComparison(force)
         local equipped = {}
         for _, context in ipairs(state.contexts) do if context.item_id then equipped[context.item_id] = context end end
         local current = referenceId(state.reference)
-        if not state.statRank and current and ignored[tostring(current)] then state.reference = equipped[current] or state.contexts[1] end
+        if state.phase == "raid-1" then
+            if state.raidReference and current and ignored[tostring(current)] then
+                state.raidReference, state.reference = nil, nil
+                self:RefreshComparisonPool(true)
+            end
+        elseif not state.statRank and current and ignored[tostring(current)] then
+            state.reference = equipped[current] or state.contexts[1]
+        end
         if state.detailsOpen and ignored[tostring(state.selectedItemId)] and not equipped[state.selectedItemId] then
             self:BackToSlotComparison()
             state.selectedItemId = nil

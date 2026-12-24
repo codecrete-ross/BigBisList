@@ -50,6 +50,18 @@ return function(H, ui, addon, rating, mode)
         assert(#H.errors==0, table.concat(H.errors,"\n"))
         return count,first
     end
+    if not baseline then
+        ui:SetBrowsePurpose("throughput"); H.settle()
+        assert(addon:GetRaidPurpose("Paladin","Holy")=="throughput")
+        ui:SetBrowsePurpose("sustained"); H.settle()
+        assert(ui:GetRaidBrowsePurpose(ui:GetSelection())=="both")
+        local paired={purposes={sustained=-3,throughput=2},replacementsByPurpose={throughput="Ring 1"}}
+        assert(ui:RaidPurposeText(paired)=="Sustain -3.0\nThroughput +2.0")
+        local advice=ui:RaidSwapText({slot="Ring",raidPurposes=paired})
+        assert(advice:find("Sustain -3.0 points",1,true) and advice:find("Throughput +2.0 points vs Ring 1",1,true))
+        ui:SetBrowsePurpose("__clear"); H.settle()
+        assert(addon:GetRaidPurpose("Paladin","Holy")=="sustained")
+    end
     local page = addon:GetRaidPage("Paladin","Holy","Wowhead")
     local outfit
     for _,entry in ipairs(page.outfits) do if not outfit or #entry.name>#outfit.name then outfit=entry end end
@@ -80,7 +92,7 @@ return function(H, ui, addon, rating, mode)
                 end
                 assert(ui.listToolbar:GetWidth()>=ui.body:GetWidth()-1 and ui.listToolbar:GetHeight()<=70)
                 assert(ui.outfitTitle:IsVisible() and ui.outfitTitle:GetText():find(outfit.name,1,true))
-                assert(ui.outfitTitle:GetText():find("No verified piece for #7",1,true))
+                assert(ui.outfitTitle:GetText():find("No verified piece for Legs",1,true))
                 assert(count >= (size[1]==1160 and 6 or 4), "readable item count")
             end
             assert(row and ui.checkUpgradesButton:IsEnabled(),"empty outfit")

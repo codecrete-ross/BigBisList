@@ -400,6 +400,45 @@ assert(not scope.job)
 assert(not show().results["13177"], "restored an incompatible verdict")
 """, setup)
 
+    def test_dual_raid_results_survive_reload_without_borrowing_the_other_role(self):
+        run = preparation.ForeverPreparationTests.lua_run
+        setup = guide.SETUP.replace("level, worn = 49", "level, worn = 60")
+        start = """
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin","Protection","raid-1","By Slot")
+ui:Open(); H.settle()
+ui:SetBrowsePurpose("threat"); H.settle()
+ui:SetBrowsePurpose("survival"); H.settle()
+local scope=ui.currentWorkspaceTarget.request.upgradeScope
+assert(ui.currentWorkspaceTarget.filters.purpose=="both")
+"""
+        saved = run(self, start + """
+ui.checkUpgradesButton:Click(); H.settle()
+local result=assert(scope.results["13177"])
+assert(not result.delta and result.purposes.survival>0 and result.purposes.threat>0
+    and result.purposes.survival~=result.purposes.threat)
+local partial=assert(scope.results["19321"]).purposes
+assert(partial.survival>0 and not partial.threat)
+assert(addon:GetCharacterDB().guideComparisons.views[scope.key])
+""" + preparation.SERIALIZE, setup)
+        run(self, "addon:GetCharacterDB().guideComparisons = " + saved + "\n" + start + """
+local result=assert(scope.results["13177"],"missing saved dual result")
+assert(not result.delta and result.purposes.survival>0 and result.purposes.threat>0
+    and result.purposes.survival~=result.purposes.threat)
+local partial=assert(scope.results["19321"]).purposes
+assert(partial.survival>0 and not partial.threat)
+local original=rating.CompareTooltipItem
+function rating:CompareTooltipItem(context,item,...)
+    assert(item.key~="13177" and item.key~="19321","dual result was rescored")
+    return original(self,context,item,...)
+end
+ui.checkUpgradesButton:Click(); H.settle()
+assert(not scope.job and scope.results["13177"]==result)
+ui:SetBrowsePurpose("survival"); H.settle()
+local other=ui.currentWorkspaceTarget.request.upgradeScope
+assert(other.key~=scope.key and not other.results["13177"],"dual result leaked to Threat")
+""", setup)
+
     def test_resume_partial_results_in_a_fresh_process(self):
         run = preparation.ForeverPreparationTests.lua_run
         setup = guide.SETUP.replace("level, worn = 49", "level, worn = 60")

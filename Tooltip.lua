@@ -766,6 +766,8 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
     local comparisonContext = comparisonTooltipContext(tooltip)
     local rowVerdict = row and row.item_id == itemId and (row.targetVerdict or row.stat_swap or row.gearSwap)
     local raidRow = row and row.item_id == itemId and row.phase == "raid-1"
+    local raidAdvice = raidRow and row.class and row.spec and self.UI and self.UI.CheckedRaidAdvice
+        and tooltipSpecEnabled(settings, row.class, row.spec) and self.UI:CheckedRaidAdvice(row, itemLink)
     local pendingDiscovery = raidRow and row.discoveryPending and row.slot or self.ForeverItemDisplays and self.ForeverItemDisplays:PendingDiscoverySlot(itemId, itemLink)
     -- An unconfirmed route cannot supply gear facts. An independently reviewed
     -- exact catalog entry can still support a personal comparison on hover.
@@ -774,7 +776,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         allowComparison = self.ForeverItemDisplays:ReviewedComparisonFacts(itemId, itemLink)
     end
     if self.ForeverGearRating and itemLink and self.UI and self.UI.GetOwnedSnapshot
-        and not comparisonContext and not rowVerdict and allowComparison then
+        and not comparisonContext and not rowVerdict and not raidAdvice and allowComparison then
         live = self:GetTooltipPlayerContext()
         if live and addonTooltip(tooltip) and self.UI:GetSelection().class ~= live.class then live = nil end
         local exactLink = offer and offer.owned and offer.link or itemLink
@@ -827,11 +829,25 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         if phase ~= LEVELING_PHASE_KEY and class and spec
             and tooltipSpecEnabled(settings, class, spec) then
             local evidence = self.ForeverGearRating:GetPublishedSituations(class, spec, phase, itemId, itemLink)
-            if evidence and evidence.recommendation then guidePreview = {class = class, spec = spec, evidence = evidence} end
+            if evidence and evidence.recommendation then
+                local claim = evidence.recommendation
+                if raidRow and not row.outfitPosition and row.raidClaim == claim and claim.kind == "ranked" and claim.order then
+                    local label = self.Widgets:GuideGradeLabel(claim.grade)
+                    if claim.condition and claim.condition ~= claim.grade then label = label .. " · " .. claim.condition end
+                    evidence.raidLabel = claim.publisher .. " · #" .. claim.order .. " · " .. label
+                    if not pendingDiscovery and not self:RaidConfirmed(row.stat_identity) then
+                        evidence.raidLabel = evidence.raidLabel .. " · Acquisition unconfirmed"
+                    end
+                end
+                guidePreview = {class = class, spec = spec, evidence = evidence}
+            end
         end
     end
     local acquisition = self.isForever and self.UI and self.UI.AcquisitionBrief and self.UI:AcquisitionBrief(itemId, itemLink, true)
-    if #rawMatches == 0 and not statBlock and not guidePreview and not mark and not pendingDiscovery and not acquisition then return end
+    if raidAdvice and row.raidRoute and row.raidRoute.reportedSeller and row.discoveryRoute then
+        acquisition = row.discoveryRoute
+    end
+    if #rawMatches == 0 and not statBlock and not raidAdvice and not guidePreview and not mark and not pendingDiscovery and not acquisition then return end
     if #rawMatches > 0 then
         if step then step(.12) end
         groupedMatches = levelingMode
@@ -852,6 +868,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         offer = offer, statBlock = statBlock, mark = mark, live = live, selection = selection,
         itemId = itemId, itemLink = itemLink, phase = effectivePhaseKey,
         guidePreview = guidePreview, preview = preview, discoverySlot = pendingDiscovery, acquisition = acquisition,
+        raidAdvice = raidAdvice,
         matches = matches, rawCount = #rawMatches, maxRows = maxRows, expanded = not not showExpanded,
     }
 end
@@ -882,13 +899,17 @@ local function tooltipPresentation(self, prepared, settings, checkpoint)
     else
         tooltip:AddLine("Big BiS List", 1.0, 0.82, 0.28)
     end
+    if prepared.raidAdvice then
+        tooltip:AddLine(prepared.raidAdvice, 0.92, 0.90, 0.83, true)
+    end
     if prepared.acquisition then tooltip:AddLine(prepared.acquisition, 0.86, 0.88, 0.91, true) end
     if prepared.discoverySlot then
-        tooltip:AddLine("Provisional", 1, 0.82, 0.28)
-        local note = self:DiscoveryExplanation(prepared.discoverySlot, statBlock)
+        local concise = prepared.raidAdvice and prepared.acquisition and not showExpanded
+        if not concise then tooltip:AddLine("Provisional", 1, 0.82, 0.28) end
+        local note = self:DiscoveryExplanation(prepared.discoverySlot, statBlock or prepared.raidAdvice)
         if prepared.acquisition then
-            note = "Unlock requirements unconfirmed."
-            if not statBlock and prepared.discoverySlot ~= "Acquisition" then
+            note = concise and "Provisional · Unlock requirements unconfirmed." or "Unlock requirements unconfirmed."
+            if not statBlock and not prepared.raidAdvice and prepared.discoverySlot ~= "Acquisition" then
                 note = note .. " A comparison requires verified stats and effects."
             end
         end

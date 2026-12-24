@@ -1151,6 +1151,31 @@ local function statAmount(change, signed)
     return numberText(signed and change.amount or math.abs(change.amount), signed) .. pct .. " " .. swapStatName(change.stat, 1)
 end
 
+-- These are item stats, not point contributions. Keep losses visible even
+-- when a cap makes them worth zero for the selected build.
+function Widgets:BaseStatTradeoff(before, after)
+    if not before or not after or not before.stats or not after.stats then return end
+    local normalize = BigBiSList.ForeverScoring.NormalizeStats
+    local changes, gains, losses = normalize(after.stats), {}, {}
+    for stat, value in pairs(normalize(before.stats)) do
+        if type(value) ~= "number" then return end
+        changes[stat] = (changes[stat] or 0) - value
+    end
+    for stat, amount in pairs(changes) do
+        if type(amount) ~= "number" then return end
+        if math.abs(amount) >= .000001 and (stat ~= "armor" or not
+            (BigBiSList.ForeverGearRating:IsArmorMissing(before) or BigBiSList.ForeverGearRating:IsArmorMissing(after))) then
+            local list = amount > 0 and gains or losses
+            list[#list+1] = statAmount({stat=stat,amount=amount},true)
+        end
+    end
+    if #gains + #losses == 0 then return end
+    table.sort(gains)
+    table.sort(losses)
+    for _, loss in ipairs(losses) do gains[#gains+1] = loss end
+    return "Base stats · " .. table.concat(gains, ", ")
+end
+
 local function evidenceAmount(change)
     if not change.source then
         return change.amount ~= 0 and statAmount(change, true) or swapStatName(change.stat, 1)
@@ -1470,7 +1495,7 @@ end
 local function setThresholds(decision, add, keep, reverse)
     local trace = decision.comparisonTrace
     local published = BigBiSListData and BigBiSListData.published_gear
-    if not (published and published.set_bonuses and trace and trace.before and trace.after) or decision.blocker
+    if not (trace and trace.before and trace.after) or decision.blocker
         or trace.context and next(trace.context.pending or {}) then return end
     -- The trace contains a legal swap. A reviewed set threshold can change
     -- even when its effect has no numeric value in the scoring model.
@@ -1484,12 +1509,12 @@ local function setThresholds(decision, add, keep, reverse)
         end
         return count
     end
-    for name, set in pairs(published.set_bonuses) do
-        local before, after = countPieces(trace.before, set.members), countPieces(trace.after, set.members)
+    local function report(name, thresholds, before, after)
         if before and after and before ~= after then
             if reverse then before, after = after, before end
             local retained, changed
-            for _, threshold in ipairs(set.thresholds) do
+            for _, entry in ipairs(thresholds) do
+                local threshold = type(entry) == "table" and entry.pieces or entry
                 local old, new = before >= threshold, after >= threshold
                 if old ~= new then
                     changed = true
@@ -1499,20 +1524,59 @@ local function setThresholds(decision, add, keep, reverse)
             if retained and keep and not changed then keep(before, after, retained, name) end
         end
     end
+    if published and published.set_bonuses then
+        for name, set in pairs(published.set_bonuses) do
+            report(name, set.thresholds, countPieces(trace.before, set.members), countPieces(trace.after, set.members))
+        end
+    end
+    -- Scored families can share a display name with an entirely different
+    -- guide set. Count the exact effect key on each side of the legal swap.
+    local families
+    local function collect(gear, side)
+        for _, piece in pairs(gear) do
+            if not piece.facts then return false end
+            local set = piece.facts.effect_set
+            if set and set.key and set.name and set.bonuses then
+                families = families or {}
+                local counts = families[set.key]
+                if not counts then
+                    counts = {set=set, before=0, after=0}
+                    families[set.key] = counts
+                end
+                counts[side] = counts[side] + 1
+            end
+        end
+        return true
+    end
+    if collect(trace.before, "before") and collect(trace.after, "after") and families then
+        for _, counts in pairs(families) do
+            report(counts.set.name, counts.set.bonuses, counts.before, counts.after)
+        end
+    end
 end
 
 function Widgets:AddSetThresholds(detail, decision, reverse)
+    -- Guide membership and the exact effect set can describe the same
+    -- threshold. Collapse identical wording only within this swap and role.
+    local seen
+    local function once(text)
+        if seen and seen[text] then return end
+        seen = seen or {}
+        seen[text] = true
+        detail(text, true)
+    end
     setThresholds(decision, function(gained, bonus)
-        detail((gained and "Gains " or "Loses ") .. bonus, true)
+        once((gained and "Gains " or "Loses ") .. bonus)
     end, function(before, after, threshold, name)
-        detail(before .. " to " .. after .. " pieces · " .. threshold .. "-piece " .. name .. " bonus retained", true)
+        once(before .. " to " .. after .. " pieces · " .. threshold .. "-piece " .. name .. " bonus retained")
     end, reverse)
 end
 
 local function appendSetChanges(lines, decision, scored)
     local seen = {}
     local function add(gained, name)
-        if not seen[name] then lines[#lines + 1] = (gained and "Gains " or "Loses ") .. name; seen[name] = true end
+        local text = (gained and "Gains " or "Loses ") .. name
+        if not seen[text] then lines[#lines + 1] = text; seen[text] = true end
     end
     for _, change in ipairs(scored or {}) do add(change.gained, change.name) end
     setThresholds(decision, add)
@@ -2133,7 +2197,8 @@ local function paintButton(button)
         local active = not disabled and (button.hovered or button.pressed)
         button.tint:SetColorTexture(1, .66, .21, active and (button.pressed and .23 or .13) or 0)
         if not button.ownsLabelColor then
-            button.label:SetTextColor(unpack(disabled and theme.disabled or active and theme.text or theme.accent))
+            local inactive = button.toggleMark and theme.muted or theme.disabled
+            button.label:SetTextColor(unpack(disabled and inactive or active and theme.text or theme.accent))
         end
     elseif button.segmentEdges then
         setBackdrop(button, background, { 0, 0, 0, 0 })
@@ -2154,9 +2219,25 @@ local function paintButton(button)
     end
     if button.selectionUnderline then button.selectionUnderline:SetShown(button.selected == true) end
     if button.toggleMark then
-        button.toggleMark:SetText(button.selected and "[x]" or "[ ]")
-        button.toggleMark:SetTextColor(unpack(disabled and theme.disabled or theme.accent))
+        button.toggleMark:SetTexture(button.pressed and "Interface\\Buttons\\UI-CheckBox-Down"
+            or "Interface\\Buttons\\UI-CheckBox-Up")
+        button.toggleMark:SetAlpha(disabled and .65 or 1)
+        button.toggleCheck:SetShown(button.toggleMark:IsShown() and button.selected == true)
+        button.toggleCheck:SetTexture(disabled and "Interface\\Buttons\\UI-CheckBox-Check-Disabled"
+            or "Interface\\Buttons\\UI-CheckBox-Check")
     end
+end
+
+-- Keep one keyboard and mouse target. Use the same art as UICheckButtonTemplate.
+function Widgets:StyleListToggle(button)
+    local mark = button:CreateTexture(nil, "ARTWORK")
+    mark:SetSize(20, 20)
+    mark:SetPoint("LEFT", button, "LEFT", -1, 0)
+    button.toggleMark = mark
+    button.toggleCheck = button:CreateTexture(nil, "OVERLAY")
+    button.toggleCheck:SetAllPoints(mark)
+    button.label:SetPoint("LEFT", button, "LEFT", 18, 0)
+    self:UseSelectionUnderline(button)
 end
 
 function Widgets:StylePhaseButton(button)
@@ -2230,7 +2311,7 @@ function Widgets:CreateTextButton(parent, text, width, height, onClick, subtle)
         self.disabled = not enabled
         if self.disabled then
             self.pressed = false
-            if self.phaseTint then self.focused, self.hovered = false, false end
+            if self.phaseTint or self.toggleMark then self.focused, self.hovered = false, false end
         end
         if nativeSetEnabled then nativeSetEnabled(self, not self.disabled) end
         paintButton(self)

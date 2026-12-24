@@ -1418,7 +1418,7 @@ function UI:GetBisPurpose(selection)
 end
 
 function UI:GetBrowsePurposes(selection)
-    local state = self:GetViewState(selection.tab)
+    local state = self:GetViewState(self:IsRaidTier() and "By Slot" or selection.tab)
     local key = selection.class .. "/" .. selection.spec
     state.comparisonPurposes = state.comparisonPurposes or {}
     state.comparisonPurposes[key] = state.comparisonPurposes[key] or {}
@@ -3508,15 +3508,14 @@ function UI:GetRecommendationSource(phase)
 end
 
 function UI:GetRaidBrowsePurpose(selection)
-    local purposes=self:GetBrowsePurposes(selection)
-    if selectedValuesCount(purposes)>1 then return "both" end
-    return firstSelectedValue(purposes) or self:GetBisPurpose(selection)
+    if self:IsRaidTier() then return BigBiSList:GetRaidPurpose(selection.class, selection.spec) end
+    return self:GetBisPurpose(selection)
 end
 
 function UI:GetExpandedRecommendationSlots(selection)
     local scope = self.expandedRecommendationScope
     if scope and scope.class == selection.class and scope.spec == selection.spec
-        and scope.phase == selection.phase and scope.purpose == self:GetBisPurpose(selection) then
+        and scope.phase == selection.phase and scope.purpose == self:GetRaidBrowsePurpose(selection) then
         return self.expandedAlternativeSlots
     end
 end
@@ -3532,7 +3531,7 @@ function UI:ChooseRecommendationSource(source, slot)
         -- A request may still own the previous filter table while its replacement loads.
         for key in pairs(self:GetExpandedRecommendationSlots(selection) or {}) do slots[key] = true end
         self.expandedRecommendationScope = {class=selection.class, spec=selection.spec,
-            phase=selection.phase, purpose=self:GetBisPurpose(selection)}
+            phase=selection.phase, purpose=self:GetRaidBrowsePurpose(selection)}
         self.expandedAlternativeSlots = slots
         slots[slot] = not slots[slot] or nil
         if not next(slots) then self.expandedAlternativeSlots=nil end
@@ -3778,7 +3777,7 @@ function UI:GetWorkspaceTarget(tab, mode)
     target.referenceSlot = not unified and tab == "Gear Guide" and self:GetLevelingReferenceSlot(target) or nil
     target.activity = tab == "Gear Guide" and (unified or presentation.groupBy == "activity")
     if phase == "raid-1" and tab == "Equipped" then
-        presentation.raidPurpose, presentation.publisher = self:GetBisPurpose(selection), BigBiSList:GetRaidPublisher()
+        presentation.raidPurpose, presentation.publisher = self:GetRaidBrowsePurpose(selection), BigBiSList:GetRaidPublisher()
         local outfit = self:GetRaidOutfit(selection)
         presentation.outfit = outfit and outfit.name
     end
@@ -4420,6 +4419,13 @@ function UI:GetSortDropdownItems()
 end
 
 function UI:GetSortLabel(key)
+    if key=="best_upgrade" and self:IsRaidTier() and self:GetViewKey()=="bisList" then
+        local selection=self:GetSelection()
+        if self:GetRaidBrowsePurpose(selection)=="both" then
+            local first=BigBiSList.ForeverGearRating:GetEndgamePurpose(selection.class,selection.spec)
+            return first=="survival" and "Best Survival" or "Best Sustain"
+        end
+    end
     if key == "stat_rank" and self:IsPublishedBisList() then return "Guide order" end
     return SORT_LABELS[key] or key
 end
@@ -4669,6 +4675,7 @@ function UI:GetNavigationContextKey()
         local outfit = self:GetRaidOutfit(selection)
         key[#key + 1] = BigBiSList:GetRaidPublisher()
         key[#key + 1] = outfit and outfit.name or "slots"
+        key[#key + 1] = self:GetRaidBrowsePurpose(selection)
     end
     if key[1] == "bisList" and BigBiSList.ForeverGearRating and selection.phase == "PR" then
         key[#key + 1] = self:GetBisPurpose(selection)
@@ -4961,6 +4968,7 @@ function UI:StartBrowseFocus()
             local list = {}
             local function add(frame,key,caption,section)
                 local retain=key=="checkUpgradesButton" and focus.key==key and group=="gear"
+                    or key=="topThreeButton" and frame and frame.pauseReason
                 if frame and key and frame:IsVisible() and (retain or not frame.IsEnabled or frame:IsEnabled()) then
                     list[#list+1]={frame=frame,key=key,caption=caption,section=section}
                 end
@@ -4979,7 +4987,18 @@ function UI:StartBrowseFocus()
                 for _, name in ipairs({"filterToggleButton","checkUpgradesButton","raidAvailable","showAlternatives",
                     "expandSections","collapseSections","topThreeButton","upgradesViewButton"}) do
                     local control=UI[name]
-                    add(control,name,control and control.label:GetText())
+                    add(control,name,control and (control.pauseReason or control.label:GetText()))
+                end
+                local bar=UI.fixedActiveFilterBar
+                if bar and bar:IsVisible() then
+                    for i=1,bar.chipCount do
+                        local chip=bar.chipButtons[i]
+                        if chip and chip.clear.chip then
+                            add(chip.clear,"remove/"..chip.chipLabel,"Remove "..chip.chipLabel)
+                        end
+                    end
+                    add(bar.overflow,"overflow","Show all filters")
+                    add(bar.clearButton,"clearFilters","Clear all filters")
                 end
             elseif group=="filters" then
                 for _, button in ipairs(UI.filterMatches or {}) do
@@ -5141,8 +5160,18 @@ function UI:StartBrowseFocus()
                     local click = choice.frame:GetScript("OnClick")
                     if click then click(choice.frame,"LeftButton") end
                 end
-            elseif key=="filterToggleButton" or focus.group=="filters" and key=="close" then
-                local open=not UI.filterDrawerOpen
+            elseif focus.group=="gear" and (key=="clearFilters" or key:match("^remove/")) then
+                -- Do not leave focus on a recycled chip, which can now remove a different filter.
+                focus.key="filterToggleButton"
+                choice.frame:GetScript("OnClick")(choice.frame,"LeftButton")
+                -- Clear all and purpose chips intentionally change the navigation context.
+                if UI:GetViewKey()=="bisList" and UI.body:IsVisible() and not UI.settingsSelection then
+                    focus.context=UI:GetNavigationContextKey()
+                    focus.group,focus.key="gear","filterToggleButton"
+                    if not focus:HasFocus() then focus:SetFocus() end
+                end
+            elseif key=="filterToggleButton" or key=="overflow" or focus.group=="filters" and key=="close" then
+                local open=key=="overflow" or not UI.filterDrawerOpen
                 UI:SetFilterDrawerOpen(open)
                 if open then
                     focus:Leave()
@@ -5160,7 +5189,11 @@ function UI:StartBrowseFocus()
             focus:Resolve()
         end
         focus:SetScript("OnKeyDown",function(_,key)
-            if key=="LEFT" or key=="UP" then focus:Resolve(-1)
+            if focus.group=="details" and UI:IsInspectorVisible() and (key=="PAGEUP" or key=="PAGEDOWN") then
+                local scroll=UI.detailsScroll
+                local step=math.max(1,scroll:GetHeight()-20)*(key=="PAGEUP" and -1 or 1)
+                scroll:SetVerticalScroll(math.max(0,math.min(scroll:GetVerticalScrollRange(),scroll:GetVerticalScroll()+step)))
+            elseif key=="LEFT" or key=="UP" then focus:Resolve(-1)
             elseif key=="RIGHT" or key=="DOWN" then focus:Resolve(1) end
         end)
         focus:SetScript("OnEnterPressed",activate)
@@ -5506,7 +5539,13 @@ function UI:ClearFilters()
         local purposes = self:GetBrowsePurposes(self:GetSelection())
         for id in pairs(purposes) do purposes[id] = nil end
     end
-    if tabName == "By Slot" and self:IsRaidTier() then self:GetViewState(tabName).newOnly = false end
+    if tabName == "By Slot" and self:IsRaidTier() then
+        local state, selection = self:GetViewState(tabName), self:GetSelection()
+        state.newOnly, state.availableNow = false, false
+        if state.purposes then state.purposes[selection.class .. "/" .. selection.spec] = nil end
+        BigBiSList:RefreshTooltipPlayerContext()
+        if BigBiSList.ScheduleItemTooltipRefresh then BigBiSList:ScheduleItemTooltipRefresh() end
+    end
     if self:HasAvailableNowFilter(tabName) then self:GetViewState(tabName).availableNow = false end
     if tabName == "Gear Guide" then
         self.levelingSlotReference = nil
@@ -6889,7 +6928,7 @@ function UI:ShowItemActionMenu(data, mode, owner, returnTo)
     if itemId then
         local comparison = self.slotComparison
         if comparison and (comparison.compact and data.baselineEligible or not comparison.statRank or data.reference_context) then
-            local target = BigBiSList.isForever and (data.reference_context or (comparison.statRank and data)) or itemId
+            local target = BigBiSList.isForever and (data.reference_context or ((comparison.statRank or comparison.phase == "raid-1") and data)) or itemId
             add(BigBiSList.isForever and "Compare to this" or "Use as reference", function() self:SetComparisonReference(target) end)
         end
         if not self.slotComparison and self.OpenSlotComparison and data.slot and mode ~= "enhance"
@@ -7414,15 +7453,9 @@ function UI:PersonalColumn(data, ownership)
         local result = scope.results[data.stat_identity or data.variant_id or tostring(data.item_id)]
         local service = BigBiSList.ForeverGearRating
         if scope.raid and result and result.purposes then
-            local function score(purpose)
-                local value=result.purposes[purpose]
-                return value and service:EstimateSwapPoints(value):gsub(" points$","") or "N/A"
-            end
-            if result.purposes.survival or result.purposes.threat then
-                return "Survival "..score("survival").."\nThreat "..score("threat")
-            end
-            return "Sustained "..score("sustained").."\nBurst "..score("throughput")
+            return self:RaidPurposeText(result)
         end
+        if scope.raid and result and result.setNote and not result.delta then return "Set change" end
         local delta = result and (scope.raid and result.delta or result.gain)
         if type(delta) == "number" then
             local points=service:EstimateSwapPoints(delta)
@@ -7644,7 +7677,12 @@ function UI:FillDataRow(row, preparedOnly, measurements)
         slot = data.slot .. (data.raidClaim.choice and " · Alternative" or "")
     elseif data.raidGuideText and not data.published_pick then
         local claim=data.raidClaim
-        slot = claim and claim.conditional and "Conditional" or claim and claim.kind=="ranked" and "" or "Guide reference"
+        if claim and claim.conditional then
+            -- Show the author's qualifier, without claiming the character meets it.
+            slot = claim.condition == "BiS Non-Set" and "Outside a tier set" or claim.condition or "Check requirements"
+        else
+            slot = claim and claim.kind=="ranked" and "" or "Guide reference"
+        end
     elseif data.discoveryPending then slot = "Provisional" .. (slot ~= "" and " · " .. slot or "") end
     if data.addonAlternative then slot = slot ~= "" and ("Addon alternative · " .. slot) or "Addon alternative" end
     if data.wishlist_any then slot = slot ~= "" and (slot .. " · Any version") or "Any version" end
@@ -7916,12 +7954,12 @@ function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
     if header.alternativeButton then
         header.alternativeButton:SetShown(sourceSlot ~= nil)
         if sourceSlot then
-            header.alternativeButton.label:SetText(raid and (entry.alternativesShown and "Fewer" or "More")
+            header.alternativeButton.label:SetText(raid and (entry.alternativesShown and "Hide alternatives" or "Alternatives")
                 or entry.alternativesShown and "Hide picks" or "Addon picks")
-            header.alternativeButton:SetWidth(raid and 58 or 104)
+            header.alternativeButton:SetWidth(raid and (entry.alternativesShown and 124 or 94) or 104)
             widgets:BindTooltip(header.alternativeButton,raid and ((entry.alternativesShown and "Hide" or "Show")
                 .." addon alternatives for "..sourceSlot) or nil)
-            controlsWidth = controlsWidth + (raid and 62 or 108)
+            controlsWidth = controlsWidth + header.alternativeButton:GetWidth() + 4
         end
     end
     local ties = entry and entry.tieCount
@@ -8124,7 +8162,8 @@ function UI:GetActiveFilterChips()
     if tabName == "By Slot" and self:IsRaidTier() and self:GetViewState(tabName).newOnly then
         chips[#chips+1] = {label="New this tier", clear=function() self:SetViewStateValue(nil, "newOnly", false) end}
     end
-    if self:HasAvailableNowFilter(tabName) and (filters.search or "") == "" and self:GetViewState(tabName).availableNow then
+    if (tabName == "By Slot" and self:IsRaidTier() or self:HasAvailableNowFilter(tabName) and (filters.search or "") == "")
+        and self:GetViewState(tabName).availableNow then
         chips[#chips + 1] = {label = "Available now", clear = function() self:ToggleUpgradesView() end}
     end
     if tabName == "Upgrades" and filters.upgradeMode and filters.upgradeMode ~= "actual" and filters.upgradeMode ~= "candidates" then
@@ -8582,6 +8621,7 @@ function UI:CreateActiveFilterBar(parent, chips, layout, frame)
     if frame:GetParent() ~= parent then frame:SetParent(parent) end
     frame:Show()
     if frame:GetHeight() ~= layout.height then frame:SetHeight(layout.height) end
+    frame.chipCount = #chips
     -- Narrow layouts can skip an earlier chip and still fit a shorter one.
     for index, chipFrame in pairs(frame.chipButtons) do
         if not layout.positions[index] then
@@ -10295,7 +10335,7 @@ function UI:LayoutCompactGear(top, strip)
     local height = (top:GetBottom() or 0) - (self.contentRegion:GetBottom() or 0) - 4
     if strip then
         gear:SetPoint("TOPLEFT",top,"BOTTOMLEFT",0,-4)
-        gear:SetHeight(34)
+        gear:SetHeight(54)
     else
         gear:SetWidth(DETAILS_WIDTH)
         gear:SetPoint("BOTTOMRIGHT",self.contentRegion,"BOTTOMRIGHT")
@@ -10324,8 +10364,7 @@ function UI:LayoutCompactGear(top, strip)
         offset=offset+76
     end
     local pitch=(self.body:GetWidth()-offset-4)/#definitions
-    if strip then gear:SetHeight(46) end
-    local size=strip and 28 or math.max(19,math.min(36,math.floor((height-58)/8)-2))
+    local size=strip and 24 or math.max(19,math.min(36,math.floor((height-58)/8)-2))
     local worn,ranked,unknown,links=0,0,0,{}
     for index, slot in ipairs(definitions) do
         local button = gear.buttons[slot.key]
@@ -10375,9 +10414,7 @@ function UI:LayoutCompactGear(top, strip)
         local displayed = published and rank..label or label
         if warning and order and not strip and index<=14 and size>=26 then
             displayed=rank..gradeName.."\n"..(label=="Conditional" and "Cond." or "Verify")
-        elseif published and strip and (label=="BiS Defensive" or label=="BiS Offensive") then
-            displayed=rank..(label=="BiS Defensive" and "BiS D" or "BiS O")
-        elseif published and not strip and index<=14 and size>=26 then
+        elseif published and (strip or index<=14 and size>=26) then
             if label=="BiS Defensive" then displayed=rank.."BiS\nDefense"
             elseif label=="BiS Offensive" then displayed=rank.."BiS\nOffense" end
         end
@@ -11262,6 +11299,7 @@ function UI:RequestGearAdvice(selection, phase, level, owned, priority, target)
             self:GetDefenseSignature(), BigBiSList.ForeverScoring.revision or 0,
             service.catalog and service.catalog.observedVersion or 0, self.questRevision or 0,
             self.domainVersions and self.domainVersions.query or 0}, "/")
+        if phase == "raid-1" then signature = signature .. "/" .. self:GetRaidBrowsePurpose(selection) end
         owner = self.gearPreparation
         if not owner or owner.signature ~= signature or owner.owned ~= owned then
             owner = {signature = signature, owned = owned, preparations = {}}
@@ -11295,7 +11333,7 @@ function UI:RequestGearAdvice(selection, phase, level, owned, priority, target)
         -- Version only this presentation, preserving the comparison records.
         local scope = phase == LEVELING_PHASE_KEY and "advisor/2/leveling"
             or (owned.bankScanned and "advisor/2/bank" or "advisor/2/unknown")
-        if phase == "raid-1" then scope = scope .. "/" .. self:GetBisPurpose(selected) .. "/" .. self:GetNavigationContextKey() end
+        if phase == "raid-1" then scope = scope .. "/" .. self:GetRaidBrowsePurpose(selected) .. "/" .. self:GetNavigationContextKey() end
         local key = self:PreparedViewKey("gear", selected, phase, level, nil, owned, scope, target)
         local saved, savedInputs = service:GetSavedPreparedPage(owned, key, checkpoint, nil, "gear")
         if saved and type(saved.rows) == "table" and saved.scoreResolved and self:CanPublishOwned(owned) then
@@ -11349,7 +11387,7 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress, target)
         key = key .. (owned.bankScanned and "/bank" or "/unknown")
             .. (owned.inventoryIncomplete and "/incomplete" or "/readable")
     end
-    if phase == "raid-1" then key = key .. "/" .. self:GetBisPurpose(selection) .. "/" .. self:GetNavigationContextKey() end
+    if phase == "raid-1" then key = key .. "/" .. self:GetRaidBrowsePurpose(selection) .. "/" .. self:GetNavigationContextKey() end
     local cache = self.gearRatingCache
     if not cache or cache.fingerprint ~= fingerprint or cache.revision ~= revision or cache.observed ~= observed then
         cache = {fingerprint = fingerprint, revision = revision, observed = observed, requests = {}, order = {}}
@@ -11368,9 +11406,15 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress, target)
         class = player.class, spec = selection.spec, phase = player.phase, level = player.level,
     }
     local liveContext = live and service:GetContext(live.class, live.spec, live.phase, live.level, owned)
+    local dual
     if phase == "raid-1" then
-        liveContext = live and live.level == 60 and service:ForPurpose(liveContext, self:GetBisPurpose(selection), player) or nil
-        if liveContext and liveContext.missingBuild then liveContext = nil end
+        local purpose = self:GetRaidBrowsePurpose(selection)
+        if not live or live.level ~= 60 then liveContext = nil end
+        dual = purpose == "both"
+        if liveContext and not dual then
+            liveContext = service:ForPurpose(liveContext, purpose, player)
+            if liveContext and liveContext.missingBuild then liveContext = nil end
+        end
         context = liveContext
     end
     local guide = liveContext and context and phase ~= "raid-1" and service:GetGuideContext(context.class, context.spec, phase, level, context.race, context.faction)
@@ -11389,12 +11433,14 @@ function UI:PrepareGearAdvice(selection, phase, level, owned, progress, target)
                 row.stat_identity = service:NormalizeLink(row.item_id, row.item_link)
                 local outfit = self:GetRaidOutfit(selection)
                 local pick = BigBiSList:RaidGuidePick(selection.class, selection.spec, row.stat_identity, nil, outfit and outfit.number,
-                    self:GetBisPurpose(selection), BigBiSList:GetPlayerFactionName(), row.inventorySlotId)
+                    self:GetRaidBrowsePurpose(selection), BigBiSList:GetPlayerFactionName(), row.inventorySlotId)
                 if pick then row.raidGuideText = BigBiSList:RaidGuideLabel(pick, BigBiSList:RaidConfirmed(row.stat_identity)) end
             end
             local action
             row.stat_rank, row.gearSwap, row.gearRated = placement, swap, true
-            if liveContext and (not swap or swap.status ~= "best_owned" or swap.purposes) and row.overlayKind ~= "unknown" then
+            -- A combined held comparison already carries its per-purpose actions.
+            -- The unscoped action helper would return only the first winner.
+            if liveContext and not dual and (not swap or swap.status ~= "best_owned" or swap.purposes) and row.overlayKind ~= "unknown" then
                 action = service:GetOwnedGearAction(liveContext, row.slotKey, row.dataSlots)
                 if action and action.purpose and action.purpose.id == "short_fight" then action = nil end
             end
@@ -12290,6 +12336,7 @@ function UI:FindPlannerContext(itemId, detailData)
 end
 
 function UI:BeginDetailsRender()
+    self.raidAdviceBlock = nil
     self.detailsWidgetPools = self.detailsWidgetPools or {}
     self.detailsWidgetUse = {}
     for _, pool in pairs(self.detailsWidgetPools) do
@@ -12874,7 +12921,16 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     end
     local advisory = not readOnly and whySwap
         and self:QueueGearAdvisory(detailData, detailMode, whySwap, true, matchesSelection, refreshEvidence)
+    local raidAdvice
+    if detailData and detailData.phase == "raid-1" and detailData.stat_identity then
+        if detailData.raidDelta or detailData.raidPurposes or detailData.raidSetNote or detailData.comparison then
+            raidAdvice = self:CheckedRaidAdvice(detailData, detailData.item_link)
+        else
+            raidAdvice = self:RaidSwapText(detailData)
+        end
+    end
     local signature = table.concat({
+        raidAdvice or "",
         tostring(itemId or "none"),
         tostring(detailMode or ""),
         tostring(detailData or ""),
@@ -12988,6 +13044,15 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     if detailItemId and self.AcquisitionBrief then
         brief, general = self:AcquisitionBrief(detailItemId, detailData and detailData.item_link)
     end
+    local function showAdvice()
+        anchor = self:CreateDetailsText(content, anchor, detailMode == "comparison" and "Comparison" or "For you", raidAdvice)
+        self.raidAdviceBlock = anchor
+        contentHeight = contentHeight + anchor.contentHeight
+    end
+    -- Lead with a real swap. With no comparison yet, put the route before
+    -- the explanation of which item facts are still missing.
+    local compared = raidAdvice and (detailData.raidDelta or detailData.raidPurposes or detailData.raidSetNote or detailData.comparison)
+    if compared then showAdvice() end
     local routeText = detailData and detailData.discoveryRoute
     -- A named route already carries its requirements. Keep extra source
     -- evidence below those controls, without delaying a live quest step.
@@ -12997,6 +13062,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         anchor = self:CreateDetailsText(content, anchor, "Acquisition", primary)
         contentHeight = contentHeight + anchor.contentHeight
     end
+    if raidAdvice and not compared then showAdvice() end
     local function evidence()
         if brief then
             local other = {}
@@ -13009,7 +13075,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
             end
         end
         if detailData and detailData.phase == "raid-1" and detailData.stat_identity then
-            local lines = self:RaidGuideDetails(detailData)
+            local lines = self:RaidGuideDetails(detailData, true)
             if #lines > 0 then
                 anchor = self:CreateDetailsText(content, anchor, "Raid guides", table.concat(lines, "\n"))
                 contentHeight = contentHeight + anchor.contentHeight
@@ -13017,7 +13083,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         end
     end
     if detailData and detailData.discoveryPending then
-        anchor = self:CreateDetailsText(content, anchor, "Provisional", BigBiSList:DiscoveryExplanation(detailData.slot))
+        anchor = self:CreateDetailsText(content, anchor, "Provisional", BigBiSList:DiscoveryExplanation(detailData.slot, raidAdvice ~= nil))
         contentHeight = contentHeight + anchor.contentHeight
         if detailData.discoveryOnly then
             evidence()
@@ -14471,10 +14537,7 @@ function UI:CreateListToolbar(parent)
     end, true)
     if BigBiSList.isForever then
         for _,control in ipairs({self.topThreeButton,self.upgradesViewButton,self.raidAvailable}) do
-            widgets:UseSelectionUnderline(control)
-            control.toggleMark=widgets:CreateLabel(control,"[ ]","GameFontHighlightSmall")
-            control.toggleMark:SetPoint("LEFT",control,"LEFT",2,0)
-            control.label:SetPoint("LEFT",control,"LEFT",18,0)
+            widgets:StyleListToggle(control)
         end
     end
     self.upgradesViewButton:Hide()
@@ -14587,7 +14650,7 @@ function UI:LayoutPrimaryControls()
         local chosen = tierFilter and self:GetRaidOutfit(self:GetSelection())
         local text = chosen and chosen.name or ""
         if chosen and chosen.partial then
-            text = text .. " · Partial · No verified piece for #" .. table.concat(chosen.missing, ", #")
+            text = text .. " · Partial · No verified piece for " .. self:RaidMissingSlots(chosen)
         elseif tierFilter and not chosen then
             text = self.raidStatus or ""
         end
@@ -14672,7 +14735,10 @@ function UI:LayoutPrimaryControls()
         if showTopThree then
             local enabled = (search or "") == "" and (not tierFilter or not self:GetRaidOutfit(self:GetSelection()))
             self.topThreeButton:SetEnabled(enabled)
-            self.topThreeButton:SetSelected(enabled and self:GetViewState().topThree == true)
+            local selected=self:GetViewState().topThree == true
+            self.topThreeButton.pauseReason=not enabled and selected and
+                ((search or "")~="" and "Top 3 paused during search" or "Top 3 paused for outfit") or nil
+            self.topThreeButton:SetSelected(selected)
             BigBiSList.Widgets:BindTooltip(self.topThreeButton, not enabled and (tierFilter and self:GetRaidOutfit(self:GetSelection()) and "Choose Slot rankings to use Top 3." or "Clear search to use Top 3.") or nil)
             if not tight and not inlineTop then optional[#optional + 1] = self.topThreeButton end
         end
@@ -15360,7 +15426,7 @@ function UI:ApplyBodyLayout()
     local reference = beside and showInspector and self:CompactReference()
     if self.detailsReference then
         self.detailsReference:SetShown(not not reference)
-        self.detailsReference:SetText(reference and self:WornSlotLabel(reference) or "")
+        self.detailsReference:SetText(reference and ("Selected "..self:WornSlotLabel(reference)) or "")
     end
     if self.contentTopAnchor ~= top or self.contentInset ~= inset then
         self.contentTopAnchor, self.contentInset = top, inset
@@ -15484,6 +15550,10 @@ function UI:UpdateStatusBar()
     local progress, tail
     if not message and BigBiSList.isForever then progress, tail = self:GetUpdateProgress() end
     local text = message or self.keyboardCaption or (progress and updatingText(progress, tail)) or self:GetBankStatusText()
+    local top=self.topThreeButton
+    if not message and not self.keyboardCaption and top and top.pauseReason and top:IsVisible() then
+        text=top.pauseReason.." · "..text
+    end
     if label:GetText() ~= text then label:SetText(text) end
     if not bar then return end
     local rating = BigBiSList.ForeverGearRating
@@ -16128,6 +16198,10 @@ function UI:MarkOwnershipUpdating()
         end
     end
     if self.detailsReference and self.detailsReference:IsShown() then self.detailsReference:SetText("Checking gear") end
+    if self.raidAdviceBlock and self.raidAdviceBlock:IsVisible() then
+        self.detailsRenderSignature = nil
+        self.raidAdviceBlock.body:SetText("Checking gear")
+    end
     if self.browseFocus and self.browseFocus.group=="gear" then self.keyboardCaption="Checking gear" end
     self:UpdateStatusBar()
     for _, tile in pairs(self.gearFrame and self.gearFrame.slots or {}) do
@@ -16145,6 +16219,9 @@ function UI:MarkOwnershipUpdating()
 end
 
 function UI:RestoreOwnershipAdvice()
+    if self.raidAdviceBlock and self.raidAdviceBlock:IsVisible() then
+        self:RefreshDetails(self.selectedItemId, self.selectedItemData, self.selectedItemMode)
+    end
     if self.compactGear and self.compactGear:IsVisible() or self.detailsReference and self.detailsReference:IsVisible() then
         self.bodyLayoutSignature=nil
         self:Invalidate("controls","gear confirmed")

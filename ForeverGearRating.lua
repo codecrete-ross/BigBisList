@@ -5610,7 +5610,7 @@ function rating:GetPublishedSituations(class, spec, phase, itemId, link, result,
         local ui = addon.UI
         local selected = {class=class, spec=spec}
         local outfit = ui and ui.GetRaidOutfit and ui:GetRaidOutfit(selected)
-        local purpose = ui and ui.GetBisPurpose and ui:GetBisPurpose(selected)
+        local purpose = addon:GetRaidPurpose(class, spec)
         local claim = addon:RaidGuidePick(class, spec, key, nil, outfit and outfit.number, purpose, addon:GetPlayerFactionName(), position)
         if not claim or slot and claim.slot ~= slot or recommendation and claim ~= recommendation then return end
         local confirmed = addon:RaidConfirmed(key)

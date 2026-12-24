@@ -15,7 +15,21 @@ local function intrinsic(node)
     local longest, lines = 0, 0
     for line in (plain(node.text) .. "\n"):gmatch("(.-)\n") do
         longest = math.max(longest, #line * (node.fontSize or 12) * .51)
-        lines = lines + 1
+        -- Opt-in estimates for projections with explicit wrapping and widths.
+        -- Each hard line wraps independently, including in GetHeight().
+        if H.wrapDetails and node.parent and node.parent.parent == H.wrapDetails
+            and node.wordWrap and node.width and node.width > 0 then
+            local limit = math.max(1, math.floor(node.width / ((node.fontSize or 12) * .51)))
+            local used, rows = 0, 1
+            for word in line:gmatch("%S+") do
+                if used > 0 and used + 1 + #word > limit then rows, used = rows+1, 0 end
+                used = used + (used > 0 and 1 or 0) + #word
+                while used > limit do rows, used = rows+1, used-limit end
+            end
+            lines = lines + rows
+        else
+            lines = lines + 1
+        end
     end
     return longest, math.max(1, lines) * (node.fontSize or 12)
 end

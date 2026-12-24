@@ -2410,16 +2410,17 @@ function UI:UpdateUpgradeCheck()
     local scope = request and request.upgradeScope
     if self.raidAvailable and self:IsRaidTier() and self:GetSelection().tab=="By Slot" then
         local state = self:GetViewState()
-        local checked = scope and scope.raid and scope.revision==self.browseDisplayRevision and scope.hasEstimate
+        local checked = scope and scope.raid and scope.revision==self.browseDisplayRevision and (scope.hasEstimate or scope.hasPurposes)
         self.raidAvailable:SetShown(state.groupBy~="sets" and (state.availableNow==true or not running and checked~=nil and checked~=false))
         self.raidAvailable:SetSelected(state.availableNow==true)
         self.adviceHint:SetShown(button:IsShown() and not self.raidAvailable:IsShown())
-        self.adviceHint:SetText(running and "For you · Checking" or scope and scope.hasPurposes and "Separate scores"
+        self.adviceHint:SetText(running and ("Checking " .. check.done .. "/" .. #check.rows .. " items") or scope and scope.hasPurposes and "Separate scores"
             or scope and scope.completed and not scope.unchecked and "No estimates"
             or "For you · Not checked")
     end
     button:SetEnabled(running or scope and #scope.rows > 0 and scope.revision == self.browseDisplayRevision or false)
-    button.label:SetText(running and ("Cancel " .. check.done .. "/" .. #check.rows) or "Check upgrades")
+    local separate = self.adviceHint and self.adviceHint:IsShown()
+    button.label:SetText(running and (separate and "Cancel" or "Cancel " .. check.done .. "/" .. #check.rows) or "Check upgrades")
 end
 
 function UI:CheckEndgameUpgrades()
@@ -2869,7 +2870,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                 local zone = filters.zone and filters.zone ~= "all" and filters.zone or nil
                 local zones = any(filters.zones) and filters.zones or nil
                 local phase = (zone or zones) and addon:GetAvailabilityPhaseIndex(target.phase)
-                if phase then baseRows,ordinals = data.readZoneRows(zone,zones,phase,checkpoint) end
+                if phase then baseRows,ordinals = data.readZoneRows(zone,zones,phase,checkpoint,filters.faction) end
             end
             if not baseRows then
                 baseRows = data.readPreparedField and data:readPreparedField("rows", checkpoint) or data.rows
@@ -4788,17 +4789,140 @@ function UI:TierProgress(group, owned, class)
     return progress
 end
 
-function UI:RaidGuideDetails(row)
-    local lines = {}
-    local confirmed = addon:RaidConfirmed(row.stat_identity)
-    if row.slot ~= "Acquisition" then
-        if row.raidDelta then
-            local reference = row.raidReplaces and (" · Replaces " .. row.raidReplaces) or " vs best owned"
-            lines[#lines+1] = rating:EstimateSwapPoints(row.raidDelta) .. reference
-        elseif not addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link) then
-            lines[#lines+1] = "Personal comparison unavailable · Exact stats or effects unverified"
+local function raidPurposes(class, spec)
+    local first = rating:GetEndgamePurpose(class, spec)
+    return first, first == "survival" and "threat" or "throughput"
+end
+
+function UI:RaidMissingSlots(outfit)
+    local missing = {}
+    for i, position in ipairs(outfit.missing) do
+        missing[i] = "#" .. position
+        for _,slot in ipairs(addon:GetEquipmentSlotDefinitions()) do
+            if slot.inventorySlotId == position then
+                missing[i] = slot.label:gsub("^Finger", "Ring")
+                break
+            end
         end
     end
+    return table.concat(missing, ", ")
+end
+
+-- The slot used for browsing need not be the slot displaced by a legal swap.
+local function wornReference(ui, label)
+    if not label then return end
+    for _,slot in ipairs(addon:GetEquipmentSlotDefinitions()) do
+        if slot.label:gsub("^Finger", "Ring")==label then return ui:WornSlotLabel(slot) end
+    end
+    return label
+end
+
+local function setNote(result)
+    local text
+    addon.Widgets:AddSetThresholds(function(line)
+        text = text and (text .. "\n" .. line) or line
+    end, result)
+    return text
+end
+
+local function withSetNote(text, note)
+    return note and (text .. "\n" .. note) or text
+end
+
+function UI:RaidPurposeText(swap, detailed)
+    local values = swap.purposes
+    local tank = values.survival ~= nil or values.threat ~= nil
+        or swap.setsByPurpose and (swap.setsByPurpose.survival or swap.setsByPurpose.threat)
+    local function describe(id, label)
+        local value = values[id]
+        local points = value and rating:EstimateSwapPoints(value)
+        if not points then
+            if not detailed then return label .. " N/A" end
+            return withSetNote(label .. " · No reliable estimate", swap.setsByPurpose and swap.setsByPurpose[id])
+        end
+        if not detailed then return label .. " " .. points:gsub(" points$", "") end
+        local old = swap.replacementsByPurpose and swap.replacementsByPurpose[id]
+        local reference = swap.reference or wornReference(self, old)
+        return withSetNote(label .. " " .. points .. (reference and " vs " .. reference or " vs best owned"),
+            swap.setsByPurpose and swap.setsByPurpose[id])
+    end
+    if tank then return describe("survival","Survival") .. "\n" .. describe("threat","Threat") end
+    return describe("sustained","Sustain") .. "\n" .. describe("throughput","Throughput")
+end
+
+local function withTradeoff(ui, row, advice, reference)
+    if not reference or ui.ownershipUpdating or not ui.currentOwned then return advice end
+    local equipped = ui.currentOwned.equippedSlots
+    for _,slot in ipairs(addon:GetEquipmentSlotDefinitions()) do
+        local copy = equipped and equipped[slot.key]
+        if copy and copy.slotId == slot.inventorySlotId and slot.label:gsub("^Finger", "Ring") == reference then
+            local before = addon.ForeverItemDisplays:ReviewedComparisonFacts(copy.item_id, copy.item_link)
+            local after = addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link)
+            if not after or after.key ~= row.stat_identity or not before or before.slot ~= after.slot then return advice end
+            local tradeoff = addon.Widgets:BaseStatTradeoff(before, after)
+            return tradeoff and (advice .. "\n" .. tradeoff) or advice
+        end
+    end
+    return advice
+end
+
+function UI:CheckedRaidAdvice(row, link)
+    if self.ownershipUpdating or not row.stat_identity or rating:NormalizeLink(row.item_id, link) ~= row.stat_identity then return end
+    if row.comparison then
+        local state = self.slotComparison
+        if not state or state.raidOwned ~= self.currentOwned or state.raidPurpose ~= self:GetRaidBrowsePurpose(state) then return end
+        for _,candidate in ipairs(state.rows or {}) do
+            if row == candidate then return self:RaidSwapText(row) end
+        end
+        return
+    end
+    local target = self.currentWorkspaceTarget
+    local request = target and target.request
+    local scope = request and request.upgradeScope
+    if not scope or not scope.raid or scope.target ~= target or target.owned ~= self.currentOwned or request.repairing
+        or scope.revision ~= self.browseDisplayRevision or scope.facts ~= request.factsRevision
+        or scope.scoring ~= addon.ForeverScoring.revision then return end
+    local result = scope.results[row.stat_identity]
+    if result and (row.raidPurposes == result or (row.raidDelta or row.raidSetNote) and row.raidDelta == result.delta
+        and row.raidReplaces == result.replaces and row.raidSetNote == result.setNote) then
+        return self:RaidSwapText(row)
+    end
+end
+
+function UI:RaidSwapText(row)
+    if row.slot ~= "Acquisition" then
+        if row.comparison and row.comparison.purposes then
+            return self:RaidPurposeText(row.comparison, true)
+        elseif row.comparison and row.comparison.score_delta then
+            return withSetNote(rating:EstimateSwapPoints(row.comparison.score_delta)
+                .. " vs " .. (row.comparison.reference or "best owned"), row.comparison.setNote)
+        elseif row.comparison then
+            return withSetNote("No reliable estimate for this reference", row.comparison.setNote)
+        elseif row.raidPurposes then
+            local swap, reference = row.raidPurposes
+            local advice = self:RaidPurposeText(swap, true)
+            for purpose in pairs(swap.purposes) do
+                local slot = swap.replacementsByPurpose and swap.replacementsByPurpose[purpose]
+                if not slot or reference and slot ~= reference then return advice end
+                reference = slot
+            end
+            return withTradeoff(self, row, advice, reference)
+        elseif row.raidDelta then
+            local reference = row.raidReplaces and (" · Replaces " .. wornReference(self, row.raidReplaces)) or " vs best owned"
+            local advice = withSetNote(rating:EstimateSwapPoints(row.raidDelta) .. reference, row.raidSetNote)
+            return withTradeoff(self, row, advice, row.raidReplaces)
+        elseif row.raidSetNote then
+            return withSetNote("No reliable estimate", row.raidSetNote)
+        elseif not addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link) then
+            return "Personal comparison unavailable · Exact stats or effects unverified"
+        end
+    end
+end
+
+function UI:RaidGuideDetails(row, evidenceOnly)
+    local lines = {}
+    local confirmed = addon:RaidConfirmed(row.stat_identity)
+    if not evidenceOnly then lines[1] = self:RaidSwapText(row) end
     for _, publisher in ipairs({"Wowhead", "Method", "Icy Veins"}) do
         local page = addon:GetRaidPage(row.class, row.spec, publisher)
         local items = addon:RaidGuideClaims(row.class, row.spec, publisher)[row.stat_identity]
@@ -4926,17 +5050,34 @@ function UI:ProjectRaidCheck(row, filters, check, state)
         check.rows[#check.rows+1] = row
     end
     local result = check.results[key]
-    if result and result.purposes then check.hasPurposes=true end
+    row.raidDelta, row.raidReplaces, row.raidPurposes, row.raidSetNote = nil, nil, nil, nil
     if not result and not (check.attempted and check.attempted[key]) then check.unchecked=true end
-    if result and type(result.delta) == "number" then
-        check.hasEstimate=true
-        row.raidDelta, row.raidReplaces = result.delta, result.replaces
-        if filters.hideWorseThanOwned and rating:IsWorseThanOwned({preparedLoss=result.loss,
+    if result then
+        if result.purposes then
+            check.hasPurposes, row.raidPurposes = true, result
+        elseif type(result.delta) == "number" then
+            check.hasEstimate = true
+            row.raidDelta, row.raidReplaces, row.raidSetNote = result.delta, result.replaces, result.setNote
+        elseif result.setNote then
+            row.raidSetNote = result.setNote
+        end
+        if filters.hideWorseThanOwned and result.loss and rating:IsWorseThanOwned({preparedLoss=result.loss,
             published_pick=row.raidClaim},filters) then return false end
-        if state.availableNow and not row.discoveryPending and result.delta > 0 then
-            row.hasCurrent, row.planner_swap = true, {delta=result.delta}
-            row.access_options = addon:RaidAccessOptions(row.raidRoute)
-            return row.access_options and self:GetNextUpgradeActions({row},check.target)[1] ~= nil
+        if state.availableNow and not row.discoveryPending and addon:RaidConfirmed(key) then
+            -- Availability is a union of independently useful swaps. It must
+            -- never turn two different scoring scales into one sortable value.
+            local function available(delta)
+                if not delta or delta <= 0 then return false end
+                local candidate = {hasCurrent=true, planner_swap={delta=delta},
+                    access_options=addon:RaidAccessOptions(row.raidRoute)}
+                setmetatable(candidate, {__index=row})
+                return candidate.access_options and self:GetNextUpgradeActions({candidate},check.target)[1] ~= nil
+            end
+            if result.purposes then
+                local first, second = raidPurposes(row.class, row.spec)
+                return available(result.purposes[first]) or available(result.purposes[second])
+            end
+            return available(result.delta)
         end
     end
     return not state.availableNow
@@ -4953,7 +5094,7 @@ function UI:ApplyRaidWishlist(rows, selection)
         row.raidGuideText, row.raidClaim, row.source_url = nil, nil, nil
         local outfit = self:GetRaidOutfit(selection)
         local claim = addon:RaidGuidePick(selection.class, selection.spec, key, nil, outfit and outfit.number,
-            self:GetBisPurpose(selection), addon:GetPlayerFactionName())
+            self:GetRaidBrowsePurpose(selection), addon:GetPlayerFactionName())
         local reviewed = indexes.raid.acquisitions and indexes.raid.acquisitions[key]
         if record or claim or reviewed then
             local lines, paths = {}, playerRaidPaths(addon:RaidAcquisitionPaths(key), addon:GetPlayerFactionName())
@@ -4979,19 +5120,24 @@ function UI:RaidSwap(row, owned, evaluate, selectedPurpose)
     local rules = BigBiSListData.runtime_indexes.raid.restrictions[row.stat_identity]
     if rules and (rules.classes and not applies(rules.classes, row.class)
         or rules.required_level and rules.required_level > player.level) then return end
-    local purpose = selectedPurpose or self:GetBisPurpose(row)
+    local purpose = selectedPurpose or self:GetRaidBrowsePurpose(row)
     -- Retain each estimate independently. Comparing or averaging two
     -- different scales would create a misleading sort order.
     if purpose=="both" then
-        local first = rating:GetEndgamePurpose(row.class,row.spec)
-        local second = first=="survival" and "threat" or "throughput"
+        local first, second = raidPurposes(row.class, row.spec)
         local a,left = self:RaidSwap(row,owned,evaluate,first)
         local b,right = self:RaidSwap(row,owned,evaluate,second)
         local pending = {}
         for id in pairs(left or {}) do pending[id]=true end
         for id in pairs(right or {}) do pending[id]=true end
         if next(pending) then return nil,pending end
-        if a or b then return {purposes={[first]=a and a.delta, [second]=b and b.delta}} end
+        if a or b then
+            local lostA, lostB = a and a.loss and a.loss[first], b and b.loss and b.loss[second]
+            return {purposes={[first]=a and a.delta, [second]=b and b.delta},
+                replacementsByPurpose={[first]=a and a.replaces, [second]=b and b.replaces},
+                setsByPurpose=(a and a.setNote or b and b.setNote) and {[first]=a and a.setNote,[second]=b and b.setNote},
+                loss={[first]=lostA, [second]=lostB, all=lostA and lostB or false}}
+        end
         return
     end
     local revision = addon.ForeverScoring.revision
@@ -5022,8 +5168,15 @@ function UI:RaidSwap(row, owned, evaluate, selectedPurpose)
         local old = result.replacements and #result.replacements==1 and result.replacements[1]
         local replaces = old and old.state=="equipped" and old.slot and old.slot:gsub("^Finger", "Ring")
         cache[key] = {delta=result.delta, loss=rating:PreparedOwnedLoss(row, {swap=result}),
-            replaces=replaces or nil}
+            replaces=replaces or nil, setNote=setNote(result)}
         return cache[key]
+    end
+    -- A legal swap can have a known set change even if effects prevent
+    -- a reliable score. Never turn that evidence into an upgrade target.
+    if result and result.conditional and not result.blocker and not result.buildUnknownSplit
+        and result.status ~= "loading" and not next(result.pending or {}) then
+        local note = setNote(result)
+        if note then return {setNote=note} end
     end
     return nil, result and result.pending
 end
@@ -5034,6 +5187,7 @@ function UI:RaidComparisonRows(state)
         target_phase = state.phase, slot = state.slot}
     local seen, candidates = {}, {}
     local origin = state.raidOrigin
+    local purpose = self:GetRaidBrowsePurpose(state)
     local function selectedRoute(row)
         if origin and origin.stat_identity == row.stat_identity and origin.phase == state.phase
             and origin.slot == state.slot and origin.raidRoute then return origin end
@@ -5050,7 +5204,7 @@ function UI:RaidComparisonRows(state)
         local page = addon:GetRaidPage(state.class, state.spec)
         local outfit = self:GetRaidOutfit(state)
         for key in pairs(addon:RaidGuideClaims(state.class, state.spec)) do
-            local claim = addon:RaidGuidePick(state.class, state.spec, key, nil, outfit and outfit.number, self:GetBisPurpose(state), addon:GetPlayerFactionName())
+            local claim = addon:RaidGuidePick(state.class, state.spec, key, nil, outfit and outfit.number, purpose, addon:GetPlayerFactionName())
             if claim and claim.slot == state.slot then
                 local route = playerRaidPaths(addon:RaidAcquisitionPaths(key), addon:GetPlayerFactionName())[1]
                 local row = tierRow(key, state, route, not addon:RaidConfirmed(key), route and raidRoute(route) or "Acquisition unconfirmed")
@@ -5070,36 +5224,81 @@ function UI:RaidComparisonRows(state)
         end
     end
     local live = addon:GetTooltipPlayerContext()
-    local scoring = live and live.level == 60 and live.class == state.class and physical
-        and rating:ForPurpose(rating:GetContext(state.class, state.spec, "PR", 60, self.currentOwned),
-            self:GetBisPurpose(state), live)
-    if scoring and scoring.missingBuild then scoring = nil end
-    if manual and scoring then
+    local base = live and live.level == 60 and live.class == state.class and physical and not self.ownershipUpdating
+        and rating:GetContext(state.class, state.spec, "PR", 60, self.currentOwned)
+    if manual then rows.reference = manual end
+    local function forPurpose(id)
+        local context = base and rating:ForPurpose(base, id, live)
+        if not context or context.missingBuild then return end
+        if not manual then return context end
         local facts = addon.ForeverItemDisplays:ReviewedComparisonFacts(manual.item_id, manual.item_link)
-        scoring = facts and rating:GetComparisonBaseline(scoring, {stat_rank={item=facts}, slot=manual.slot,
+        if not facts or facts.key ~= manual.stat_identity then return end
+        return rating:GetComparisonBaseline(context, {stat_rank={item=facts}, slot=manual.slot,
             copyIdentity=manual.copyIdentity, item_link=manual.item_link}, physical)
-        rows.reference = manual
+    end
+    local first, second = raidPurposes(state.class, state.spec)
+    local dual = purpose == "both"
+    local primary = rows.reference and forPurpose(dual and first or purpose)
+    local secondary = rows.reference and dual and forPurpose(second)
+    local function evaluate(context, row, facts)
+        if not context or not facts or facts.key ~= row.stat_identity then return end
+        local result = rating:GetGuideSwap(context, facts, physical, row.slot, row.item_link)
+        if result and not result.blocker and not result.buildUnknownSplit and result.status ~= "loading"
+            and not next(result.pending or {}) and type(result.delta) == "number" then
+            return not result.conditional and result.delta or nil, setNote(result)
+        end
     end
     for _, row in ipairs(candidates) do
         if row.stat_identity then
             seen[row.stat_identity] = true
             local copy = {}
             for field, value in pairs(row) do copy[field] = value end
-            local swap
-            if manual or rows.reference then
-                local facts = scoring and addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link)
-                if facts and facts.key == row.stat_identity then
-                    swap = rating:GetGuideSwap(scoring, facts, physical, row.slot, row.item_link)
-                    if swap and (swap.blocker or swap.conditional or next(swap.pending or {})) then swap = nil end
+            copy.raidDelta, copy.raidReplaces, copy.raidPurposes, copy.raidSetNote = nil, nil, nil, nil
+            local comparison = {reference=rows.reference and rows.reference.name}
+            if rows.reference then
+                local facts = addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link)
+                local value, primaryNote = evaluate(primary, row, facts)
+                if dual then
+                    local other, secondaryNote = evaluate(secondary, row, facts)
+                    if value or other or primaryNote or secondaryNote then comparison.purposes = {[first]=value, [second]=other} end
+                    if primaryNote or secondaryNote then comparison.setsByPurpose = {[first]=primaryNote, [second]=secondaryNote} end
+                else
+                    comparison.score_delta, comparison.setNote = value, primaryNote
                 end
             else
-                swap = self:RaidSwap(row, self.currentOwned, true)
+                local swap = self:RaidSwap(row, self.currentOwned, true, purpose)
+                if swap then
+                    comparison.score_delta, comparison.purposes = swap.delta, swap.purposes
+                    comparison.replacementsByPurpose = swap.replacementsByPurpose
+                    comparison.setsByPurpose, comparison.setNote = swap.setsByPurpose, swap.setNote
+                end
             end
-            copy.comparison = {score_delta = swap and swap.delta, reference = rows.reference and rows.reference.name}
+            copy.comparison = comparison
             rows[#rows + 1] = copy
         end
     end
     return rows
+end
+
+-- Best upgrade uses the purpose named by the sort control. Group totals
+-- instead count a slot once when either selected purpose has a reliable gain.
+local function raidSortDelta(row)
+    if not row.raidPurposes then return row.raidDelta end
+    return row.raidPurposes.purposes[rating:GetEndgamePurpose(row.class,row.spec)]
+end
+
+local function raidTargetStatus(row, check)
+    if row.raidPurposes then
+        for _, delta in pairs(row.raidPurposes.purposes) do
+            if rating:ReliableGain({delta=delta}) then return "gain" end
+        end
+    elseif row.raidDelta then
+        if rating:ReliableGain({delta=row.raidDelta}) then return "gain" end
+    elseif row.raidSetNote then return "unavailable"
+    else
+        local status = check and check.attempted and check.attempted[row.stat_identity]
+        return status == "Unavailable" and "unavailable" or "pending"
+    end
 end
 
 function UI:RenderRaidTier(selection, filters)
@@ -5339,9 +5538,7 @@ function UI:RenderRaidTier(selection, filters)
             self.outfitTitle:Show()
         elseif not outfitList then note(self.raidStatus) end
         if page and outfit and outfit.partial and not outfitList then
-            local missing = {}
-            for i, position in ipairs(outfit.missing) do missing[i] = "#" .. position end
-            note("No verified piece for " .. table.concat(missing, ", "))
+            note("No verified piece for " .. self:RaidMissingSlots(outfit))
         end
         if not next(groups) then
             if state.availableNow then note("No verified upgrade available · Check upgrades to compare eligible items.")
@@ -5380,7 +5577,7 @@ function UI:RenderRaidTier(selection, filters)
                 if grouping == "slot" and not outfit and name ~= "Acquisition" and page and page.hasRanks
                     and page.coverage[name] ~= "ranked" then note(publisher .. " · No verified slot ranking", parent) end
                 if grouping == "raids" or grouping == "dungeons" then
-                    local targets, unknown, guideSlots, missing = {}, {}, {}, {}
+                    local targets, unknown, unavailable, guideSlots, missing = {}, {}, {}, {}, {}
                     local guideItems, equipped = dungeonOwnership(filters.ownedItems)
                     local ranks, inventories = {}, {}
                     local context = rating:GetGuideContext(selection.class, selection.spec, "PR", 60, filters.race, filters.faction)
@@ -5396,15 +5593,18 @@ function UI:RenderRaidTier(selection, filters)
                             local status = dungeonUpgrade(context, row, filters.ownedItems, guideItems, equipped, ranks, inventories)
                             if status == "better" then missing[slot] = true end
                         end
-                        if not row.discoveryPending and not row.owned and row.slot ~= "Acquisition" then
-                            local swap = row.raidDelta and {delta=row.raidDelta} or self:RaidSwap(row, filters.ownedItems, false, filters.purpose)
-                            if not swap or not swap.delta then unknown[slot] = true
-                            elseif rating:ReliableGain(swap) then targets[slot] = true end
+                        if not row.discoveryPending and not row.owned and row.slot ~= "Acquisition" and addon:RaidConfirmed(row.stat_identity) then
+                            local result = raidTargetStatus(row, check)
+                            if result=="gain" then targets[slot]=true
+                            elseif result=="pending" then unknown[slot]=true
+                            elseif result=="unavailable" then unavailable[slot]=true end
                         end
                     end
                     note(#keys(guideSlots) .. " guide slots · " .. #keys(missing) .. " missing", parent)
-                    note(#keys(targets) .. " confirmed upgrade targets"
-                        .. (next(unknown) and " · " .. #keys(unknown) .. " comparisons pending" or ""), parent)
+                    local count = #keys(targets)
+                    note(count .. (count == 1 and " confirmed upgrade target" or " confirmed upgrade targets")
+                        .. (next(unknown) and " · " .. #keys(unknown) .. " comparisons pending" or "")
+                        .. (next(unavailable) and " · " .. #keys(unavailable) .. " unavailable" or ""), parent)
                 elseif grouping == "slot" and name ~= "Acquisition" then
                     parent.compareSlot = name
                     if filters.guideOnly and not outfit and not top and (filters.search or "")=="" then
@@ -5422,7 +5622,7 @@ function UI:RenderRaidTier(selection, filters)
                         other.showIdentity, row.showIdentity = true, true
                     end
                     byName[row.name] = row
-                    if sort == "best_upgrade" then values[id] = row.raidDelta
+                    if sort == "best_upgrade" then values[id] = raidSortDelta(row)
                     elseif sort == "stat_rank" then values[id] = row.raidClaim and row.raidClaim.order
                     else values[id] = self:GetDisplaySortValue(row, sort, "phase") end
                 end
@@ -5475,7 +5675,7 @@ function UI:RenderRaidTier(selection, filters)
             local desc = (state.sortDirection or self:GetDefaultSortDirection(sort))=="desc"
             local function value(row)
                 if sort=="stat_rank" then return row.outfitPosition end
-                if sort=="best_upgrade" then return row.raidDelta end
+                if sort=="best_upgrade" then return raidSortDelta(row) end
                 return self:GetDisplaySortValue(row, sort, "phase")
             end
             table.sort(outfitRows,function(a,b)

@@ -142,6 +142,69 @@ for _,tip in ipairs({GameTooltip,ItemRefTooltip}) do
 end
 """)
 
+    def test_short_tip_preserves_exact_soulforge_family_when_the_bonus_changes(self):
+        self.replay(r"""
+local function check(wrist, covered)
+    ui.currentOwned=ui:BuildOwnedItems(false)
+    showNative(GameTooltip,"item:"..wrist,"GetInventoryItem",{"player",9})
+    showNative(ItemRefTooltip,"item:280061","GetBagItem",{0,1})
+    H.settle()
+    for _,tip in ipairs({GameTooltip,ItemRefTooltip}) do
+        oneSection(tip)
+        local test=covered and includes or excludes
+        test(tip,"7 to 6 pieces · 6-piece Soulforge Armor bonus retained")
+    end
+    includes(GameTooltip,"Big BiS List Equipped")
+    excludes(GameTooltip,"Pre-Raid downgrade")
+    excludes(GameTooltip,"Guide BiS")
+    includes(ItemRefTooltip,"When you need hit")
+    H.fireEvent("EQUIPMENT_SWAP_PENDING")
+    gear[1]=nil
+    H.fireEvent("PLAYER_EQUIPMENT_CHANGED",1,false)
+    H.fireEvent("EQUIPMENT_SWAP_FINISHED",true,3)
+    H.settle()
+    if covered then
+        includes(ItemRefTooltip,"Pre-Raid downgrade")
+        includes(ItemRefTooltip,"Loses 6-piece Soulforge Armor bonus")
+    else
+        excludes(ItemRefTooltip,"Loses 6-piece Soulforge Armor bonus")
+        includes(ItemRefTooltip,"Pre-Raid best owned")
+    end
+end
+-- One 22088 and six similarly named pieces from a different family.
+gear[9],gear[10]=22088,nil
+check(22088,false)
+H.fireEvent("EQUIPMENT_SWAP_PENDING")
+gear={[1]=22091,[3]=22093,[5]=22089,[6]=22086,[7]=22092,[8]=22087,[9]=22088}
+for slot in pairs(gear) do H.fireEvent("PLAYER_EQUIPMENT_CHANGED",slot,true) end
+H.fireEvent("EQUIPMENT_SWAP_FINISHED",true,4)
+H.settle()
+check(22088,true)
+""")
+
+    def test_raid_conditional_swap_preserves_threshold_without_assigning_points(self):
+        self.replay(r'''
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin","Retribution","raid-1","By Slot")
+gear[10]=nil
+C_Container.GetContainerNumSlots=function() return 0 end
+local row={item_id=10333,item_link="item:10333",stat_identity="10333",phase="raid-1",class="Paladin",spec="Retribution",slot="Wrist"}
+local state={class=row.class,spec=row.spec,slot=row.slot,phase="raid-1",raidPhysical="Wrist",origin={model={entries={{data=row}}}}}
+local function verify(text)
+    ui.currentOwned=ui:BuildOwnedItems(false)
+    local result=assert(ui:RaidSwap(row,ui.currentOwned,true,"damage"),"missing conditional evidence")
+    assert(not result.delta and result.setNote==text)
+    local check={job=true,results={["10333"]=result}}
+    assert(not ui:ProjectRaidCheck(row,{},check,{availableNow=true}))
+    assert(not row.raidDelta and ui:RaidSwapText(row):find(text,1,true))
+    local explicit=ui:RaidComparisonRows(state)[1]
+    assert(not explicit.comparison.score_delta and ui:RaidSwapText(explicit):find(text,1,true))
+end
+verify("7 to 6 pieces · 6-piece Soulforge Armor bonus retained")
+gear[1]=nil
+verify("Loses 6-piece Soulforge Armor bonus")
+''')
+
     def test_two_stationary_tooltips_and_set_reversal(self):
         self.replay(r"""
 gear[10]=nil
@@ -165,6 +228,8 @@ includes(ItemRefTooltip,"Pre-Raid best owned")
 includes(ItemRefTooltip,"Possible improvement over Soulforge Bracers")
 for _, tip in ipairs({GameTooltip,ItemRefTooltip}) do
     includes(tip,"7 to 6 pieces · 6-piece Soulforge Armor bonus retained")
+    local ret=assert(H.tooltipText(tip):match("Retribution(.-)Holy"))
+    assert(select(2,ret:gsub("bonus retained",""))==1,"duplicate retained set threshold")
     oneSection(tip)
 end
 H.fireEvent("EQUIPMENT_SWAP_PENDING")
@@ -179,6 +244,8 @@ includes(GameTooltip,"Pre-Raid best owned")
 includes(ItemRefTooltip,"Pre-Raid downgrade")
 includes(ItemRefTooltip,"Loses 6-piece Soulforge Armor bonus")
 excludes(GameTooltip,"7 to 6")
+local ret=assert(H.tooltipText(ItemRefTooltip):match("Retribution(.-)Holy"))
+assert(select(2,ret:gsub("Loses 6%-piece Soulforge Armor bonus",""))==1,"duplicate loss")
 local state=assert(GameTooltip.__bigBisListState)
 assert(not state.expandedAdvice and state.requestExpansion)
 H.modifiers.alt=true

@@ -79,6 +79,7 @@ return function(H,ui,addon,rating,mode)
                                 assert(frame.cells.acquisition:GetText()=="Drop or token disputed" and not frame.cells.acquisition.isTruncated)
                             elseif ranked==2 then
                                 assert(data.item_id==278432 and data.raidClaim.conditional and not data.published_pick)
+                                assert(frame.subText:IsVisible() and frame.subText:GetText()=="Outside a tier set")
                             end
                         end
                     end
@@ -98,6 +99,12 @@ return function(H,ui,addon,rating,mode)
         assert(ui.tabButtons.Equipped:IsVisible() and not gear.full)
         assert(ui.tabButtons.Equipped.label:GetText()=="Assess gear")
         assert(ui.expandSections.subtle and ui.collapseSections.subtle and ui.showAlternatives.subtle)
+        assert(ui.topThreeButton.toggleMark:GetTexture()=="Interface\\Buttons\\UI-CheckBox-Up")
+        assert(not ui.topThreeButton.toggleCheck:IsShown())
+        if mode=="full" and gear.strip then
+            local grade=gear.buttons.Chest.grade
+            assert(grade:GetText()=="#1 BiS\nDefense" and grade:GetBottom()>=gear:GetBottom())
+        end
         assert(ui.checkUpgradesButton.nativePanel and ui.filterToggleButton.nativePanel)
         assert(ui.adviceHint:IsVisible() and ui.adviceHint:GetText()=="For you · Not checked")
         assert(ui.tabButtons.Equipped:GetParent()==(gear.strip and ui.tabBar or gear))
@@ -136,12 +143,27 @@ return function(H,ui,addon,rating,mode)
         local function press(frame,event,key) frame:GetScript(event)(frame,key) end
         local function gotoKey(key)
             local focus=ui.browseFocus
-            for i=1,32 do
+            for i=1,64 do
                 if focus.key==key then return end
                 press(focus,"OnKeyDown","DOWN")
             end
             error("No keyboard path to "..key)
         end
+        win.width,win.height=1020,560
+        ui:RestoreWindow(); H.settle(); measure()
+        win.width,win.height=1160,720
+        ui:RestoreWindow(); H.settle()
+        local top=ui.topThreeButton
+        top:Click(); H.settle()
+        assert(top.toggleCheck:IsVisible() and top.selectionUnderline:IsShown())
+        local search=ui:GetFilters()
+        search.searchText="280937"; ui:ApplySearchDraft(search); H.settle()
+        assert(not top:IsEnabled() and top.toggleCheck:IsVisible() and top.pauseReason=="Top 3 paused during search")
+        assert(ui.statusText:GetText():find(top.pauseReason,1,true))
+        search.searchText=""; ui:ApplySearchDraft(search); H.settle()
+        assert(top:IsEnabled() and top.toggleCheck:IsVisible() and not top.pauseReason)
+        top:Click(); H.settle()
+        assert(not top.toggleCheck:IsShown() and not top.selectionUnderline:IsShown())
         gear.buttons.Finger1:Click(); H.settle()
         assert(gear.reference:GetText():find("Ring 2 · Don Julio's Band · #1 BiS",1,true))
         assert(ui.slotContextFrame.items[1].name:GetText()=="Ring 1 · Blackstone Ring")
@@ -166,7 +188,7 @@ return function(H,ui,addon,rating,mode)
         assert(focus.key=="filterToggleButton" and not ui.filterDrawerOpen)
         assert(scores==0 and comparisons==0,"passive checks performed work")
         gotoKey("checkUpgradesButton"); press(focus,"OnEnterPressed")
-        assert(ui.upgradeCheck.job and ui.adviceHint:GetText()=="For you · Checking")
+        assert(ui.upgradeCheck.job and ui.adviceHint:GetText():match("^Checking %d+/%d+ items") and ui.checkUpgradesButton.label:GetText()=="Cancel")
         press(focus,"OnEnterPressed"); H.settle()
         assert(not ui.upgradeCheck.job and focus.key=="checkUpgradesButton",tostring(focus.key))
         press(focus,"OnEnterPressed"); H.settle()
@@ -199,6 +221,201 @@ return function(H,ui,addon,rating,mode)
         ui.checkUpgradesButton:Click(); H.settle()
         local both=row(272409).cells.personal:GetText()
         assert(both:find("Survival ") and both:find("Threat ") and not row(272409).boundData.raidDelta)
+        local selection = ui:GetSelection()
+        -- Hold access constant to exercise the two independent estimates. A
+        -- positive Threat result must not override a disputed route or a lock.
+        local scope=ui.currentWorkspaceTarget.request.upgradeScope
+        local getRoute=ui.GetSelectedAcquisitionRoute
+        local ready=false
+        function ui:GetSelectedAcquisitionRoute(candidate,target)
+            local option=getRoute(self,candidate,target)
+            return option,{status=ready and "ready" or "unknown"}
+        end
+        local function available(id,a,b)
+            local copy={}
+            for name,value in pairs(row(id).boundData) do copy[name]=value end
+            local check={job=true,target=scope.target,results={[copy.stat_identity]={purposes={survival=a,threat=b}}}}
+            local visible=ui:ProjectRaidCheck(copy,{},check,{availableNow=true})
+            assert(not copy.raidDelta and copy.raidPurposes==check.results[copy.stat_identity])
+            return visible
+        end
+        assert(not available(22339,-8,4),"unknown access was marked ready")
+        ready=true
+        assert(available(22339,-8,4) and available(22339,3,nil))
+        assert(not available(22339,-8,0) and not available(272409,10,10))
+        ui.GetSelectedAcquisitionRoute=getRoute
+        local sample={{item_id=280928,item_link="item:280928"},{item_id=280941,item_link="item:280941"}}
+        ui:ApplyRaidWishlist(sample,{class=selection.class,spec=selection.spec,phase="raid-1",tab="Wishlist"})
+        assert(sample[1].raidClaim and sample[1].raidClaim.grade=="BiS Offensive" and not sample[1].published_pick,
+            "dual Wishlist lost the disputed offensive claim or promoted it")
+        assert(sample[2].raidClaim and sample[2].raidClaim.grade=="BiS Defensive")
+        local function external()
+            return rating:GetPublishedSituations("Paladin","Protection","raid-1",280928,"item:280928")
+        end
+        local situation=assert(external(),"dual external grade missing")
+        assert(not situation.plausible and situation.recommendation==sample[1].raidClaim)
+        assert(ui.raidAvailable:IsVisible(),"missing Available now after checking two purposes")
+        local ring=row(272409)
+        local function checkHover()
+            ring.identity:GetScript("OnEnter")(ring.identity)
+            H.settle()
+            local text=H.tooltipText(GameTooltip)
+            ring.identity:GetScript("OnLeave")(ring.identity)
+            return text
+        end
+        local hover=checkHover()
+        assert(hover:find("Survival +19.3 points vs Ring 1 · Blackstone Ring",1,true),hover)
+        assert(hover:find("Threat · No reliable estimate",1,true) and hover:find("75 Tarnished",1,true))
+        assert(hover:find("Reported seller · Pix Xizzix",1,true) and hover:find("Current stock unverified",1,true))
+        assert(hover:find("Wowhead · #2 · BiS",1,true))
+        assert(not hover:find("A comparison requires",1,true))
+        assert(hover:find("+9 Defense",1,true) and hover:find("-20 Attack Power",1,true)
+            and hover:find("-1 percentage point Hit",1,true),hover)
+        assert(not ui:CheckedRaidAdvice(ring.boundData,"item:272408"))
+        local rev=scope.revision
+        scope.revision=rev-1
+        assert(not ui:CheckedRaidAdvice(ring.boundData,"item:272409"))
+        scope.revision=rev
+        local details=table.concat(ui:RaidGuideDetails(ring.boundData),"\n")
+        assert(details:find("Survival ") and details:find("Threat "),"missing separate estimates in Details")
+        H.wrapDetails=ui.detailsContent
+        ring.identity:GetScript("OnMouseUp")(ring.identity,"LeftButton"); H.settle()
+        local blocks=ui.detailsWidgetPools.text
+        assert(blocks[1].title:GetText()=="For you" and blocks[1].body:GetText():find("Survival +19.3 points vs Ring 1",1,true))
+        assert(blocks[1].body:GetText():find("Threat · No reliable estimate",1,true))
+        assert(blocks[2].title:GetText()=="Acquisition" and blocks[2].body:GetText():find("75 Tarnished",1,true))
+        assert(blocks[1].body:GetText():find("Ring 1 · Blackstone Ring",1,true))
+        assert(blocks[1].body:GetText():find("+9 Defense",1,true) and blocks[1].body:GetText():find("-20 Attack Power",1,true))
+        assert(ui.detailsReference:GetText():find("Selected Ring 2 · Don Julio",1,true))
+        assert(blocks[2].body:GetText():find("Reported seller · Pix Xizzix",1,true))
+        assert(not blocks[3].body:GetText():find("A comparison requires",1,true))
+        ui:MarkOwnershipUpdating()
+        assert(blocks[1].body:GetText()=="Checking gear" and not ui:CheckedRaidAdvice(ring.boundData,"item:272409"))
+        ui.ownershipUpdating=false; ui:RestoreOwnershipAdvice(); H.settle()
+        assert(blocks[1].body:GetText():find("Blackstone Ring",1,true))
+        assert(ui:StartBrowseFocus() and focus.group=="details")
+        local scroll=ui.detailsScroll
+        press(focus,"OnKeyDown","PAGEDOWN")
+        assert(scroll:GetVerticalScroll()>0 and ui.selectedItemId==272409)
+        press(focus,"OnKeyDown","PAGEUP")
+        assert(scroll:GetVerticalScroll()==0 and focus.key=="Back")
+        ui.detailsCompareButton:Click(); H.settle()
+        local comparison=assert(ui.slotComparison)
+        assert(comparison.reference.slotKey=="Finger1")
+        local checked, partial, explicit = 0, 0
+        for _,candidate in ipairs(comparison.rows) do
+            local swap=candidate.comparison
+            if swap and swap.purposes then
+                assert(not swap.score_delta and (swap.purposes.survival or swap.purposes.threat))
+                if swap.purposes.survival and swap.purposes.threat then checked=checked+1 else partial=partial+1 end
+                assert(not candidate.raidDelta and not candidate.raidPurposes)
+                if candidate.item_id==272409 then
+                    assert(swap.purposes.survival==11.25 and not swap.purposes.threat)
+                    local text=table.concat(ui:RaidGuideDetails(candidate),"\n")
+                    assert(text:find("Don Julio",1,true) and text:find("Threat · No reliable estimate",1,true))
+                    local hovered=assert(ui:CheckedRaidAdvice(candidate,"item:272409"))
+                    assert(hovered:find("Survival +11.3 points vs Don Julio",1,true) and not hovered:find("Blackstone",1,true))
+                    explicit=candidate
+                end
+            end
+        end
+        assert(checked>0 and partial>0 and explicit,"Compare silently collapsed two purposes")
+        -- Rebuild with an earlier same-ID variant ahead of the chosen row.
+        local build=ui.RaidComparisonRows
+        function ui:RaidComparisonRows(state)
+            local rows=build(self,state)
+            local sibling={}
+            for k,v in pairs(explicit) do sibling[k]=v end
+            sibling.stat_identity="272409:999"
+            sibling.item_link="item:272409::::::999"
+            table.insert(rows,1,sibling)
+            return rows
+        end
+        ui:ShowComparisonDetails(explicit)
+        ui:RefreshComparisonPool(true)
+        assert(ui.selectedItemData.stat_identity=="272409","Compare rebound Details to another variant")
+        ui.RaidComparisonRows=build
+        ui:BackToSlotComparison(); H.settle()
+        ui:RefreshComparisonPool(true)
+        for _,v in ipairs(comparison.rows) do if v.stat_identity=="272409" then explicit=v end end
+        assert(ui:SetComparisonReference(explicit))
+        assert(comparison.raidPhysical=="Finger1" and comparison.raidReference==explicit)
+        for _,candidate in ipairs(comparison.rows) do
+            assert(not candidate.comparison.score_delta and candidate.comparison.reference==explicit.name)
+        end
+        ui:CloseSlotComparison(); H.settle()
+        ui.detailsBackButton:Click(); H.settle()
+        assert(not ui:CheckedRaidAdvice(explicit,"item:272409"),"held Compare row survived close")
+        ui:SelectSort("best_upgrade"); H.settle()
+        assert(ui:GetSortDropdownText()=="Best Survival")
+        local last,count=math.huge,0
+        for _,entry in ipairs((ui.renderModel.sourceModel or ui.renderModel).entries) do
+            local data=entry.data
+            local delta=data and data.raidPurposes and data.raidPurposes.purposes.survival
+            if delta then
+                assert(last>=delta,"dual estimates sorted on different scales")
+                last,count=delta,count+1
+            end
+        end
+        assert(count>=5)
+        ui:SelectGrouping("dungeons"); H.settle()
+        ui.checkUpgradesButton:Click(); H.settle()
+        local targets=0
+        for _,entry in ipairs((ui.renderModel.sourceModel or ui.renderModel).entries) do
+            if entry.text and entry.text:find("confirmed upgrade target",1,true) then
+                assert(not entry.text:find("pending",1,true),"completed purpose marked pending")
+                if entry.text:find("1 confirmed upgrade target",1,true) then targets=targets+1 end
+            end
+        end
+        assert(targets>=1,"dungeon totals ignored completed dual results")
+        ui:SelectGrouping("slot"); ui:SelectSort("stat_rank"); H.settle()
+        local bothKey=addon:GetTooltipPlayerContext().raidPresentation
+        ui.tabButtons.Equipped:Click(); H.settle()
+        local assessment = assert(ui.gearPreparation.request)
+        assert(assessment.state=="ready" and ui:GetRaidBrowsePurpose(ui:GetSelection())=="both")
+        local found
+        for _,item in ipairs(assessment.rows) do
+            if item.slotKey=="Finger1" then
+                local roles={}
+                for _,v in ipairs(item.gearAdvice.purposeRows) do roles[v.id]=true end
+                found=roles.survival and roles.threat and not item.gearAction
+            end
+        end
+        assert(found,"My Gear lost either the selected copy or one of its purposes")
+        ui.tabButtons["By Slot"]:Click(); H.settle()
+        local function availableChip()
+            for _,chip in ipairs(ui:GetActiveFilterChips()) do
+                if chip.label=="Available now" then return chip end
+            end
+        end
+        ui.raidAvailable:Click(); H.settle()
+        assert(ui:GetViewState().availableNow and availableChip())
+        assert(ui:StartBrowseFocus())
+        gotoKey("remove/Available now"); press(focus,"OnEnterPressed"); H.settle()
+        assert(focus:HasFocus() and focus.key=="filterToggleButton")
+        assert(not ui:GetViewState().availableNow and not availableChip())
+        selectPurpose("survival")
+        assert(ui:GetBisPurpose(selection)=="threat" and external())
+        ui.checkUpgradesButton:Click(); H.settle()
+        ui.raidAvailable:Click(); H.settle()
+        assert(ui:GetViewState().availableNow)
+        assert(ui:StartBrowseFocus())
+        gotoKey("clearFilters"); press(focus,"OnEnterPressed"); H.settle()
+        assert(focus:HasFocus() and focus.key=="filterToggleButton")
+        assert(ui:GetBisPurpose(selection)=="survival" and not external(),"role did not reset")
+        assert(addon:GetTooltipPlayerContext().raidPresentation~=bothKey)
+        assert(not ui:GetViewState().availableNow and not next(ui:GetActiveFilterChips()))
+        assert(row(280937).boundData.raidClaim.order==1 and addon:GetRaidPublisher()=="Wowhead")
+        local parent=CreateFrame("Frame",nil,ui.frame)
+        parent:SetSize(302,28)
+        local removed=false
+        local chips={{label=string.rep("x",40)},{label="Bags",clear=function() removed=true end}}
+        local layout=ui:GetActiveFilterChipLayout(parent,chips)
+        assert(not layout.positions[1] and layout.positions[2])
+        ui.fixedActiveFilterBar=ui:CreateActiveFilterBar(parent,chips,layout)
+        assert(ui:StartBrowseFocus())
+        gotoKey("remove/Bags"); press(focus,"OnEnterPressed")
+        assert(removed and focus.key=="filterToggleButton")
         assert(#H.errors==0,table.concat(H.errors," / "))
         return
     end
@@ -212,7 +429,7 @@ return function(H,ui,addon,rating,mode)
         return
     end
     for _,density in ipairs({"compact","comfortable"}) do
-        for _,size in ipairs({{1020,560,1},{1020,560,.85},{1160,660,1.15},{1160,660,1}}) do
+        for _,size in ipairs({{1020,560,1},{1020,560,1.15},{1020,560,.85},{1160,660,1.15},{1160,660,1}}) do
             win.width,win.height,win.scale,win.density=size[1],size[2],size[3],density
             ui:RestoreWindow(); H.settle(); measure()
         end
