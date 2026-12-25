@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from tools import forever_guide_updates as updates, forever_release as release
 from tools import forever_raid_guides as raid
+from tools.forever_published_gear import check_claim_positions
 from tools.project import ROOT, load_json
 
 
@@ -110,6 +111,37 @@ class SemanticChanges(unittest.TestCase):
             updates.save(out / "guide-delta.json", {"base": "a", "inputs": {updates.PRE:merged}})
             with self.assertRaisesRegex(ValueError, "repin"):
                 updates.read_delta(out, "b")
+
+    def test_pre_raid_partial_merge_preserves_ordinals(self):
+        def claim(item, order, slot="Legs", grade="Great"):
+            return dict(item=item, order=order, slot=slot, grade=grade, kind="ranked",
+                        phase="PR", positions=[7 if slot == "Legs" else 1])
+
+        prior = dict(profile="Priest/Discipline", publisher="Wowhead", url="fixture",
+                     revision="old", claims=[claim(18386, 1), claim(11841, 2, grade="Good"),
+                                             claim(1, 3, "Head")])
+        observed = dict(prior, revision="new", claims=[claim(11841, 3), claim(18386, 4),
+                                                       claim(2, 5, "Head")])
+        held = []
+        merged = updates.merge_sections(prior, observed, held, tier=False)
+        self.assertEqual(merged["claims"], [claim(11841, 1), claim(18386, 2), claim(1, 3, "Head")])
+        check_claim_positions(merged)
+        self.assertEqual(len(held), 1)
+        self.assertEqual(observed["claims"][0]["order"], 3)
+        self.assertEqual(updates.merge_sections(merged, observed, [], tier=False), merged)
+        offset = deepcopy(prior)
+        for row in offset["claims"]:
+            row["order"] += 100
+        self.assertIs(updates.merge_sections(prior, offset, [], tier=False), prior)
+        baseline = {"sources": [prior]}
+        live = deepcopy(baseline)
+        updates.publication_input(updates.PRE, live, baseline, {"sources": [merged]}, [])
+        self.assertEqual(live["sources"][0]["claims"], merged["claims"])
+
+    def test_final_pre_raid_claim_positions_are_exact(self):
+        for orders in ((1, 1), (1, 3), (2, 1), (True, 2)):
+            with self.subTest(orders=orders), self.assertRaisesRegex(ValueError, "claim order"):
+                check_claim_positions(dict(profile="Fixture", claims=[{"order": n} for n in orders]))
 
     def test_release_scope_is_positive(self):
         for path in (updates.PRE, updates.RAID, updates.ENHANCE, release.CANONICAL+"enhancements.json"):

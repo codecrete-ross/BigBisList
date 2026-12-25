@@ -1067,6 +1067,14 @@ def acquisition_routes(cell: dict, item_name: str, item_sources: list, edges: di
     return [route("unknown", subjects[0] if len(subjects) == 1 else None, **vendor_fields)]
 
 
+def check_claim_positions(source):
+    # Consumers resolve a published ID by indexing the final merged page.
+    # Unique but shifted positions are just as unsafe as duplicates.
+    for position, claim in enumerate(source["claims"], 1):
+        if type(claim.get("order")) is not int or claim["order"] != position:
+            raise ValueError(f"Invalid published claim order for {source['profile']} at position {position}")
+
+
 def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
     """Pack each reviewed or directly identified claim. Model availability is independent."""
     document = load_json(root / SNAPSHOT)
@@ -1114,6 +1122,7 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
     acquisition = {}
     scope_items = {}
     profiles = {}
+    claim_ids = set()
     evidence = {}
 
     def store_route(key, item, candidate):
@@ -1144,6 +1153,7 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
         publisher, profile = source["publisher"], source["profile"]
         if publisher != PUBLISHED_GUIDE:
             continue
+        check_claim_positions(source)
         cls, spec = profile.split("/")
         provider_key = PUBLISHERS.index(publisher) + 1
         source_key = f"{profile}/{provider_key}"
@@ -1217,6 +1227,10 @@ def compile_published_gear(root: Path, rank: dict, items: list[dict]) -> dict:
                    "advice": matched, "tabs": claim.get("tabs", []),
                    "outfit": claim.get("outfit"), "outfit_url": outfit.get("url"), "outfit_race": outfit.get("race"),
                    "family": claim.get("family"), "faction": side}
+            claim_id = source_key, row["id"]
+            if claim_id in claim_ids:
+                raise ValueError(f"Duplicate published claim {source_key} {row['id']}")
+            claim_ids.add(claim_id)
             phase = profiles.setdefault(cls, {}).setdefault(spec, {}).setdefault(claim["phase"], {})
             phase.setdefault(slot, []).append({key: value for key, value in row.items() if value is not None and value != []})
     # Exact item records can supply a route for pieces cited only by a planner.

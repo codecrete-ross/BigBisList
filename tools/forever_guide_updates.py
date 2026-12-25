@@ -119,6 +119,13 @@ def merge_sections(prior, observed, held, *, tier):
         if tier and observed.get("sections", {}).get("/".join(str(v or "") for v in section)) != digest(after):
             held.append(hold(prior, "section does not match intake", section))
             continue
+        if not tier:
+            # Pre-Raid claim IDs include the page-wide ordinal. Place the
+            # newly ordered claims in the old section's slots so partial
+            # updates cannot collide with a retained section or outfit.
+            after = [dict(row, order=slot["order"]) for slot, row in zip(before, after, strict=True)]
+            if normalized(before) == normalized(after):
+                continue
         accepted[section] = iter(after)
     if changed_sets and any(s[-1] is not None and s not in accepted and
                             normalized(previous[s]) != normalized(incoming[s])

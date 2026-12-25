@@ -109,6 +109,29 @@ class RaidPlayerReplay(unittest.TestCase):
         guide.ForeverGuidePerformanceTests.setUpClass()
         cls.lua = guide.ForeverGuidePerformanceTests.lua
 
+    def test_pre_raid_claim_ids_select_exact_planner_rows(self):
+        self.lua_run("""
+local seen, checked = {}, {}
+for class, specs in pairs(BigBiSListData.published_gear.profiles) do
+    for spec, phases in pairs(specs) do
+        for slot, rows in pairs(phases.PR or {}) do
+            for _, row in ipairs(rows) do
+                local key = row.source .. "/" .. row.id
+                assert(not seen[key], "duplicate published claim " .. key)
+                seen[key] = true
+                if row.kind == "planner" and not row.faction then
+                    local result = rating:GetPublishedSituations(class, spec, "PR", row.item,
+                        row.link, nil, row, slot, row.positions and row.positions[1])
+                    assert(result and result.selection == row, "wrong planner selection " .. key)
+                    checked[row.item] = true
+                end
+            end
+        end
+    end
+end
+assert(checked[19321] and checked[22334], "Missing planner and ranked overlap controls")
+""")
+
     def test_earlier_path_survives_provisional_alternative(self):
         self.lua_run(r"""
 local tier = BigBiSListData.runtime_indexes.raid
@@ -356,8 +379,8 @@ assert(not scope.job)
 """, setup)
 
     def test_raid_scores_survive_presentation_and_route_revision(self):
-        # 71619, prior published pack. Restore the verdict with the current
-        # compiler and source index, never across a client or scoring change.
+        # Hold the loaded recommendations fixed across the route revision.
+        # A new publication rebuilds views even if it can reuse numbers.
         setup = guide.SETUP.replace("level, worn = 49", "level, worn = 60")
         setup += """
 GetBuildInfo = function() return "1.60.1", "71619" end
@@ -372,8 +395,7 @@ end
         saved = run(self, """
 BigBiSListData.guide_index.generation = "acf1c8d077237cf6afab422a7a164168d11ffadd1b2bfd45aef38121523e5e0e"
 BigBiSListData.runtime_indexes.discovery_revision = "b2c4f630530a8ef657b39b22cc9d7b8abe36f85c256067816d433b0c01c2b2cf"
-BigBiSListData.published_gear.signature = "2855d5a6c399e1d9198193f872e88636ab029cee20bca7f27731275d920cff2d"
-BigBiSListData.published_gear.comparison_signature = "52db78698cb63a714074ae9f55bc9ddf6629bac880c8bb93860c6ddb8ed418e2"
+assert(#BigBiSListData.published_gear.comparison_signature == 64)
 local scope = show()
 ui.checkUpgradesButton:Click(); H.settle()
 assert(scope.results["13177"].delta > 0)
@@ -393,6 +415,8 @@ ui.checkUpgradesButton:Click(); H.settle()
 assert(not scope.job)
 """, setup)
         for change in ('BigBiSListData.guide_index.generation = "unrecognized"',
+                       'BigBiSListData.published_gear.signature = string.rep("b", 64); '
+                       'BigBiSListData.published_gear.comparison_signature = string.rep("a", 64)',
                        'GetBuildInfo = function() return "1.60.1", "71427" end',
                        'addon.ForeverScoring.adviceModelRevision = "changed"'):
             with self.subTest(change=change):

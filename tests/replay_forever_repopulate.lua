@@ -46,7 +46,12 @@ if arg[5] and (arg[5] ~= arg[4] or inherited) then
     local current = published.signature
     -- Both sealed writers predate the two Ironfeather route corrections.
     assert(current == "b073df148ac415a4ec1c6eaf75b3959e793f9c3c0ef810a8b227512336a0a5ab"
-        or current == "2855d5a6c399e1d9198193f872e88636ab029cee20bca7f27731275d920cff2d",
+        or current == "2855d5a6c399e1d9198193f872e88636ab029cee20bca7f27731275d920cff2d"
+        -- Dec 25 changed Holy Two Hand and Discipline Legs only. The sealed
+        -- Protection and Retribution profiles, situations and sets match.
+        -- This is a fixture import, never a live comparison migration.
+        or (current == "6a72014b208b6486337a9f4f552d97a8332fc72fa019dee45d4920b2a75c2405"
+            and published.comparison_signature == "8c062645ac657846bdc410d0ca88917c9b2ab62c6d11ecf380949b7cf6bc7b0f"),
         "Review the historical fixture against the new publication")
     published.signature = "e9e4716ca49a1c7fd9e5fbbd55e1e40a92334693f4b5d07658fc28e1983d2b8a"
     assert(generation() == identity, "Unrecognized historical replay generation")

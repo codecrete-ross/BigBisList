@@ -1583,12 +1583,38 @@ BigBiSListData.published_gear.comparison_signature = nil
 ask()
 assert(calls==1)
 """ + SERIALIZE)
-        for _ in range(2):
-            old = self.lua_run(setup + "addon:GetCharacterDB().guideComparisons = " + old + """
+        # Only this historical publication was proven equivalent to the
+        # unsigned predecessor. The live pack can contain new rankings.
+        equivalent = """
+BigBiSListData.published_gear.signature = "2855d5a6c399e1d9198193f872e88636ab029cee20bca7f27731275d920cff2d"
+BigBiSListData.published_gear.comparison_signature = "52db78698cb63a714074ae9f55bc9ddf6629bac880c8bb93860c6ddb8ed418e2"
+"""
+        # Dec 25 Holy and Discipline grade/order changes after stabilizing claim IDs.
+        changed = """
+BigBiSListData.published_gear.signature = "6a72014b208b6486337a9f4f552d97a8332fc72fa019dee45d4920b2a75c2405"
+BigBiSListData.published_gear.comparison_signature = "8c062645ac657846bdc410d0ca88917c9b2ab62c6d11ecf380949b7cf6bc7b0f"
+"""
+        restore = "addon:GetCharacterDB().guideComparisons = "
+        for migration in ("legacy", "migrated"):
+            with self.subTest(migration=migration):
+                self.lua_run(setup + changed + restore + old + """
+ask()
+assert(calls==1, "Changed publisher inputs reused an incompatible comparison")
+ask()
+assert(calls==1, "The replacement comparison was not retained")
+""")
+                old = self.lua_run(setup + equivalent + restore + old + """
 ask()
 assert(calls==0, "A source-only edit invalidated a saved comparison")
 """ + SERIALIZE)
-        self.lua_run(setup + "addon:GetCharacterDB().guideComparisons = " + old + """
+        # A different publication with identical comparison inputs must keep
+        # the numbers even as its presentation and saved views are rebuilt.
+        self.lua_run(setup + equivalent + restore + old + """
+BigBiSListData.published_gear.signature = string.rep("c", 64)
+ask()
+assert(calls==0, "Changing only the publication discarded valid numbers")
+""")
+        self.lua_run(setup + equivalent + restore + old + """
 BigBiSListData.guide_index.generation = "unrecognized"
 ask()
 assert(calls==1, "Unexpected compiler identity reused a comparison")
