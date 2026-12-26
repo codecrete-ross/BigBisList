@@ -40,7 +40,9 @@ CONNECTED_DRIVER = ROOT / "tests/replay_forever_connected.lua"
 CONNECTED_SECTIONS = {"appearance": "appearance", "tooltips": "tooltips", "hidden": "hidden", "highlights": "gearhighlights"}
 CONNECTED_ACTIONS = {
     "L": ("available", "wishlist", "gear", "leveling", "settings", "inspect", "compare", "focus", "star", "back"),
-    "W": ("list", "gear", "settings", "star", "back"),
+    "W": ("list", "gear", "settings", "inspect", "compare", "star", "back"),
+    # Wishlist Details (Y), row-menu Compare (M) and Details Compare (Z) require a saved row.
+    "Y": ("back", "compare"), "M": ("back",), "Z": ("back",),
     "G": ("list", "wishlist", "back"), "D": ("endgame",),
     "I": ("back", "compare", "star"), "X": ("back",), "C": ("back",), "F": ("back",),
     "S": (*CONNECTED_SECTIONS, "back", "list"), "T": (*CONNECTED_SECTIONS, "back", "list"),
@@ -2846,6 +2848,10 @@ def connected_publication_controls(out, lua, runtime, inputs):
         'self:OpenSlotComparison(button.boundData, button.boundMode, button.statRank, "Details")',
         'self:OpenSlotComparison(button.boundData, button.boundMode, button.statRank, "BiS List")',
     )])
+    wrong_wishlist = mutation_copy(runtime, out, "wrong-wishlist-return", "UI.lua", [(
+        'self:OpenSlotComparison(data, mode, nil, returnTo)',
+        'self:OpenSlotComparison(data, mode, nil, mode == "wishlist" and "BiS List" or returnTo)',
+    )])
     reset_section = mutation_copy(runtime, out, "forgotten-settings-section", "UI.lua", [(
         'self.settingsSection = lower(section or self.settingsSection or "appearance")',
         'self.settingsSection = lower(section or "appearance")',
@@ -2859,6 +2865,8 @@ def connected_publication_controls(out, lua, runtime, inputs):
         ("connected-first-draw", runtime, "L01", None),
         ("late-connected-wishlist", delayed, "L01", "L01/wishlist first draw"),
         ("wrong-details-return", wrong_origin, "L01", "Native Head Compare omitted the selected recommendation or its return"),
+        ("connected-wishlist", runtime, "W11", None),
+        ("wrong-wishlist-return", wrong_wishlist, "W11", "Wishlist Compare lost the saved item or its return"),
         ("connected-settings", runtime, "S00", None),
         ("forgotten-settings-section", reset_section, "S00", "Settings selection did not persist across workspaces"),
     ):
@@ -8660,7 +8668,13 @@ def connected_destinations(state):
     elif panel == "W":
         result.update(list="L" + flags, gear="G" + flags, settings="T" + flags)
         if saved == "1":
-            result["star"] = "W" + filtered + "0"
+            result.update(star="W" + filtered + "0", inspect="Y" + flags, compare="M" + flags)
+    elif panel == "Y":
+        result.update(back="W" + flags, compare="Z" + flags)
+    elif panel == "M":
+        result["back"] = "W" + flags
+    elif panel == "Z":
+        result["back"] = "Y" + flags
     elif panel == "G":
         result.update(list="L" + flags, wishlist="W" + flags)
     elif panel == "D":
@@ -8700,9 +8714,13 @@ def verify_connected_sections(lines):
         raise ValueError(f"Missing final Settings section for {pending}")
 
 
+def connected_states():
+    return {f"{panel}{filtered}{saved}": actions for panel, actions in CONNECTED_ACTIONS.items()
+            for filtered in range(2) for saved in range(2) if saved or panel not in ("Y", "M", "Z")}
+
+
 def connected_transitions(out, lua, runtime, inputs):
-    states = {f"{panel}{filtered}{saved}": actions for panel, actions in CONNECTED_ACTIONS.items()
-              for filtered in range(2) for saved in range(2)}
+    states = connected_states()
     return transition_ledger(out, lua, runtime, inputs, ROOT / "tests/replay_forever_available_now.lua", tuple(states),
                              states, lambda state: connected_arguments(inputs, state), model=CONNECTED_DRIVER,
                              fixtures=connected_fixtures(inputs), publications_required=True, walk_pairs=True,

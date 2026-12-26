@@ -12,7 +12,8 @@ return function(H, addon, ui, publications, columnNames, requested)
     local remembered = "appearance"
     local actions = {
         L = {"available", "wishlist", "gear", "leveling", "settings", "inspect", "compare", "focus", "star", "back"},
-        W = {"list", "gear", "settings", "star", "back"},
+        W = {"list", "gear", "settings", "inspect", "compare", "star", "back"},
+        Y = {"back", "compare"}, M = {"back"}, Z = {"back"},
         G = {"list", "wishlist", "back"}, D = {"endgame"},
         I = {"back", "compare", "star"}, X = {"back"}, C = {"back"}, F = {"back"}, S = settingsActions, T = settingsActions,
     }
@@ -23,8 +24,10 @@ return function(H, addon, ui, publications, columnNames, requested)
     for surface in pairs(actions) do
         for _, available in ipairs({false, true}) do
             for _, saved in ipairs({false, true}) do
-                local id = key(surface, available, saved)
-                states[id] = {id = id, surface = surface, available = available, saved = saved}
+                if saved or (surface ~= "Y" and surface ~= "M" and surface ~= "Z") then
+                    local id = key(surface, available, saved)
+                    states[id] = {id = id, surface = surface, available = available, saved = saved}
+                end
             end
         end
     end
@@ -92,14 +95,18 @@ return function(H, addon, ui, publications, columnNames, requested)
         elseif ui:IsSlotComparisonOpen() then
             local comparison = ui.slotComparison
             local fromDetails = comparison.origin.inspectorVisible == true
-            local origin = fromDetails and "Details" or "BiS List"
-            assert(comparison.origin.label == origin and tab == "By Slot" and comparison.slot == "Head" and comparison.reference.slotKey == "Head"
+            local wishlist = tab == tabs.W
+            local origin = fromDetails and "Details" or wishlist and "Wishlist" or "BiS List"
+            assert(comparison.origin.label == origin and (wishlist or tab == tabs.L)
+                and comparison.slot == "Head" and comparison.reference.slotKey == "Head"
                 and comparison.ownership == "recommended" and comparison.focusKey == tostring(helm)
                 and ui.comparisonFrame:IsVisible() and ui.comparisonBackButton:IsVisible()
                 and ui.comparisonBackButton.label:GetText() == "Back to " .. origin and not ui.contentPanel:IsVisible(),
-                "Native Head Compare omitted the selected recommendation or its return")
+                wishlist and "Wishlist Compare lost the saved item or its return"
+                    or "Native Head Compare omitted the selected recommendation or its return")
             assert(not comparison.poolJob and #comparison.entries > 0, "The warmed Head Compare did not publish its rows")
-            surface = fromDetails and "X" or "C"
+            if wishlist then surface = fromDetails and "Z" or "M"
+            else surface = fromDetails and "X" or "C" end
         elseif tab == "Gear Guide" then
             local identities = {}
             ui:VisitListEntries(ui.renderModel, 0, math.huge, function(entry)
@@ -123,11 +130,11 @@ return function(H, addon, ui, publications, columnNames, requested)
             assert(ui.gearFrame:IsVisible() and ui.gearFrame.slots.Head:IsVisible() and not ui.contentScroll:IsVisible(),
                 "My Gear did not draw its own slots")
             surface = "G"
-        elseif tab == tabs.W then surface = "W"
         elseif ui:IsInspectorVisible() then
-            assert(tab == tabs.L and ui.selectedItemId == helm and ui.detailsCloseButton:IsVisible() and ui.details:IsVisible(),
-                "The acquisition control did not draw the selected item Details")
-            surface = "I"
+            assert((tab == tabs.L or tab == tabs.W) and ui.selectedItemId == helm and enabled(ui.detailsCloseButton)
+                and ui.details:IsVisible(), "The selected item Details did not draw")
+            surface = tab == tabs.W and "Y" or "I"
+        elseif tab == tabs.W then surface = "W"
         elseif ui.searchBox:HasFocus() then
             assert(tab == tabs.L and ui.searchBox:IsVisible() and ui.searchBox:GetText() == "")
             surface = "F"
@@ -137,18 +144,19 @@ return function(H, addon, ui, publications, columnNames, requested)
         end
         local saved = addon:GetCharacterDB().wishlist[tostring(helm)] ~= nil
         local available = ui:GetViewState("By Slot").availableNow == true
-        if surface == "I" then
+        if surface == "I" or surface == "Y" then
             assert(enabled(ui.detailsCompareButton) and ui.detailsCompareButton.boundData.item_id == helm
                 and enabled(ui.detailsSaveButton) and ui.detailsSaveButton.label:GetText() == (saved and "Remove" or "Save"),
                 "Details actions retained an obsolete item or Wishlist state")
         end
-        if surface == "W" then
+        if surface == "W" or surface == "Y" then
             local row = rowButton()
             assert((row ~= nil) == saved and ui.resultCountText:GetText() == (saved and "1 result" or "0 results"),
                 "Wishlist displayed the wrong saved membership")
             if saved then
-                assert(ui.renderModel.viewKey == "wishlist" and row.iconButton.icon:GetTexture() == 100000 + helm,
-                    "Wishlist displayed a retired item or wrong artwork")
+                assert(ui.renderModel.viewKey == "wishlist" and enabled(row.iconButton) and row.boundMode == "wishlist"
+                    and row.actionButton.selected and row.iconButton.icon:GetTexture() == 100000 + helm,
+                    "Wishlist displayed a retired item, action or wrong artwork")
             else
                 assert(ui.emptyLabel:IsVisible() and ui.emptyLabel:GetText() == "No saved items yet. Select a star beside an item to save it here.",
                     "The empty Wishlist omitted its available action")
@@ -170,7 +178,7 @@ return function(H, addon, ui, publications, columnNames, requested)
     end
     local destinations = {list = "L", endgame = "L", leveling = "D", wishlist = "W", gear = "G",
         inspect = "I", compare = "C", focus = "F"}
-    local returns = {S = "L", T = "W", I = "L", X = "I", C = "L", F = "L"}
+    local returns = {S = "L", T = "W", I = "L", X = "I", C = "L", F = "L", Y = "W", M = "W", Z = "Y"}
     local function predict(state, action)
         local surface, available, saved = state.surface, state.available, state.saved
         if action == "available" then available = not available
@@ -178,6 +186,10 @@ return function(H, addon, ui, publications, columnNames, requested)
             if surface == "W" and not saved then return end
             saved = not saved
         elseif sections[action] then return state
+        elseif surface == "W" and (action == "inspect" or action == "compare") then
+            if not saved then return end
+            surface = action == "inspect" and "Y" or "M"
+        elseif action == "compare" and surface == "Y" then surface = "Z"
         elseif action == "compare" and surface == "I" then surface = "X"
         elseif action == "settings" then surface = surface == "W" and "T" or "S"
         elseif action == "back" then
@@ -213,11 +225,15 @@ return function(H, addon, ui, publications, columnNames, requested)
         local control = ({list = ui.tabButtons[tabs.L], wishlist = ui.tabButtons[tabs.W], gear = ui.tabButtons[tabs.G],
             settings = ui.settingsButton, available = ui.upgradesViewButton,
             endgame = ui.phaseButtons.PR, leveling = ui.levelingModeButton})[action]
-        if action == "inspect" then
+        if surface == "W" and (action == "inspect" or action == "compare") and not expected then
+            assert(not rowButton() and not menu:IsVisible(), "An empty Wishlist exposed the retired item")
+        elseif surface == "W" and action == "inspect" then
+            assert(rowButton()).iconButton:Click()
+        elseif action == "inspect" then
             local cell = assert(rowButton()).cellHovers.acquisition or assert(rowButton()).cellHovers.source
             assert(cell and cell:IsVisible())
             cell:GetScript("OnMouseUp")(cell, "LeftButton")
-        elseif action == "compare" and surface == "I" then ui.detailsCompareButton:Click()
+        elseif action == "compare" and (surface == "I" or surface == "Y") then ui.detailsCompareButton:Click()
         elseif action == "compare" then compareMenu()
         elseif action == "focus" then
             assert(ui.searchBox:IsVisible())
@@ -230,7 +246,8 @@ return function(H, addon, ui, publications, columnNames, requested)
                 control = ui.settingsWidgetPools.navigation[1].buttons[remembered]
             elseif action == "back" then
                 control = ({S = ui.settingsBackButton, T = ui.settingsBackButton,
-                    I = ui.detailsCloseButton, X = ui.comparisonBackButton, C = ui.comparisonBackButton})[surface] or ui.settingsBackButton
+                    I = ui.detailsCloseButton, Y = ui.detailsCloseButton, X = ui.comparisonBackButton,
+                    C = ui.comparisonBackButton, Z = ui.comparisonBackButton, M = ui.comparisonBackButton})[surface] or ui.settingsBackButton
             elseif action == "star" then
                 local row = rowButton()
                 control = surface == "I" and ui.detailsSaveButton or row and row.actionButton
