@@ -74,6 +74,54 @@ def armor_assessment(scope, fact, observations, reviewed, assessment):
     return "matches_some_scopes" if set(scope) - {armor, "any"} else "matches_all_scopes"
 
 
+def missing_inventory_leads(reopened, complete, guide, routes, facts, races):
+    """Route leads for missing inventory coverage. Never infer an empty slot or promote a recommendation."""
+    from tools.forever_availability import CLASS_BITS
+    from tools.forever_leveling import route_allows, valid_eligibility
+
+    inventory_types = {"Waist": 6, "Legs": 7, "Feet": 8, "Wrist": 9, "Hands": 10}
+    gaps = [cell for cell, items in reopened.items()
+            if not items and cell[4] in inventory_types and cell[5] not in complete.get(cell[4], [])]
+    options = defaultdict(list)
+    for route in routes["routes"]:
+        source = route["source"]
+        if (source.get("confidence") == "reviewed" and source.get("available_from_phase", "PR") == "PR"
+                and source.get("available_until_phase") != "PR" and valid_eligibility(source)):
+            for number in route["items"]:
+                options[number].append(source)
+    candidates = defaultdict(list)
+    for fields in guide["items"]:
+        item = dict(zip(guide["fields"], fields))
+        key, slot = item["id"], item["slot"]
+        observed = facts.get(key)
+        if not observed or slot not in inventory_types or key not in options:
+            continue
+        name, inventory, level, classes, sparse, kind, subclass = observed
+        if (inventory == sparse == inventory_types[slot] and kind == 4 and ARMOR_TYPES.get(subclass)
+                and ARMOR_TYPES[subclass] == item.get("armor_type") and name == item["name"]
+                and level == item["level"] and type(level) is int and level >= 1 and type(classes) is int):
+            candidates[slot].append((item, classes))
+    counts, missing, cells = Counter(), Counter(), []
+    for cell in sorted(gaps):
+        kind, spec, race_id, faction, slot, level, _ = cell
+        leads = set()
+        for item, mask in candidates[slot]:
+            if (kind not in CLASS_BITS or race_id not in races or item["level"] > level
+                    or (mask != -1 and (mask <= 0 or not mask & (1 << CLASS_BITS[kind])))
+                    or (item.get("classes") and kind not in item["classes"])
+                    or (item.get("race_ids") and race_id not in item["race_ids"])
+                    or recommended_armor(kind, spec, level, slot) != item["armor_type"]):
+                continue
+            if any(route_allows(route, faction, races[race_id], kind, level) for route in options[item["id"]]):
+                leads.add(item["id"])
+        if not leads:
+            missing[slot] += 1
+        counts.update(leads)
+        cells.append({"scope": cell, "leads": sorted(leads)})
+    return dict(cells=len(gaps), cells_with_leads=len(gaps)-sum(missing.values()),
+                lead_cells_by_item=counts, without_leads=missing, review=cells)
+
+
 def reconcile(first, second, pin):
     doc = load_json(ROOT / release.CANONICAL / "leveling_candidate_audit.json")
     source = load_json(pin)["inputs"]["client_export"]
@@ -82,7 +130,8 @@ def reconcile(first, second, pin):
     one, two = (observations(folder, source) for folder in (first, second))
     if one != two:
         raise ValueError("Client equipment requirements differ")
-    gaps = gate.cells(gate.gap_rows(load_json(ROOT / release.CANONICAL / "leveling_audit.json")["rows"]))
+    audit = load_json(ROOT / release.CANONICAL / "leveling_audit.json")["rows"]
+    gaps = gate.cells(gate.gap_rows(audit))
     baseline = gate.recorded(ROOT, gate.REVIEWED)
     pending = gate.reasons(doc["candidate_reviews"])
     changed = gate.compare((gaps, pending), baseline)
@@ -90,6 +139,9 @@ def reconcile(first, second, pin):
     candidates = {r["item_id"]: r for r in doc["candidates"]}
     reopened = {k: items for k, items in gaps.items() if k not in baseline[0] or not items <= baseline[0][k]}
     scopes = armor_scopes(reopened)
+    leads = missing_inventory_leads(reopened, doc["complete_levels"],
+        load_json(ROOT / release.CANONICAL / "guide_equipment.json"),
+        load_json(ROOT / release.CANONICAL / "guide_routes.json"), one, {row["race_id"]: row["race"] for row in audit})
     prior_doc = json.loads(release.blob(ROOT, gate.REVIEWED, release.CANONICAL + "leveling_candidate_audit.json"))
     prior = {r["item_id"]: r for r in prior_doc["candidate_reviews"]}
     rows = []
@@ -120,7 +172,7 @@ def reconcile(first, second, pin):
                 reopened_by_slot=Counter(k[4] for k in reopened),
                 reopened_without_candidates=Counter(k[4] for k, items in reopened.items() if not items),
                 reopened_with_other_unresolved_items=sum(bool(items-above) for items in reopened.values()),
-                items=rows)
+                missing_inventory_leads=leads, items=rows)
 
 
 if __name__ == "__main__":

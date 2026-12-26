@@ -74,6 +74,29 @@ class LevelingRequirements(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "requirements differ"):
                 requirements.reconcile(root / "first", root / "second", pin)
 
+    def test_missing_slot_inventory_uses_only_exact_class_and_route_leads(self):
+        cells = {("Paladin", "Protection", 1, "Alliance", "Feet", level, "unreviewed_availability"): set()
+                 for level in (40, 41)}
+        cells[("Warrior", "Protection", 2, "Horde", "Feet", 41, "unreviewed_availability")] = set()
+        cells[("Warrior", "Protection", 2, "Horde", "Feet", 42, "unreviewed_availability")] = {15}
+        guide = dict(fields=["id", "name", "slot", "level", "armor_type", "classes", "race_ids"],
+                     items=[[i, "Boots", "Feet", 40, "Plate", None, None] for i in range(1, 6)])
+        source = dict(type="drop", confidence="reviewed", side="Alliance", eligibility={"min_level":41})
+        routes = {"routes":[dict(items=[1, 2, 3, 4], source=source)]}
+        facts = {i: ("Boots", 8, 40, -1, 8, 4, 4) for i in (1, 5)}
+        facts.update({2: ("Other", 8, 40, -1, 8, 4, 4), 3: ("Boots", 8, 40, -1, 8, 4, 3),
+                      4: ("Boots", 8, 40, 1, 8, 4, 4)})
+        names = {1:"Human", 2:"Orc"}
+        result = requirements.missing_inventory_leads(cells, {}, guide, routes, facts, names)
+        self.assertEqual(result["cells"], 3)
+        self.assertEqual(result["cells_with_leads"], 1)
+        self.assertEqual(result["lead_cells_by_item"], {1:1})
+        self.assertEqual(result["without_leads"], {"Feet":2})
+        self.assertEqual(requirements.missing_inventory_leads(
+            cells, {"Feet":[40,41]}, guide, routes, facts, names)["cells"], 0)
+        self.assertEqual(requirements.missing_inventory_leads(
+            cells, {}, guide, routes, facts, {})["cells_with_leads"], 0)
+
     def test_one_export_cannot_be_counted_twice(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
