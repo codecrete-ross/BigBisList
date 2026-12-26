@@ -7,11 +7,14 @@ return function(H, addon, ui, publications, columnNames, requested)
     local helm = 18718
     local menu, choices, mouse = dofile("tests/lua_dropdown_client.lua")(arg[5], arg[7])
     local tabs = {L = "By Slot", W = "Wishlist", G = "Equipped"}
+    local sections = {appearance = "appearance", tooltips = "tooltips", hidden = "hidden", highlights = "gearhighlights"}
+    local settingsActions = {"appearance", "tooltips", "hidden", "highlights", "back", "list"}
+    local remembered = "appearance"
     local actions = {
         L = {"available", "wishlist", "gear", "leveling", "settings", "inspect", "compare", "focus", "star", "back"},
         W = {"list", "gear", "settings", "star", "back"},
         G = {"list", "wishlist", "back"}, D = {"endgame"},
-        I = {"back", "compare", "star"}, X = {"back"}, C = {"back"}, F = {"back"}, S = {"back", "list"}, T = {"back", "list"},
+        I = {"back", "compare", "star"}, X = {"back"}, C = {"back"}, F = {"back"}, S = settingsActions, T = settingsActions,
     }
     local states = {}
     local function key(surface, available, saved)
@@ -46,11 +49,41 @@ return function(H, addon, ui, publications, columnNames, requested)
         pick:Click()
         assert(not menu:IsVisible())
     end
+    local function visibleSection()
+        local pool = assert(ui.settingsWidgetPools)
+        local nav, scroll = assert(pool.navigation[1]), assert(ui.settingsScroll)
+        local selected
+        for _, key in pairs(sections) do
+            local button = assert(nav.buttons[key])
+            assert(enabled(button) and button:GetTop() > scroll:GetBottom() and button:GetBottom() < scroll:GetTop(),
+                "Settings section button was not reachable")
+            if button.selected then
+                assert(not selected, "Two Settings sections selected")
+                selected = key
+            end
+        end
+        assert(selected == remembered, "Settings selection did not persist across workspaces")
+        local labels = {["Show minimap button"] = "appearance", ["Show Big BiS List info in item tooltips"] = "tooltips",
+            ["Gear in bags"] = "gearhighlights"}
+        local content
+        local empty = pool["hidden-empty"] and pool["hidden-empty"][1]
+        if empty and empty:IsVisible() and empty.label:GetText() == "No hidden items." then content = "hidden" end
+        for _, row in ipairs(pool.toggle or {}) do
+            local section = row:IsVisible() and labels[row.label:GetText()]
+            if section then
+                assert(not content and enabled(row.button), "Settings mixed sections or retained a disabled choice")
+                content = section
+            end
+        end
+        assert(selected == content, "Settings controls disagreed with the selected section")
+        return selected
+    end
     local function observe(undo)
         assert(#H.errors == 0 and not ui.failedRefresh, table.concat(H.errors, "\n"))
         local tab = ui:GetSelection().tab
-        local surface
+        local surface, section
         if tab == "Settings" then
+            section = visibleSection()
             assert(ui.settingsPanel:IsVisible() and ui.settingsBackButton:IsVisible() and not ui.tabBar:IsVisible()
                 and not ui.contentPanel:IsVisible(), "The Settings overlay exposed the retired workspace")
             surface = assert(({["By Slot"] = "S", Wishlist = "T"})[addon:GetCharacterDB().selection.tab])
@@ -133,7 +166,7 @@ return function(H, addon, ui, publications, columnNames, requested)
                 "Leaving the connected surface changed the visible By Slot table")
         end
         assert(enabled(ui.undoButton) == (undo == true), "The connected displayed Undo disagreed with its timed interval")
-        return assert(states[key(surface, available, saved)])
+        return assert(states[key(surface, available, saved)]), section
     end
     local destinations = {list = "L", endgame = "L", leveling = "D", wishlist = "W", gear = "G",
         inspect = "I", compare = "C", focus = "F"}
@@ -144,6 +177,7 @@ return function(H, addon, ui, publications, columnNames, requested)
         elseif action == "star" then
             if surface == "W" and not saved then return end
             saved = not saved
+        elseif sections[action] then return state
         elseif action == "compare" and surface == "I" then surface = "X"
         elseif action == "settings" then surface = surface == "W" and "T" or "S"
         elseif action == "back" then
@@ -191,7 +225,10 @@ return function(H, addon, ui, publications, columnNames, requested)
         elseif action == "back" and surface == "F" then
             ui.searchBox:GetScript("OnEscapePressed")(ui.searchBox)
         else
-            if action == "back" then
+            if sections[action] then
+                remembered = sections[action]
+                control = ui.settingsWidgetPools.navigation[1].buttons[remembered]
+            elseif action == "back" then
                 control = ({S = ui.settingsBackButton, T = ui.settingsBackButton,
                     I = ui.detailsCloseButton, X = ui.comparisonBackButton, C = ui.comparisonBackButton})[surface] or ui.settingsBackButton
             elseif action == "star" then
@@ -204,7 +241,7 @@ return function(H, addon, ui, publications, columnNames, requested)
         local activeUndo = action == "star" and expected ~= nil
         local want = (expected or source).id
         local function sample(phase)
-            local ok, actual = pcall(observe, activeUndo)
+            local ok, actual, section = pcall(observe, activeUndo)
             local context = source.id .. "/" .. action .. " " .. phase .. " draw "
             assert(ok, context .. tostring(actual))
             assert(actual.id == want, context .. "expected " .. want .. ", saw " .. actual.id)
@@ -212,6 +249,7 @@ return function(H, addon, ui, publications, columnNames, requested)
                 local values = {"publication", source.id, action, phase, want, actual.id}
                 if execution then values[#values+1] = execution end
                 print(table.concat(values, "\t"))
+                if section then print(table.concat({"connected-section", actual.id, section}, "\t")) end
                 if action == "star" and expected then
                     print(table.concat({"connected-undo", source.id, phase, activeUndo and "shown" or "expired"}, "\t"))
                 end
@@ -274,7 +312,14 @@ return function(H, addon, ui, publications, columnNames, requested)
         return table.concat(path, ",")
     end
     local start = assert(states[requested or "L00"])
-    for index, action in ipairs(actions[start.surface]) do
+    local direct = actions[start.surface]
+    if direct == settingsActions then
+        -- Carry each possible remembered section into a full walk from both origins.
+        direct = {unpack(settingsActions)}
+        local offset = (start.available and 2 or 0) + (start.saved and 1 or 0)
+        for index = 1, 4 do direct[index] = settingsActions[1 + (index - 1 + offset) % 4] end
+    end
+    for index, action in ipairs(direct) do
         follow(start)
         print(table.concat({"direct-start", start.id, action, index}, "\t"))
         local destination

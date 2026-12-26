@@ -66,8 +66,9 @@ class LevelingRequirements(unittest.TestCase):
                 with closing(sqlite3.connect(path / "export.sqlite")) as db:
                     db.executescript("""
                         CREATE TABLE Item (ID, InventoryType, ClassID, SubclassID);
-                        CREATE TABLE ItemSparse (ID, InventoryType, Display_lang, RequiredLevel, AllowableClass);
-                        INSERT INTO ItemSparse VALUES (1, 3, 'Shoulders', 40, -1);
+                        CREATE TABLE ItemSparse (ID, InventoryType, Display_lang, RequiredLevel, AllowableClass, AllowableRace,
+                            RequiredSkill, RequiredSkillRank, RequiredAbility, RequiredHoliday, RequiredPVPMedal, RequiredPVPRank);
+                        INSERT INTO ItemSparse VALUES (1, 3, 'Shoulders', 40, -1, '[-1,-1]', 0, 0, 0, 0, 0, 0);
                     """)
                     db.execute("INSERT INTO Item VALUES (1, 3, 4, ?)", (subclass,))
                     db.commit()
@@ -86,6 +87,7 @@ class LevelingRequirements(unittest.TestCase):
         facts = {i: ("Boots", 8, 40, -1, 8, 4, 4) for i in (1, 5)}
         facts.update({2: ("Other", 8, 40, -1, 8, 4, 4), 3: ("Boots", 8, 40, -1, 8, 4, 3),
                       4: ("Boots", 8, 40, 1, 8, 4, 4)})
+        facts = {key: (*row, "[-1,-1]", 0, 0, 0, 0, 0, 0) for key, row in facts.items()}
         names = {1:"Human", 2:"Orc"}
         result = requirements.missing_inventory_leads(cells, {}, guide, routes, facts, names)
         self.assertEqual(result["cells"], 3)
@@ -96,6 +98,36 @@ class LevelingRequirements(unittest.TestCase):
             cells, {"Feet":[40,41]}, guide, routes, facts, names)["cells"], 0)
         self.assertEqual(requirements.missing_inventory_leads(
             cells, {}, guide, routes, facts, {})["cells_with_leads"], 0)
+
+    def test_reopened_candidates_need_a_matching_cell_mask_and_complete_access_path(self):
+        cells = {("Warrior", "Protection", race, "Alliance", "Shoulder", level, "unreviewed_availability"): {1, 2, 3, 4, 5}
+                 for race in (1, 95, 96) for level in (40, 41)}
+        guide = dict(fields=["id", "name", "slot", "level", "armor_type", "classes", "race_ids"],
+                     items=[[i, "Armor", "Shoulder", 40, "Plate", None, None] for i in range(1, 7)])
+        base = dict(type="drop", confidence="reviewed", side="Both", eligibility={"min_level": 40})
+        later = dict(base, eligibility={"min_level": 41})
+        routes = {"routes": [dict(items=[1, 2, 3, 4, 6], source=later),
+                             dict(items=[5], source=dict(base, side="Horde")),
+                             dict(items=[5], source=dict(later, eligibility={"min_level": 42})),
+                             dict(items=[1], source=dict(base, confidence="reported"))]}
+        # Race 95 is in the high word. An unreadable mask and a skill gate cannot be ignored.
+        fact = ("Armor", 3, 40, -1, 3, 4, 4)
+        facts = {key: (*fact, "[0,1]", 0, 0, 0, 0, 0, 0) for key in range(1, 7)}
+        facts[2] = (*fact, "[1]", 0, 0, 0, 0, 0, 0)
+        facts[3] = (*fact, "[-1,-1]", 186, 100, 0, 0, 0, 0)
+        facts[4] = (*fact, "[true,0]", 0, 0, 0, 0, 0, 0)
+        result = requirements.armor_route_leads(cells, guide, routes, facts, {1: "Human", 95: "A", 96: "B"})
+        self.assertEqual(result["cells"], 6)
+        self.assertEqual(result["lead_cells_by_item"], {1: 1})
+        matches = [r for r in result["review"] if r["leads"]]
+        self.assertEqual(matches[0]["scope"][2:6], (95, "Alliance", "Shoulder", 41))
+        self.assertEqual(matches[0]["route_indexes"], {1: [0]})
+        self.assertEqual(result["without_leads"], {"Shoulder": 5})
+        self.assertEqual(result["sources"], {0: later})
+        self.assertEqual(result["equipment"], {1: dict(name="Armor", level=40, slot="Shoulder", armor_type="Plate")})
+        self.assertIsNone(requirements.race_mask("[4294967296,0]"))
+        self.assertIsNone(requirements.race_mask(None))
+        self.assertEqual(requirements.race_mask("[-1,-1]"), (1 << 64) - 1)
 
     def test_one_export_cannot_be_counted_twice(self):
         with TemporaryDirectory() as folder:

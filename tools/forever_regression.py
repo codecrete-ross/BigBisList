@@ -37,12 +37,13 @@ PENDING_UI = (
     "Additional Auction House tabs, searches, payouts, listing sets and event histories across the addon workspace",
 )
 CONNECTED_DRIVER = ROOT / "tests/replay_forever_connected.lua"
+CONNECTED_SECTIONS = {"appearance": "appearance", "tooltips": "tooltips", "hidden": "hidden", "highlights": "gearhighlights"}
 CONNECTED_ACTIONS = {
     "L": ("available", "wishlist", "gear", "leveling", "settings", "inspect", "compare", "focus", "star", "back"),
     "W": ("list", "gear", "settings", "star", "back"),
     "G": ("list", "wishlist", "back"), "D": ("endgame",),
     "I": ("back", "compare", "star"), "X": ("back",), "C": ("back",), "F": ("back",),
-    "S": ("back", "list"), "T": ("back", "list"),
+    "S": (*CONNECTED_SECTIONS, "back", "list"), "T": (*CONNECTED_SECTIONS, "back", "list"),
 }
 GUIDE_PREREQUISITE_CARDS = ROOT / "tests/replay_forever_guide_prerequisite_cards.lua"
 HIDDEN_FILTERS = ROOT / "tests/replay_forever_hidden_filters.lua"
@@ -2845,17 +2846,23 @@ def connected_publication_controls(out, lua, runtime, inputs):
         'self:OpenSlotComparison(button.boundData, button.boundMode, button.statRank, "Details")',
         'self:OpenSlotComparison(button.boundData, button.boundMode, button.statRank, "BiS List")',
     )])
+    reset_section = mutation_copy(runtime, out, "forgotten-settings-section", "UI.lua", [(
+        'self.settingsSection = lower(section or self.settingsSection or "appearance")',
+        'self.settingsSection = lower(section or "appearance")',
+    )])
     driver = ROOT / "tests/replay_forever_available_now.lua"
-    args = connected_arguments(inputs, "L01")
     fixtures = connected_fixtures(inputs)
     key = {**inputs, "driver": digest(driver), "model": digest(CONNECTED_DRIVER),
            "fixtures": [digest(path) for path in fixtures], "harness": digest(ROOT / "tests/lua_ui_harness.lua")}
     results = []
-    for name, target, fault in (
-        ("connected-first-draw", runtime, None),
-        ("late-connected-wishlist", delayed, "L01/wishlist first draw"),
-        ("wrong-details-return", wrong_origin, "Native Head Compare omitted the selected recommendation or its return"),
+    for name, target, start, fault in (
+        ("connected-first-draw", runtime, "L01", None),
+        ("late-connected-wishlist", delayed, "L01", "L01/wishlist first draw"),
+        ("wrong-details-return", wrong_origin, "L01", "Native Head Compare omitted the selected recommendation or its return"),
+        ("connected-settings", runtime, "S00", None),
+        ("forgotten-settings-section", reset_section, "S00", "Settings selection did not persist across workspaces"),
     ):
+        args = connected_arguments(inputs, start)
         receipt, log = run_once(out, name, [lua, driver, target, *args],
                                 {**key, "args": args, "ui": digest(target / "UI.lua"), "fault": fault})
         expected = fault or "Connected publications"
@@ -8662,9 +8669,35 @@ def connected_destinations(state):
         result.update(back="L" + flags, compare="X" + flags, star=f"I{filtered}{1 - int(saved)}")
     elif panel == "X":
         result["back"] = "I" + flags
+    elif panel in ("S", "T"):
+        result.update(dict.fromkeys(CONNECTED_SECTIONS, state), back=("W" if panel == "T" else "L") + flags)
     else:
-        result["back"] = ("W" if panel == "T" else "L") + flags
+        result["back"] = "L" + flags
     return {action: result.get(action) for action in CONNECTED_ACTIONS[panel]}
+
+
+def verify_connected_sections(lines):
+    """Check every displayed section against clicks, including re-entry from the other workspace."""
+    remembered = "appearance"
+    pending = None
+    for number, line in enumerate(lines, 1):
+        fields = line.rstrip("\r\n").split("\t")
+        if pending:
+            if fields != ["connected-section", pending, remembered]:
+                raise ValueError(f"Missing or stale Settings section for {pending} at line {number}")
+            pending = None
+        elif fields[0] == "connected-section":
+            raise ValueError(f"Unbound Settings section at line {number}")
+        elif fields[0] == "publication":
+            if len(fields) not in (6, 7):
+                raise ValueError(f"Malformed connected publication at line {number}")
+            action, actual = fields[2], fields[5]
+            if action in CONNECTED_SECTIONS:
+                remembered = CONNECTED_SECTIONS[action]
+            if actual.startswith(("S", "T")):
+                pending = actual
+    if pending:
+        raise ValueError(f"Missing final Settings section for {pending}")
 
 
 def connected_transitions(out, lua, runtime, inputs):
@@ -8673,7 +8706,8 @@ def connected_transitions(out, lua, runtime, inputs):
     return transition_ledger(out, lua, runtime, inputs, ROOT / "tests/replay_forever_available_now.lua", tuple(states),
                              states, lambda state: connected_arguments(inputs, state), model=CONNECTED_DRIVER,
                              fixtures=connected_fixtures(inputs), publications_required=True, walk_pairs=True,
-                             direct_publications_required=True, destinations={state: connected_destinations(state) for state in states})
+                             direct_publications_required=True, destinations={state: connected_destinations(state) for state in states},
+                             validate_publications=verify_connected_sections)
 
 
 def launcher_destinations(state, actions):
