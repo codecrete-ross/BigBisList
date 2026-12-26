@@ -9475,8 +9475,8 @@ def captured_workflows(out, lua, runtime, inputs, capture):
             result["spec_cycle"] = {"exit": cycle["exit"], "unchanged_return_zero_scoring":
                                     "scores_after_restoring_original_spec=0" in cycle_log.read_text(encoding="utf-8")}
             uncached = mutation_copy(runtime, out, "ignore-saved-opportunities", "ForeverGuide.lua", [
-                ('function rating:ReadSavedOpportunity(context, item, key, missing, shared)\n',
-                 'function rating:ReadSavedOpportunity(context, item, key, missing, shared)\n    if key then return end\n'),
+                ('function rating:ReadSavedOpportunity(context, item, key, missing, shared, link)\n',
+                 'function rating:ReadSavedOpportunity(context, item, key, missing, shared, link)\n    if key then return end\n'),
             ])
             duplicate = mutation_copy(uncached, out, "duplicate-scoring", "ForeverBrowse.lua", [(
                 "                    if not next(request.dirtySlots) then return restored end\n",
@@ -10781,8 +10781,8 @@ def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
                 run(f"{host}-conditioned-band-first-draw", host, {**conditioned_flags, "BBL_HOVER_FIRST_SAVED": "reload"},
                     saved=conditioned, capture=fixture)
         repeated_band = stage_fault("band-saved-comparison-miss", "ForeverGuide.lua", [(
-            "function rating:ReadSavedOpportunity(context, item, key, missing, shared)\n",
-            "function rating:ReadSavedOpportunity(context, item, key, missing, shared)\n"
+            "function rating:ReadSavedOpportunity(context, item, key, missing, shared, link)\n",
+            "function rating:ReadSavedOpportunity(context, item, key, missing, shared, link)\n"
             "    if shared and item.id == 22334 then return end\n",
         )])
         for route, flags in (("intact", band_flags), ("conditioned", conditioned_flags)):

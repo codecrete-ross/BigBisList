@@ -92,10 +92,15 @@ class InspectionTests(unittest.TestCase):
         source = ADDON_DIR / "tools/forever_regression.py"
         modules, inspected = {}, set()
         for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
-            if not isinstance(node, ast.Call) or getattr(node.func, "id", None) != "mutation_copy":
+            if not isinstance(node, ast.Call):
+                continue
+            helper = getattr(node.func, "id", None)
+            if helper not in ("mutation_copy", "stage_fault"):
                 continue
             try:
-                name, module, changes = map(ast.literal_eval, node.args[2:])
+                # stage_fault supplies runtime and output for the host replays.
+                args = node.args[2:] if helper == "mutation_copy" else node.args
+                name, module, changes = map(ast.literal_eval, args)
             except (TypeError, ValueError):
                 # Dynamic changes need their actual fixture and package.
                 continue
@@ -108,6 +113,8 @@ class InspectionTests(unittest.TestCase):
                     self.assertEqual(text.count(original), 1, f"{name} at {source.name} line {node.lineno}")
                     text = text.replace(original, fault)
         self.assertIn("stale-ammo-reference", inspected)
+        self.assertIn("ignore-saved-opportunities", inspected)
+        self.assertIn("band-saved-comparison-miss", inspected)
 
     def test_crowded_window(self):
         run = crowded()
