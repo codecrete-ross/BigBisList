@@ -214,6 +214,9 @@ return function(evidence, item, owner, enter, window, leave)
     end
     assert((mode == "cold" or mode == "protected") and (window == "closed" or window == "open") and not evidence.reload)
     local start, frames, exact, observedKeys = H.now, {}, {}, {}
+    local trial = os.getenv("BBL_BAND_TRIAL")
+    local visible = trial and dofile("tests/forever_band_observer.lua")(trial)
+    if visible then H.modifiers.alt = trial == "held" end
     local publication
     if os.getenv("BBL_MEASURE_PUBLICATION") == "1" then
         publication = dofile("tests/forever_publication_probe.lua")(addon,tooltip)
@@ -226,13 +229,13 @@ return function(evidence, item, owner, enter, window, leave)
     end
     local firstScore, firstSaved, lastSaved, firstBadge, firstVisible
     local badgeQueueWait, badgeOrigin, scorerQueueWait
-    local badgeArt, badgeGlyph, badgeVisual
+    local badgeArt, badgeGlyph, badgeVisual, paintedEntry
     local firstBadgePaint, firstPaintGlyph, lostBadgeFrames = nil, nil, 0
     local hostDraw = observer.RecordHostDraw
     function observer:RecordHostDraw(button, art, mark)
         if button == owner and mark and mark.entry.sourceId == item.key and mark.entry.itemId == item.itemID
             and rating:SameExactItemLink(item.itemID, mark.entry.link, item.itemLink) then
-            badgeArt, badgeGlyph, badgeVisual = art, mark.glyph, mark.visualKey
+            badgeArt, badgeGlyph, badgeVisual, paintedEntry = art, mark.glyph, mark.visualKey, mark.entry
         end
         return hostDraw(self, button, art, mark)
     end
@@ -282,9 +285,11 @@ return function(evidence, item, owner, enter, window, leave)
         end
         return compare(self, context, facts, link, question, held, score, ...)
     end
+    local firstLoadout
     local scoreLoadout = addon.ForeverScoring.ScoreLoadout
     function addon.ForeverScoring.ScoreLoadout(...)
         if scoringThreads[coroutine.running() or mainThread] or scoringThreads[rating.sharedComparisonThread] then
+            firstLoadout = firstLoadout or H.now
             exactScores = exactScores + 1
         end
         return scoreLoadout(...)
@@ -408,7 +413,7 @@ return function(evidence, item, owner, enter, window, leave)
             local state = tooltip.__bigBisListState
             if state and state.settled and state.itemId == item.itemID then
                 local text = H.tooltipText(tooltip)
-                if hasSelectedDetails(text) then firstVisible = H.now end
+                if hasSelectedDetails(text) or trial == "compact" and hasSelectedVerdicts(text) then firstVisible = H.now end
             end
         end
         local row = observer.rows[owner]
@@ -417,6 +422,30 @@ return function(evidence, item, owner, enter, window, leave)
             if not firstBadgePaint then firstBadgePaint, firstPaintGlyph = H.now, badgeGlyph end
         elseif firstBadgePaint then
             lostBadgeFrames = lostBadgeFrames + 1
+        end
+        if visible then
+            local now = (H.now - start) * 1000
+            local state, section = tooltip.__bigBisListState, tooltip.__bigBisSection
+            local current = state and state.itemId == item.itemID and tooltip:GetOwner() == owner
+                and rating:SameExactItemLink(item.itemID, state.link, item.itemLink)
+                and state.revision == addon.ForeverScoring.revision and not state.identityPending
+                and not state.updating and not ui.ownershipUpdating
+                and state.ownership == (ui.domainVersions and ui.domainVersions.ownership)
+            local lines = {}
+            if tooltip:IsShown() and section and section:IsVisible() then
+                for _, line in ipairs(section.rows) do
+                    if line:IsVisible() then lines[#lines + 1] = line:GetText() or "" end
+                end
+            end
+            -- The diagnostic row can be absent until well after the icon appears.
+            local location = owner.BGR and owner.BGR.itemLocation
+            local sameSlot = location and location.bagID == item.bagID and location.slotIndex == item.slotID
+                or evidence.host == "native" and owner:GetParent():GetID() == item.bagID and owner:GetID() == item.slotID
+            local bound = sameSlot and paintedEntry and paintedEntry.sourceId == item.key
+                and rating:SameExactItemLink(item.itemID, paintedEntry.link, item.itemLink)
+                and (not item.nativeGUID or not paintedEntry.guid or paintedEntry.guid == item.nativeGUID)
+            visible:observe(now, #lines > 0 and table.concat(lines, "\n"), current,
+                firstBadgePaint and lostBadgeFrames == 0 and badgeGlyph, bound)
         end
         if not firstBadge and row and row.data.outcome == "shown" then
             firstBadge, badgeQueueWait, badgeOrigin = H.now, row.data.queueWaitMs, row.data.origin
@@ -457,6 +486,11 @@ return function(evidence, item, owner, enter, window, leave)
         local active = rating.workScheduled
         local pending = window == "open" and not ui.hasRenderedContent
         evidence.tick(1 / elapsed, function()
+            if trial == "later" and not visible.alt and visible.personal then
+                visible.alt = (H.now - start) * 1000
+                H.modifiers.alt = true
+                H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1)
+            end
             H.mouseDown = signal == "held"
             combat = signal == "combat"
             if signal == "input" then
@@ -528,6 +562,13 @@ return function(evidence, item, owner, enter, window, leave)
         cacheHits, persisted, #exact, evidence.read().scores, exactScores, evidence.native:Postcalls() - initialDraws,
         phaseFrames, maximum, wholeHigh, ordinaryHigh, tostring(workContinues == true),
         ms(firstBadgePaint), tostring(firstPaintGlyph or "-"), lostBadgeFrames))
+    if visible then
+        local passed, delay = visible:result(repeatedKeys)
+        assert(firstLoadout and exactScores > 0, "no exact cold score observed")
+        print(("band-visible mode=%s section_ms=%.3f personal_ms=%.3f glyph_ms=%.3f alt_ms=%s details_ms=%s "
+            .. "alt_delay_ms=%s loadout_ms=%s deadlines=%s"):format(trial, visible.section, visible.personal,
+            visible.badge, duration(visible.alt), duration(visible.details), duration(delay), ms(firstLoadout), tostring(passed)))
+    end
     if badgeClock then badgeClock(firstBadgePaint and (firstBadgePaint - start) * 1000, firstPaintGlyph) end
     assert(firstBadgePaint, "The actual Band badge glyph never became visible")
     if mode == "cold" then assert(lostBadgeFrames == 0, "The visible Band badge disappeared during the unchanged cold replay") end
