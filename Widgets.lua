@@ -2082,7 +2082,10 @@ function Widgets:SetCellText(label, text, maxLines, lineHeight, width, measureme
     local function fits(value)
         label:SetText(value)
         if maxLines == 1 and label.GetStringWidth then
-            return label:GetStringWidth() <= label:GetWidth() + 0.1
+            -- Staged list labels have an explicit single-anchor width.
+            -- Reuse it for each fit instead of resolving the parent layout.
+            local available = measurements and width and math.max(1, width) or label:GetWidth()
+            return label:GetStringWidth() <= available + 0.1
         end
         return not label.GetStringHeight or (label:GetStringHeight() or 0) <= availableHeight + 0.1
     end

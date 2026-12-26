@@ -1545,6 +1545,45 @@ local explanation=restored.comparisonTrace.explanation
 assert(not explanation,"later hover detail leaked into the earlier snapshot")
 ''')
 
+    def test_browse_projection_rebuilds_paths_without_changing_the_selected_route(self):
+        self.lua_run(r'''
+local owned = ui:GetOwnedSnapshot()
+local input = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+local option = {source_type="vendor", source={type="vendor", vendor_id=22, token_sources={
+    {type="dungeon_drop", zone="Blackrock Spire", token_item_id=9101},
+    {type="dungeon_drop", zone="Scholomance", token_item_id=9102},
+}}}
+local filters = {zone="Blackrock Spire"}
+local chosen=assert(addon:GetAccessOptionFilterMatch(option,filters,"PR"))
+assert(chosen.dependency.token_item_id==9101 and chosen.option==option)
+local route={option=option,source_match=chosen,source_label="Vendor",location_label="Blackrock Spire"}
+local rows={{1,"10090",route,{source="Vendor",location="Blackrock Spire"}}}
+local page = {workspaceKey="endgame/By Slot",rows={{item_id=10090,name="Gothic Plate Helmet",access_options={option}}},actions={}}
+local record = assert(rating:SavePreparedPage(owned,"filtered",page,input,current))
+rating:QueueSavedBrowseProjection(record,"filtered","blackrock",owned,rows,current)
+H.settle()
+local stored=assert(record.browseProjection)
+assert(option._source_paths and option._path_context,"Saving a projection mutated its source")
+assert(not rating:GetSavedBrowseProjection(record,"elsewhere",owned))
+local steps=0
+local saved=assert(rating:GetSavedBrowseProjection(record,"blackrock",owned,function() steps=steps+1 end))
+local copy=saved[1][3]
+assert(not copy.option._source_paths and not copy.option._path_context,"Derived path tables duplicated on disk")
+assert(copy.source_match.option==copy.option and copy.source_match.dependency==copy.option.source.token_sources[1])
+assert(copy.source_match.dependency.token_item_id==9101 and saved[1][4].location=="Blackrock Spire")
+for _, test in ipairs({{"Blackrock Spire",9101},{"Scholomance",9102},{"Molten Core",false}}) do
+    local result=addon:GetAccessOptionFilterMatch(copy.option,{zone=test[1]},"PR")
+    assert((result and result.dependency.token_item_id or false)==test[2],"Rebuilt path crossed dependencies")
+end
+assert(steps>0 and copy.option._source_paths and copy.option._path_context)
+-- Structural corruption in the copied graph still invalidates the projection.
+local root=stored.nodes[tonumber(stored.root:sub(2))]
+root[2][1]="\0019999999"
+assert(not rating:GetSavedBrowseProjection(record,"blackrock",owned))
+assert(rating:GetSavedPreparedPage(owned,"filtered"),"A broken projection removed the validated underlying page")
+''')
+
     def test_packed_zone_pruning_preserves_fallback_and_original_ordinals(self):
         self.lua_run(r'''
 local owned = ui:GetOwnedSnapshot()

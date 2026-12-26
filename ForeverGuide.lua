@@ -1983,7 +1983,7 @@ end
 
 local layoutFields = {gear = true, before = true, after = true}
 
-local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice, compactView, comparison)
+local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice, compactView, comparison, browseProjection)
     local rootValue = value
     local nodes, indexes = {}, {}
     local bytes, invalid, hasCopies = fieldBytes(key) + 180, false, false
@@ -2115,7 +2115,11 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
         for field, data in pairs(sourceFields) do
             local encodedKey = encode(field)
             local encoded
-            if (field == "gearAdvisory" or field == "referenceTooltip") and value.item_id then
+            if browseProjection and (field == "_path_context" or field == "_source_paths")
+                and type(rawget(value, "source")) == "table" then
+                -- The selected route and its sources are saved. DataIndex
+                -- rebuilds these lookups on demand from the same option.
+            elseif (field == "gearAdvisory" or field == "referenceTooltip") and value.item_id then
                 -- Row bindings refer to the live player, ownership and revision.
             elseif field == "nextStepRequest" and value.slotKey then
                 -- A navigation worker belongs to the session that launched it.
@@ -2359,7 +2363,7 @@ end
 -- that cannot be validated by the fast path.
 local oversizedInteger = "[nsr]" .. string.rep("%d", 309)
 
-local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
+local function decodeRecord(record, owned, onDamagedRow, comparison, endgame, browseProjection)
     if type(record.nodeCount) ~= "number" or #record.nodes ~= record.nodeCount or type(record.root) ~= "string" then return end
     local nodes, decoded, bad = record.nodes, {}, false
     local delta = type(record.deltaText) == "string" and tonumber(record.deltaText)
@@ -2514,8 +2518,8 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame)
         local count = 0
         for key, field in pairs(fields) do
             -- Nested tables checkpoint on entry. Batch scalar reads inside
-            -- one saved row to avoid consulting the clock for each string.
-            if checkpoint and (not endgame or count % 8 == 0) then checkpoint() end
+            -- one saved row or display projection to avoid a clock read per string.
+            if checkpoint and (not (endgame or browseProjection) or count % 8 == 0) then checkpoint() end
             count = count + 1
             local resolved = decode(key, checkpoint)
             -- Rebuild the derived path cache from its sources when needed.
@@ -3518,7 +3522,7 @@ end
 function rating:GetSavedBrowseProjection(record, key, owned, checkpoint)
     local saved = record and record.browseProjection
     if type(saved) ~= "table" or saved.key ~= key or type(saved.nodes) ~= "table" or type(saved.rows) ~= "number" then return end
-    local decode, valid = decodeRecord(saved, owned)
+    local decode, valid = decodeRecord(saved, owned, nil, nil, nil, true)
     local view = decode and decode(saved.root, checkpoint)
     if type(view) == "table" and #view == saved.rows and valid() then return view end
 end
@@ -3530,7 +3534,7 @@ function rating:QueueSavedBrowseProjection(record, pageKey, key, owned, rows, cu
         return cache == savedCache("views") and entry and entry.record == record and current()
     end
     local job = self:QueueWork(5, function(checkpoint)
-        local saved = encodeRecord(rows, owned, key, {}, checkpoint)
+        local saved = encodeRecord(rows, owned, key, {}, checkpoint, nil, nil, nil, true)
         if not saved or not valid() then return end
         local previous = record.browseProjection
         local bytes = saved.bytes - (type(previous) == "table" and tonumber(previous.bytes) or 0)
