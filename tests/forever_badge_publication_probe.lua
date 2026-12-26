@@ -44,6 +44,16 @@ return function(addon, item, owner, H, start)
     local compare = rating.GetStorageComparison
     function rating:GetStorageComparison(context, candidate, source, guid, badgeOnly)
         local revision = addon.ForeverScoring.revision
+        local began = now()
+        local state = GameTooltip.__bigBisListState
+        if state and state.player and state.player.spec == context.spec and state.player.class == context.class
+            and source == item.key and context.owned == addon.UI.currentOwned and candidate.facts.id == item.itemID
+            and (not expectedGUID or not guid or expectedGUID == guid)
+            and rating:SameExactItemLink(item.itemID, candidate.item_link, item.itemLink) then
+            local p = sample()
+            local key = badgeOnly and "verdictStart" or "fullStart"
+            p[key] = p[key] or began
+        end
         local result = compare(self, context, candidate, source, guid, badgeOnly)
         if source == item.key and result and context.owned == addon.UI.currentOwned
             and revision == addon.ForeverScoring.revision and candidate.facts.id == item.itemID
@@ -52,6 +62,11 @@ return function(addon, item, owner, H, start)
             local active = addon:GetTooltipPlayerContext()
             local p = sample()
             if active.spec == context.spec and active.class == context.class and ready(result) and gain(result, true) then
+                if badgeOnly then
+                    p.verdictStart, p.verdict = p.verdictStart or began, p.verdict or now()
+                else
+                    p.fullStart, p.full = p.fullStart or began, p.full or now()
+                end
                 p.gain = p.gain or now()
                 p.atGain = p.atGain or waiting()
             end
@@ -114,5 +129,8 @@ return function(addon, item, owner, H, start)
             .. "decision_ms=%.2f origin=%s spec=%s bound=%s requested_ms=%s draw_ms=%.2f visible_ms=%.2f glyph=%s"):format(
             tostring(p.revision), p.gain, p.atGain, p.offered, p.atOffer, p.decision, p.origin, p.spec,
             tostring(p.bound), p.request and ("%.2f"):format(p.request) or "-", p.draw, visible, tostring(glyph)))
-    end
+        local function at(value) return value and ("%.2f"):format(value) or "-" end
+        print(("band-producer verdict_start=%s verdict_ready=%s full_start=%s full_ready=%s"):format(
+            at(p.verdictStart), at(p.verdict), at(p.fullStart), at(p.full)))
+    end, sample
 end

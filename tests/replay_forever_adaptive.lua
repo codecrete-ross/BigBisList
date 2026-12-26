@@ -219,8 +219,11 @@ return function(evidence, item, owner, enter, window, leave)
         publication = dofile("tests/forever_publication_probe.lua")(addon,tooltip)
         dofile("tests/forever_publication_hooks.lua")(addon,tooltip,H,function() return publication end)
     end
-    local badgeClock = os.getenv("BBL_MEASURE_BADGE") == "1"
-        and dofile("tests/forever_badge_publication_probe.lua")(addon, item, owner, H, start)
+    local measureBand = os.getenv("BBL_MEASURE_BAND_WORK") == "1"
+    local badgeClock, badgeSample
+    if measureBand or os.getenv("BBL_MEASURE_BADGE") == "1" then
+        badgeClock, badgeSample = dofile("tests/forever_badge_publication_probe.lua")(addon, item, owner, H, start)
+    end
     local firstScore, firstSaved, lastSaved, firstBadge, firstVisible
     local badgeQueueWait, badgeOrigin, scorerQueueWait
     local badgeArt, badgeGlyph, badgeVisual
@@ -303,6 +306,10 @@ return function(evidence, item, owner, enter, window, leave)
             and plain:find("+3 estimated points", 1, true)
             and plain:find("Band of Mending replaces Chivalrous Signet", 1, true) ~= nil
     end
+    local bandWork = measureBand and dofile("tests/forever_band_work_probe.lua")(
+        evidence, item, tooltip, start, badgeSample, hasSelectedVerdicts, hasSelectedDetails, function()
+            return scoringThreads[coroutine.running() or mainThread] or scoringThreads[rating.sharedComparisonThread]
+        end)
     local adviceWrites, firstAdvice = {}, nil
     local firstAdvicePath = os.getenv("BBL_ADAPTIVE_FIRST_ADVICE_PATH")
     local saveAdvice = rating.SaveAdvice
@@ -419,6 +426,10 @@ return function(evidence, item, owner, enter, window, leave)
             if not record[3] and root and root.comparisons[record[1]] and root.comparisons[record[1]][record[2]] then
                 record[3], firstSaved, lastSaved = true, firstSaved or H.now, H.now
             end
+        end
+        if bandWork then
+            bandWork(whole, score, save, requests, scoring, cacheHits, #exact, exactScores,
+                firstScore, firstBadgePaint, firstVisible, firstSaved, firstAdvice)
         end
         -- Interrupt after scoring or persistence actually needs the extra time.
         return used and score + save > ordinary + .000001
