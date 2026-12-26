@@ -167,13 +167,25 @@ GetBuildInfo = function() return "1.60.1", "71619" end
 local context = rating:GetContext("Paladin","Retribution","LEVELING",49,ui:GetOwnedSnapshot())
 local item = context.catalog.items["9479"]
 local calls, parked, values = {}, false, {}
+local scorer, scores = addon.ForeverScoring, 0
+local score = scorer.ScoreLoadout
+function scorer.ScoreLoadout(...)
+    scores = scores + 1
+    return score(...)
+end
+local function knownScore()
+    return scorer.ScoreLoadout({[11]={stats={stamina=4}}}, {stamina=1}, {}, {}, {}, 1, 49)
+end
+local function verifyScores()
+    assert(scores == 1, "expected one real loadout calculation")
+end
 local function ask(key)
     return rating:CompareOnce(context,item,"item:9479",key,nil,function()
         calls[key] = (calls[key] or 0) + 1
         if key=="owned" then
             parked = true
             coroutine.yield()
-            return {delta=4}
+            return {delta=knownScore()}
         elseif key=="worn" then return {delta=-2}
         elseif key=="selected" then return {delta=-6} end
     end)
@@ -212,6 +224,10 @@ assert(ask("absent")==nil and ask("absent")==nil and calls.absent==1)
 rating:FlushCompletedComparisons()
 assert(ask("owned")==values[owner] and calls.owned==1)
 assert(ask("selected").delta==-6 and calls.selected==1 and calls.worn==1)
+verifyScores()
+assert(knownScore()==4)
+local ok, reason = pcall(verifyScores)
+assert(not ok and scores==2 and reason:find("expected one real loadout calculation",1,true))
 ''', setup=SETUP)
 
     def test_later_alt_detaches_on_reuse_and_hide(self):

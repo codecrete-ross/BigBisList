@@ -259,3 +259,41 @@ Set `BBL_HOVER_DECISION_NEGATIVE=1` for the Seal or `BBL_HOVER_DECISION_CLICK=1`
 for a separate Band Details click. Give every process a new frame ledger.
 The release gate clears these diagnostic overrides. Keep the private inputs,
 logs and ledgers outside version control and hosted workers.
+
+## First combined candidate, 4910de6a
+
+This source failed local and [hosted verification](https://github.com/codecrete-ross/BigBisList/actions/runs/51927456313).
+One of 1,011 Mac suite tests caught the old Defense injection. Two Windows
+file-sharing tests skipped on the Mac. Packaged controls stopped at that
+injection. The replacement matches the evaluated loadout argument. The
+unaltered package survived the restricted Defense transition and the altered
+package exposed a definitive verdict on the unreadable 440 baseline.
+
+The Mac also caught an ineffective combat control. The original mutation
+invalidated storage on leaving combat. Retained comparisons prevented the
+extra loadout calculation that had exposed it on Review 10. Keep that same
+mutation and check invalidation directly. Independently force one unnecessary
+worn evaluation in the test copy. Both intact routes passed. Each fault
+failed on its intended assertion. The direct replay also checks the current
+verdict and Alt details after the last paint, independently of first draw.
+
+Both Guide outputs, winner verification, two captured workflows and scoring
+passed. The local profile reported eight saved viewport, 66 ordinary host and
+38 adaptive timing misses. In the closed 20 FPS adaptive cases, native bags
+reached the icon in 3,150 ms and settled Alt in 7,100 ms. Baganator took
+3,950 and 9,850 ms. Both recorded 454 exact calls and passed settled idle.
+Neither met the approved deadline.
+
+A separate instrumented trial reached the Baganator icon after 130 Band
+scores including 90 owned evaluations. Of 392 passes through base scoring,
+178 reused nine unchanged contributions and the remainder ran without a
+verified prefix. The five isolated trials of those 90 resolved evaluations
+took 4.582 to 4.760 ms even with reuse. The median permanent Defense pass
+for the same inputs fell from 1.763 to 0.541 ms. Five available slices
+total at most 2.1 ms before host callbacks. The unchanged exhaustive search
+alone exceeds that budget. An earlier exact decision would need to avoid
+most evaluations and reduce the time spent resolving the ownership snapshot.
+No timing or accuracy requirement changes.
+
+The later pilot manifest covers 130 additional files. Its SHA-256 is
+`c195e0796fd938995ea65c23c49fd08bc10e74e2279bf4cbdc9d54d5e31679bf`.

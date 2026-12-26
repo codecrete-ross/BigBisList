@@ -8,6 +8,9 @@ return function(mode, negative)
     assert(mode == "held" or mode == "compact" or mode == "later")
     local seen = {mode = mode, alt = mode == "held" and 0 or nil}
     function seen:observe(ms, text, current, glyph, bound, confirmed)
+        -- Keep the current paint separate from the first readable one.
+        -- A later repaint that loses a line must not inherit the first result.
+        self.currentPersonal, self.currentDetails = nil, nil
         if negative then
             assert(not glyph, "negative copy acquired a glyph")
             if confirmed then
@@ -26,6 +29,7 @@ return function(mode, negative)
         local plain = text:gsub("|cn[%w_]+:", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
         local personal = contains(plain, "Survivability ") or contains(plain, "Threat ") or contains(plain, "Equip now")
         if not personal then
+            assert(not ("\n" .. plain:lower()):match("\n%s*upgrade%f[%A]"), "unconditional upgrade")
             assert(not contains(plain,"Band of Mending replaces "), "replacement without a verdict")
             return
         end
@@ -34,7 +38,7 @@ return function(mode, negative)
             assert(contains(plain, "Survivability downgrade") and contains(plain, "Threat downgrade")
                 and not contains(plain, "Threat best owned") and not contains(plain, "Equip now")
                 and not contains(plain, " upgrade"), "premature negative verdict")
-            self.personal = self.personal or ms
+            self.personal, self.currentPersonal = self.personal or ms, true
             if not self.alt then return end
             local split = assert(plain:find("Threat downgrade", 1, true))
             local survival = plain:sub(1, split-1)
@@ -47,14 +51,14 @@ return function(mode, negative)
                 assert(contains(survival,"Ezra's Seal of Authenticity") and contains(survival,"Naglering")
                     and contains(threat,"Magni's Will") and contains(threat,"Band of Mending"),
                     "wrong negative comparison basis")
-                self.details = self.details or ms
+                self.details, self.currentDetails = self.details or ms, true
             end
             return
         end
         assert(contains(plain, "Survivability downgrade") and contains(plain, "Threat best owned")
             and not contains(plain, "Survivability upgrade") and not contains(plain, "Threat upgrade"),
             "premature personal verdict")
-        self.personal = self.personal or ms
+        self.personal, self.currentPersonal = self.personal or ms, true
         if not self.alt then return end
         -- Read the two purpose blocks separately. A later correct paint,
         -- another spec, or a matching contribution must not mask a bad delta.
@@ -67,13 +71,15 @@ return function(mode, negative)
         local gain = threat:match("([+-][%d%.]+) estimated points")
         if defense then assert(defense == "-12.2", "wrong Survivability delta") end
         if gain then assert(gain == "+3", "wrong Threat delta") end
-        if defense and gain and after then self.details = self.details or ms end
+        if defense and gain and after then self.details, self.currentDetails = self.details or ms, true end
     end
     function seen:result(duplicates)
         assert(duplicates == 0, "duplicate exact calculation")
         assert(self.badge, negative and "missing negative decision" or "missing badge glyph")
         assert(self.personal, "missing personal verdict")
         assert(self.mode == "compact" or self.alt and self.details, "missing useful Alt details")
+        assert(self.currentPersonal, "lost personal verdict")
+        assert(self.mode == "compact" or self.currentDetails, "lost useful Alt details")
         local delay = self.details and self.details - self.alt
         local pass = self.personal <= 250.000001 and self.badge <= 250.000001
             and (not delay or delay <= 500.000001)

@@ -5325,7 +5325,7 @@ def native_defense_controls(out, lua, runtime, inputs, fixtures, build):
         '        if unavailable then\n'
         '            -- Permanent contributions can still prove that a particular\n'
         '            -- comparison is independent of the unreadable live total.\n'
-        '            return nil, nil, reference, permanentDefense(context, gear)\n'
+        '            return nil, nil, reference, permanentDefense(context, gear, evaluated)\n'
         '        end\n', "",
     )])
     live_during_score = mutation_copy(runtime, out, "use-changing-defense-during-comparison", "ForeverGuide.lua", [(
@@ -10411,8 +10411,25 @@ def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
         "            if not storageContext or not storageContext.unavailable then return end\n            self:InvalidateStorage()",
     )])
     if retry_all_after_combat:
-        run("baganator-combat-repeated-advice-fault", "baganator", {"BBL_HOVER_CONTROL": "baganator-corner-settings",
+        run("baganator-combat-storage-reset-fault", "baganator", {"BBL_HOVER_CONTROL": "baganator-corner-settings",
             "BBL_HOVER_CACHE": "cached", "BBL_HOVER_CORNER_START": "L1010"}, variant=retry_all_after_combat,
+            fault="S1101/leaveCombat invalidated unchanged storage")
+    # A cached decision can survive a redundant storage invalidation. Keep
+    # the original fault above and independently exercise the score counter
+    # with a real, unnecessary evaluation of the player's worn gear.
+    score_after_combat = stage_fault("repeat-worn-score-after-combat", "AcquisitionHighlights.lua", [(
+        "            -- The pending binding retry and deferred advice own combat recovery.\n"
+        "            return",
+        "            if ui.settingsPanel:IsVisible() and addon:GetAccountDB().profile.gearHighlights.bags then\n"
+        "                local player = addon:GetTooltipPlayerContext()\n"
+        "                local context = rating:GetContext(player.class, player.spec, player.phase, player.level, ui:GetOwnedSnapshot())\n"
+        "                rating:ReferenceLoadout(context, context.equipmentFacts, nil, true)\n"
+        "            end\n"
+        "            return",
+    )])
+    if score_after_combat:
+        run("baganator-combat-repeated-advice-fault", "baganator", {"BBL_HOVER_CONTROL": "baganator-corner-settings",
+            "BBL_HOVER_CACHE": "cached", "BBL_HOVER_CORNER_START": "L1010"}, variant=score_after_combat,
             fault="S1101/leaveCombat repeated saved scoring")
     if corner_settings_fault:
         run("baganator-corner-settings-fault", "baganator", {"BBL_HOVER_CONTROL": "baganator-corner-settings",

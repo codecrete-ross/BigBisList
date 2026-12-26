@@ -56,12 +56,13 @@ return function(evidence, item, owner, enter, window, leave, showsBadge, visible
     local hosted = evidence.host == "baganator"
     if negative then assert(item.itemID == 12344 and item.key == "1:9")
     else assert(item.itemID == 22334 and item.key == "1:8") end
-    local unique, repeated, notify = {}, 0, rating.onComparisonMiss
+    local firstMiss, unique, repeated, notify = nil, {}, 0, rating.onComparisonMiss
     local key = assert(rating:GetOwnedCopyKey(item.itemID, item.itemLink))
     local token = "number:2=" .. #key .. ":" .. key .. ";"
     function rating.onComparisonMiss(identity, ...)
         if identity:find(token, 1, true) then
             if unique[identity] then repeated = repeated + 1 end
+            firstMiss = firstMiss or H.now
             unique[identity] = true
         end
         if notify then notify(identity, ...) end
@@ -76,7 +77,7 @@ return function(evidence, item, owner, enter, window, leave, showsBadge, visible
     end
     assert(offers, "Cannot observe exact storage binding")
     local start, prior, frames = H.now, evidence.read(), {}
-    local input, native, settled, verdict, notice, firstFacts, firstIdentity
+    local input, native, settled, verdict, notice, firstFacts, firstIdentity, altCPU
     local function painted()
         if hosted then return owner.cornerPlugins and owner.cornerPlugins.big_bis_list end
         for _, child in ipairs({owner:GetChildren()}) do
@@ -153,10 +154,14 @@ return function(evidence, item, owner, enter, window, leave, showsBadge, visible
         if visible.mode == "later" and visible.personal and not visible.alt then
             visible.alt = (H.now-start)*1000
             H.modifiers.alt = true
+            local began = os.clock()
             H.fireEvent("MODIFIER_STATE_CHANGED","LALT",1)
+            altCPU = (os.clock()-began)*1000
             observe()
         end
     end)
+    -- The callback can fire before the very last paint in the drain.
+    observe()
     local output = assert(io.open(assert(os.getenv("BBL_HOVER_FRAME_LEDGER")),"w"))
     output:write("time_ms,addon_ms,allowance_ms,ordinary_cap,score_ms,save_ms,scores\n")
     for _, row in ipairs(frames) do
@@ -165,11 +170,13 @@ return function(evidence, item, owner, enter, window, leave, showsBadge, visible
     assert(output:close())
     local function clock(value) return value and ("%.3f"):format(value) or "-" end
     print(("decision entry=%s host=%s copy=%s item=%d mode=%s fps=%d window=%s load_cpu_ms=%s input_cpu_ms=%s " ..
-        "native_ms=%s identity_ms=%s facts_ms=%s section_ms=%s verdict_ms=%s glyph_ms=%s notification_ms=%s " ..
+        "native_ms=%s identity_ms=%s badge_facts_ms=%s section_ms=%s verdict_ms=%s glyph_ms=%s notification_ms=%s " ..
+        "miss_ms=%s alt_cpu_ms=%s " ..
         "personal_ms=%s alt_ms=%s detail_ms=%s settled_ms=%s drained_ms=%s scores=%d"):format(
         entry,evidence.host,item.key,item.itemID,visible.mode,fps,window,clock(evidence.loadMs),clock(input),
         clock(native),clock(firstIdentity),clock(firstFacts),clock(visible.section),clock(verdict),
-        clock(visible.badge),clock(notice),clock(visible.personal),clock(visible.alt),clock(visible.details),
+        clock(visible.badge),clock(notice),clock(firstMiss and (firstMiss-start)*1000),clock(altCPU),
+        clock(visible.personal),clock(visible.alt),clock(visible.details),
         clock(settled),clock((H.now-start)*1000),evidence.read().scores-prior.scores))
     assert(visible.badge, "No completed physical badge decision")
     rating.onComparisonMiss = notify

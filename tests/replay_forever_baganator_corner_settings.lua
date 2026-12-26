@@ -134,6 +134,7 @@ return function(evidence, start, item, owner, hover, leave)
             assert(available(button) == (target ~= nil), source .. "/" .. action .. " Settings control availability")
         end
         local priorScores, priorDraws = evidence.read().scores, evidence.native:Postcalls()
+        local previousRevision = addon.AcquisitionHighlights.switchRevision
         local expectedTarget = target or source
         local beforeCorner, afterCorner = expectedCorner(source), expectedCorner(expectedTarget)
         local cornerCommitted, stateCommitted = beforeCorner == afterCorner, source == expectedTarget
@@ -189,6 +190,10 @@ return function(evidence, start, item, owner, hover, leave)
         publishing = nil
         assert(cornerCommitted and stateCommitted)
         local scores = evidence.read().scores - priorScores
+        if target and action == "leaveCombat" then
+            assert(addon.AcquisitionHighlights.switchRevision == previousRevision,
+                source .. "/" .. action .. " invalidated unchanged storage")
+        end
         assert(scores == 0, source .. "/" .. action .. " repeated saved scoring, additional calls " .. scores)
         assert(evidence.native:Postcalls() - priorDraws == (target and action == "hover" and 1 or 0),
             "A corner Settings action rebuilt the stationary native tooltip")
