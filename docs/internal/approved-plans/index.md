@@ -61,6 +61,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-16 | [Plan 37 — Forever UI polish, interaction consistency and usability](37-forever-ui-polish-interaction-consistency-and-usability.md) | [Implementation chat](thread://01a27e03-5ce8-7652-aaac-dd155a387295?hostId=local) |
 | 2026-12-22 | [Plan 38 — Forever raid BiS recommendations](38-forever-raid-bis-recommendations.md) | [Implementation chat](thread://01a2a089-0d33-7d62-bf69-21ff248fedcc?hostId=local) |
 | 2026-12-23 | [Plan 39 — Big BiS List Forever redesign and public release](39-forever-redesign-and-public-release.md) | [Implementation chat](thread://01a2a22c-5727-7872-bf39-07455e563ec6?hostId=local) |
+| 2026-12-26 | [Plan 40 — Fast, accurate gear comparisons in Big BiS List](40-fast-accurate-gear-comparisons.md) | [Implementation chat](thread://01a2b177-ea52-7cc1-b23b-168b4671cd18?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 
