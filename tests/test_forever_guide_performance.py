@@ -186,7 +186,11 @@ for _, sample in ipairs({
     local restored = widgets:CreateWrappedLabel(UIParent, "")
     for _, label in ipairs({uncached, first, restored}) do label:SetFont("fixture", size, "OUTLINE") end
     local expected, truncated = widgets:SetCellText(uncached, text, lines, lineHeight, width)
-    widgets:SetCellText(first, text, lines, lineHeight, width, cache)
+    if lines == 1 then
+        function first:GetWidth() error("A staged single-line label measured its own fixed width again") end
+    end
+    local painted, clippedFirst = widgets:SetCellText(first, text, lines, lineHeight, width, cache)
+    assert(painted == expected and clippedFirst == truncated and first:GetText() == uncached:GetText())
     local measurements, original = 0, restored.GetStringHeight
     function restored:GetStringHeight()
         measurements = measurements + 1

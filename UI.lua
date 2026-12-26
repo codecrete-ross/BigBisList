@@ -7619,16 +7619,16 @@ function UI:CreateDataRow(parent, yOffset, data, mode, row, fixedHeight, retainI
             end
             measurements = page.textMeasurements
         end
-        self:FillDataRow(row, cachedOnly, measurements)
+        self:FillDataRow(row, cachedOnly, measurements, measurements and rowHeight)
     end
     return row, rowHeight
 end
 
-function UI:FillDataRow(row, preparedOnly, measurements)
+function UI:FillDataRow(row, preparedOnly, measurements, fixedHeight)
     local widgets = BigBiSList.Widgets
     local _, iconSize, maxLines = self:GetDensityMetrics()
     local data, mode, layout = row.boundData, row.boundMode, row.columnLayout
-    local rowHeight, nameWidth = row:GetHeight(), row.nameText.cellWidth
+    local rowHeight, nameWidth = fixedHeight or row:GetHeight(), row.nameText.cellWidth
     local deferPersonal = not data.targetVerdict and data.guide_record ~= nil and self.renderModel and self.renderModel.packed
     local readOnly = self:IsPassiveGearList(mode)
     local referenceOnly = deferPersonal or readOnly
@@ -7713,7 +7713,10 @@ function UI:FillDataRow(row, preparedOnly, measurements)
             label:ClearAllPoints()
             label:SetPoint("LEFT", row, "LEFT", column.x, 0)
             label:SetTextColor(unpack(color or {0.78, 0.79, 0.82}))
-            widgets:SetCellText(label, text or "", lineLimit or maxLines, 13, column.width, smallText)
+            -- UpdateRowOwnership writes the personal verdict in this bind.
+            if key ~= "personal" then
+                widgets:SetCellText(label, text or "", lineLimit or maxLines, 13, column.width, smallText)
+            end
         end
         local hover = row.cellHovers[key]
         if not hover then
