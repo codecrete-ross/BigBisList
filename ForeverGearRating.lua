@@ -134,6 +134,26 @@ end
 local function parseItemLink(link)
     local first, last, payload = link:find("item:([%d:%-]+)")
     if not payload then return end
+    -- Common unrolled links have no sockets, random roll or bonus IDs.
+    -- Source hints still go through current catalog resolution on every lookup.
+    local plain, enchant, context, tail = payload:match("^([1-9]%d*):(%d*):::::::(%d*:%d*)(:.*)$")
+    if plain and #plain < 10 then
+        local source, modifier = tail:match("^::(%d*)::1:28:(%d+):*$")
+        if not source then source = tail:match("^::(%d*):*$") end
+        if source and #source < 10 and (not modifier or #modifier < 10 and tonumber(modifier) > 0) then
+            local hint = tonumber(source) or 0
+            local key = plain
+            if hint ~= 0 or modifier then
+                key = key .. ":0:0:" .. hint
+                if modifier then key = key .. ":0:1:28:" .. tonumber(modifier) end
+            end
+            return {
+                id = tonumber(plain), key = key, modifiers = {plain, enchant, "", "", "", ""}, exactRoll = false,
+                sourceOnly = key ~= plain and (hint == 0 or hint == 1 or hint == 11 or hint == 14),
+                statLink = link:sub(1, first - 1) .. "item:" .. plain .. ":0:0:0:0:0:::" .. context .. tail .. link:sub(last + 1),
+            }
+        end
+    end
     local fields = {}
     for value in (payload .. ":"):gmatch("([^:]*):") do fields[#fields + 1] = value end
     local id = tonumber(fields[1])
@@ -210,10 +230,14 @@ end
 local function exactLinkKey(self, id, link)
     local variant, _, fields = self:NormalizeLink(id, link)
     if not variant then return nil end
+    local parsed = self.itemLinkParts and self.itemLinkParts.links[link]
+    if parsed and parsed.copyVariant == variant then return parsed.copyKey end
     local parts = {}
     for value in (variant .. ":"):gmatch("([^:]*):") do parts[#parts + 1] = tonumber(value) or 0 end
     for index = 2, 6 do parts[#parts + 1] = tonumber(fields[index]) or 0 end
-    return table.concat(parts, ":")
+    local key = table.concat(parts, ":")
+    if parsed then parsed.copyVariant, parsed.copyKey = variant, key end
+    return key
 end
 
 function rating:SameExactItemLink(id, first, second)
@@ -265,12 +289,22 @@ function rating:GetGearSnapshotKey(owned)
     return owned.gearSnapshotKey
 end
 
+-- Use the active dispatcher clock even in an inner shared calculation.
+-- Only the waiting owner can yield the dispatcher or advance a pending phase.
+local function checkSharedStep(reserve)
+    local job = rating.work
+    if rating.sharedComparisonThread and job and job.comparisonPhase == "score"
+        and job.sharedCheck and job.sharedCheck == job.checkpoint
+        and job.sharedCheck(reserve, checkSharedStep) then return end
+    return coroutine.yield(reserve)
+end
+
 function rating:GetWorkCheckpoint()
     -- UI commits run inside protected callbacks on Lua 5.1. All yielding data
     -- preparation must finish outside that C boundary.
     if addon.UI and (addon.UI.refreshInProgress or addon.UI.guidePainting) then return end
-    if self.sharedLoadoutThread and coroutine.running() == self.sharedLoadoutThread then return coroutine.yield end
-    if self.sharedComparisonThread and coroutine.running() == self.sharedComparisonThread then return coroutine.yield end
+    if self.sharedLoadoutThread and coroutine.running() == self.sharedLoadoutThread then return checkSharedStep end
+    if self.sharedComparisonThread and coroutine.running() == self.sharedComparisonThread then return checkSharedStep end
     if self.work and coroutine.running() == self.work.thread then return self.work.checkpoint end
     if self.guideWorker and coroutine.running() == self.guideWorker then return self.guideCheckpoint end
     if self.opportunityWorker and coroutine.running() == self.opportunityWorker then return self.opportunityCheckpoint end
@@ -626,18 +660,21 @@ function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFin
         self.endReason = reason or "superseded"
         finishWork(self, "cancelled")
     end
-    job.checkpoint = function(reserve)
+    job.checkpoint = function(reserve, source)
+        local nested = source == checkSharedStep
         if job.extendedComparison then
             local frame = GetTime()
             local callback = job.comparisonCallbackMs
             if self.comparisonInputAt == frame or callback and callback > 0
                 and job.comparisonOrdinaryBefore + callback >= self.comparisonFrame.ordinary - .08 then
+                if nested then return end
                 job.notBeforeFrame = frame
                 coroutine.yield()
             end
         end
         local now = job.started and debugprofilestop()
         local required = job.stepReserveMs and (reserve or job.stepReserveMs)
+        if nested and (not now or job.steps >= 4095 or now + (required or 0) >= job.deadline) then return end
         while now and required and now + required >= job.deadline do
             -- Keep the dispatcher's fallback for a profiler whose first read
             -- already used a full slice. Work never stalls on that clock.
@@ -651,7 +688,9 @@ function rating:QueueWork(priority, build, isCurrent, onReady, firstSlice, onFin
         job.steps = job.steps + 1
         job.progress = (job.progress or 0) + 1
         if job.steps >= (now and 4096 or 128) or (now and now >= job.deadline) then coroutine.yield() end
+        if nested then return true end
     end
+    job.sharedCheck = job.checkpoint
     self.workQueue = self.workQueue or {}
     self.workQueue[#self.workQueue + 1] = job
     self:ResumeWork()

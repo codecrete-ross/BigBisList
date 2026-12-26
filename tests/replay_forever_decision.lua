@@ -57,7 +57,7 @@ return function(evidence, item, owner, enter, window, leave, showsBadge, visible
     if negative then assert(item.itemID == 12344 and item.key == "1:9")
     else assert(item.itemID == 22334 and item.key == "1:8") end
     local firstMiss, unique, repeated, notify = nil, {}, 0, rating.onComparisonMiss
-    local key = assert(rating:GetOwnedCopyKey(item.itemID, item.itemLink))
+    local key = assert(evidence.ringKey)
     local token = "number:2=" .. #key .. ":" .. key .. ";"
     function rating.onComparisonMiss(identity, ...)
         if identity:find(token, 1, true) then
@@ -141,6 +141,26 @@ return function(evidence, item, owner, enter, window, leave, showsBadge, visible
             settled = settled or ms
         end
     end
+    if entry == "recovery" then
+        -- External wait starts at input. End it immediately before the real
+        -- matching event, so delivery and every internal callback still count.
+        return observe, function()
+            observe()
+            assert(not visible.personal and not visible.badge, "premature decision before dependency")
+            local wait = (H.now-start)*1000
+            return function()
+                observe()
+                rating.onComparisonMiss = notify
+                assert(settled and native and firstIdentity, "Incomplete recovery witness")
+                local pass, personal, badge, details = visible:recovery(repeated, wait)
+                print(("decision-recovery host=%s fps=%d wait_ms=%.3f personal_ms=%.3f badge_ms=%.3f " ..
+                    "details_ms=%.3f personal_after_ms=%.3f badge_after_ms=%.3f details_after_ms=%.3f " ..
+                    "settled_ms=%.3f drained_ms=%.3f met=%s"):format(evidence.host,fps,wait,
+                    visible.personal,visible.badge,visible.details,personal,badge,details,
+                    settled,(H.now-start)*1000,tostring(pass)))
+            end
+        end
+    end
     if entry == "login" then
         evidence.enterWorld()
         if window == "open" then SlashCmdList.BIGBISLIST("") end
@@ -168,6 +188,7 @@ return function(evidence, item, owner, enter, window, leave, showsBadge, visible
         output:write(("%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%d\n"):format(unpack(row)))
     end
     assert(output:close())
+    assert(key == rating:GetOwnedCopyKey(item.itemID,item.itemLink), "Captured ring identity changed")
     local function clock(value) return value and ("%.3f"):format(value) or "-" end
     print(("decision entry=%s host=%s copy=%s item=%d mode=%s fps=%d window=%s load_cpu_ms=%s input_cpu_ms=%s " ..
         "native_ms=%s identity_ms=%s badge_facts_ms=%s section_ms=%s verdict_ms=%s glyph_ms=%s notification_ms=%s " ..

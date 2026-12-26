@@ -297,3 +297,260 @@ No timing or accuracy requirement changes.
 
 The later pilot manifest covers 130 additional files. Its SHA-256 is
 `c195e0796fd938995ea65c23c49fd08bc10e74e2279bf4cbdc9d54d5e31679bf`.
+
+## Combined source b6f02240
+
+The two development branches reached b6f02240. Development verification
+and the later [integration exploration](https://github.com/codecrete-ross/BigBisList/actions/runs/51951707745)
+completed. The [strict hosted run](https://github.com/codecrete-ross/BigBisList/actions/runs/51935125165)
+failed on 21 timing checks. The local disposition preserved those failures.
+The verified 32-file archive has SHA-256
+`65f7614ea415acf960e780fa6828545e92cd3e3be52fe2cf6110358a2f67caab`.
+Review 10 remains installed.
+
+The 720 candidate trials gave 399 timely decisions with the required
+presentation. At 20 FPS all 240 missed. At 60 FPS 159 passed and 81 missed.
+At 144 FPS all 240 passed these decision deadlines. Frame timing failed
+independently. In 691 trials at least one frame exceeded its limit before
+background work settled. Later Alt met its own limit in 238 of 240 trials.
+The 30 Details clicks drew in the same frame and did no new scoring. The
+slowest click callback still took 9.592 ms.
+
+Plan 39's E32 replay verified all 72 equipment changes across 18 cases.
+Each completed switch produced one final scan and zero intermediate scans.
+All 54 returns used zero new scores. The 36 settled intervals stayed quiet.
+Of 3,077 logged frames, 339 exceeded their ordinary limits, including 241
+in live Baganator. The historical 18-row saved viewport still took 116.7 ms
+on reload and relog at 60 FPS. The E32 supplement and original observations
+are bound by the private 2,957-file manifest with SHA-256
+`af616b4855a64df384f2feb8b8f838022e43435a00f12cc96243bb6273a82e41`.
+
+### Clock correction
+
+The original observer requested the comparison key from the runtime
+before the first hover. This could populate the link parser and catalog
+even with no saved results. Keep the original observations under their
+original revision. Subsequent measurements derive the expected copy key
+from the two captured, unmodified rings. Validate the key against the
+runtime after the observation. Keep the input callback, native draw,
+first useful text, physical icon, diagnostic notification, settlement
+and Details click on their own clocks.
+
+### First five frames
+
+In the instrumented cold login trace, both hosts had the link by the
+first scheduled frame. At 250 ms both were still enumerating bag slots.
+Ownership finished at 400 ms in native bags and 500 ms in Baganator.
+The snapshot contained 109 carried and bank entries. The complete search
+resolved 72 copies including equipment and retained one unresolved weapon.
+All eight rings participated, including the two bank copies.
+
+Five fresh processes per host also measured a synchronous call starting
+immediately after the hover callback. These CPU measurements isolate the
+cost of reaching the scorer without dispatcher waits. They cannot satisfy
+a frame or hover deadline.
+
+| Median ms to the first calculation | Native | Baganator |
+| --- | ---: | ---: |
+| Identify the hovered item and physical copy | 0.008 | 0.009 |
+| Build ownership | 2.564 | 2.414 |
+| Resolve gear and construct the context | 1.311 | 1.362 |
+| Check inputs and prepare the comparison | 0.705 | 0.711 |
+| Total measured directly | 4.593 | 4.473 |
+
+A private experiment stripped display metadata and allowed only the known
+ring group plus worn equipment in this capture. It retained bank overlap
+checks and the same eight rings. The first scheduled score still took
+350 ms in native bags and 450 ms in Baganator, against 750 and 850 ms
+in its paired control. This partial projection cannot support other views
+or prove the absence of an unknown constraint. It was rejected. E20
+remains open. Plan 40 needs a safe way to reuse the initial inventory
+enumeration across the first group and later full resolution.
+
+### Pair search
+
+A single independent pair search now retains the ordered active operations
+and reference coefficients when the build, scenario, level, shield and
+weapon conditions match. It recomputes the stats, talent effects, caps and
+totals on every placement. For rings, the effect preparation also checks
+all unchanged slot identities and keys an exceptional effect by both item
+and position. The two purpose searches have separate state. No pair table
+is persisted. Changed sets, ambiguous effects, two varying effect sources,
+custom observations, temporary weapons and competing lockouts retain the
+full effect preparation. School multipliers that change coefficients keep
+the ordinary pricing path.
+
+The first prototype excluded every use lockout and therefore saved no
+effect work on this capture. The revised check accepts one unchanged
+lockout. A separate control compared 110 combinations of ranks, caps,
+conditional talents, item sets, slot changes, timed effects and fallbacks.
+The first count of ring scores scoped to a tooltip worker caught only 88
+of 90 calls in one of ten runs. Retain that observation separately and
+measure the shared worker directly before comparing identical workloads.
+
+The corrected counter captured all 90 legal inputs in ten fresh processes.
+Five per host alternated evaluation order over ten passes per process. In
+each comparison the independent full evaluator came from b6f02240 without
+a prefix. The equality check included both directions of every returned
+table, including the effect and set evidence. Each search prepared six
+effect records across the two purposes.
+
+| Median CPU per 90 calls on prepared inputs | Native | Baganator |
+| --- | ---: | ---: |
+| Full evaluator | 4.862 ms | 4.806 ms |
+| b6f02240 with ordered prefix | 4.488 ms | 4.450 ms |
+| With invariant prices and eligible effect reuse | 2.191 ms | 2.179 ms |
+
+The two complete host runs compared 1,050 prepared scores to the full
+evaluator. All agreed. The sample contained 630 ring and 420 trinket
+placements. It reused effect preparation 252 times, created 26 records
+and used the full preparation 772 times. The talent plan was reused 680
+times. Both settled ten-minute intervals were quiet.
+
+This search alone takes more CPU than the 2.1 ms available in the first
+five scheduled slices. Those slices must also cover discovery, validation,
+the worn comparison and publication. This rules out this implementation
+of exhaustive evaluation for the 20 FPS target. It says nothing about
+other possible exact algorithms. Further pruning must prove that a skipped
+pair cannot affect a tie, warning, Defense threshold, alternative gain or
+requested placement. Retain the full path and the existing frame limits.
+
+### Focused source comparison at 20 FPS
+
+The following observations use a private stage of the 32 runtime files,
+with both rebuilt Guide outputs. All other package members matched the
+previous package apart from the three comparison modules and Tooltip.
+This was a diagnostic run before qualification. The first exploratory
+batch omitted some required Details clicks. Its incomplete rows remain
+separate. Deferring unverified Baganator rows in that batch reduced the
+first callback but increased median glyph time from 3,000 to 3,050 ms
+and increased time to drain. The experiment was rejected.
+
+The fresh confirmation alternated the two runtimes in five processes
+each per case. Values are median and worst simulated milliseconds. The
+first two cases use immediate login, held Alt and a closed addon. The
+third is the first negative hover during play, open addon and later Alt.
+The icon column for the third requires the confirmed absence of a glyph.
+
+| Case and runtime | Personal | Icon | Useful Alt from press | Settled | Background complete |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native Band, b6f02240 | 2900 / 3150 | 3100 / 3400 | 2900 / 3150 | 7150 / 7700 | 147400 / 148600 |
+| Native Band, revised | 2300 / 2400 | 2500 / 2600 | 2300 / 2400 | 6150 / 6300 | 141800 / 142500 |
+| Baganator Band, b6f02240 | 3900 / 3900 | 3950 / 3950 | 3900 / 3900 | 9850 / 10000 | 149050 / 149850 |
+| Baganator Band, revised | 3000 / 3150 | 3050 / 3200 | 3000 / 3150 | 8500 / 8850 | 147400 / 149750 |
+| Baganator 12344, b6f02240 | 600 / 700 | 600 / 700 | 100 / 100 | 1750 / 1800 | 112900 / 115050 |
+| Baganator 12344, revised | 450 / 500 | 450 / 500 | 100 / 100 | 1450 / 1450 | 109750 / 111400 |
+
+All 15 revised trials missed the first decision target. All ten revised
+Band trials had zero completed scores through 250 ms. The first completed
+score was visible in the ledger at a median of 650 ms native and 800 ms
+in Baganator. Each of the ten Details clicks drew in the same frame without
+scoring, but callback CPU reached 6.080 ms. The revised stage exceeded
+a frame limit in 315 of 39,897 frames, compared with 313 of 40,847 in the
+control. The respective Baganator Band counts were 156 and 147. Retain
+these misses separately from the gains in first useful output.
+
+### Delayed facts
+
+The selected result previously waited behind other specs when an old
+waiting notice was already present. After the matching callback, the
+active spec can now publish once the facts are complete and the same
+gear and copy are still current. Publish eligible badge evidence before
+building both modes. A partial fix restored the obsolete notice on Alt
+release. A parked secondary calculation now tests Alt release and reentry
+before settlement and counts the primary comparison.
+
+The stationary test observes every draw from the initial input. It rejects
+early decisions and records both total time and recovery from immediately
+before the matching event. The event itself and all internal delay count.
+These are individual trials. Personal text and useful held Alt lines first
+appeared together in each.
+
+| Host | FPS | External wait | Personal from hover | Icon from hover | Personal from event | Icon from event |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native | 20 | 750 | 3000 | 2950 | 2250 | 2200 |
+| Baganator | 20 | 750 | 3750 | 3600 | 3000 | 2850 |
+| Native | 60 | 250 | 566.7 | 550 | 316.7 | 300 |
+| Baganator | 60 | 250 | 583.3 | 516.7 | 333.3 | 266.7 |
+| Native | 144 | 104.2 | 256.9 | 243.1 | 152.8 | 138.9 |
+| Baganator | 144 | 104.2 | 270.8 | 243.1 | 166.7 | 138.9 |
+
+Only the two 144 FPS trials met both recovery deadlines. All 32 targeted
+host controls completed, including failure, rehover, recycled rows, return
+to the workspace, combat, and prior saved advice in both hosts. The failed
+deadline remains open independently of the interaction checks.
+
+### Guide and saved inputs
+
+The new compiler generation starts with `dec12566`. Removing only its
+generation identifiers, both Guide files matched Review 10, cfb56cb9,
+1b33360d and b6f02240 byte for byte. The catalog and nine class packs took
+566.214 seconds to rebuild. Keep the existing compatible cache identity.
+The standalone winner check verified 449 comparisons in 293 scopes. The
+offline API pins remain live 71619 and preview 71567.
+
+The historical protection and retribution filter saves restored with
+zero scores and the expected visible cells on both reload and relog. The
+first attempt to compare fresh saves against those historical filters
+failed. The original historical fixtures restore one and zero rows. A
+fresh run of the previous writer restores 146 and 14 rows. The paired
+rerun used the previous writer and runtime, previous writer and revised
+runtime, then the revised writer and runtime. All 188 publication and cell
+records agreed across those three combinations on reload and relog.
+All matching sessions used zero scores. Keep the original failed check
+and the separate historical oracle.
+
+Both private synthetic histories restored every entry with zero scores
+and no scheduled work for ten simulated minutes. The costs below are
+offline Lua process measurements. In particular the saved file parser
+runs before the first advice read.
+
+| Entries | Bytes | Parse on reload / relog | First read on reload / relog | Peak new request |
+| ---: | ---: | ---: | ---: | ---: |
+| 150310 | 80266330 | 1594.9 / 1609.9 ms | 0.653 / 0.653 ms | 15.553 ms |
+| 300620 | 119748781 | 2056.3 / 2048.4 ms | 0.681 / 0.665 ms | 13.578 ms |
+
+Both peak request costs require investigation. No retention cutoff was
+applied. A fast first read alone cannot establish first-frame delivery.
+
+A separate diagnostic kept the restored records live and forced two
+collections after the entire measured lifecycle. The Lua heap retained
+about 400.2 MiB and 512.4 MiB respectively in each of reload and relog.
+These figures include the test harness and runtime. They do not measure
+the installed client's memory use.
+
+The source checks also compared 25,200 link parses with the old parser.
+The optimized parser only handles the simple common form. Reinterpret
+source modifiers against current catalog facts before reusing the copy key.
+The nested worker uses the active dispatcher clock and returns control to
+its owner for backoff, reserve, step limits and missing profiler clocks.
+Tests covered interrupted ownership and changed variant interpretation.
+
+### Revised input path
+
+One more set of alternating trials used the final source stage and
+the observer with no precomputed runtime copy key. Five runs per host
+and arm rechecked the complete 72 copies and one unresolved candidate.
+The direct calls had no dispatcher waits and made 130 exact calculations.
+The table gives median CPU in milliseconds, measured after input.
+
+| Step | Native control | Native revised | Baganator control | Baganator revised |
+| --- | ---: | ---: | ---: | ---: |
+| Ownership | 2.605 | 2.169 | 2.407 | 2.023 |
+| Gear facts and context | 1.319 | 1.342 | 1.308 | 1.327 |
+| Comparison preparation | 0.706 | 0.687 | 0.705 | 0.671 |
+| Link to first calculation | 4.671 | 4.209 | 4.413 | 4.023 |
+| First calculation to complete selected result | 13.404 | 10.747 | 13.277 | 10.665 |
+
+In the revised dispatcher trace, both hosts resolved the link by 50 ms
+and were still reading bag slots at 250 ms. Ownership finished at 400
+and 450 ms, inventory resolution at 550 and 650 ms and scoring began at
+700 and 800 ms respectively. These traces include instrumentation. Use
+the paired physical output checks above for time to the player.
+
+Plan 40 retains the first five frames, the cost of exact comparison and
+the remaining interaction and reuse deadlines. Plan 39 retains saved
+viewport and equipment-return work. The next input experiment needs a
+shared enumeration that cannot lose bank confidence or an unknown slot.
+Keep the observer controls and the full calculation available. No
+player-facing design or timing limit was changed.

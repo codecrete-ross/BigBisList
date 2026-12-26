@@ -436,7 +436,7 @@ local function tooltipSpecEnabled(settings, class, spec)
     return type(filters) ~= "table" or type(specs) == "table" and specs[spec] == true
 end
 
-local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, tooltipData, firstSpec, settings)
+local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, tooltipData, firstSpec, settings, returning)
     local rating, ui = addon.ForeverGearRating, addon.UI
     local block = {rows = {}, pending = {}, candidate = candidate, offer = offer}
     if candidate.status == "loading" then block.pending[candidate.entry.item_id] = true end
@@ -545,12 +545,15 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
                 block.ownership = offer and OWNED_LABELS[offer.copy] and offer.copy or block.ownership
                 if not offer and getter == "GetSendMailItem" then block.ownership = "mail" end
                 if not offer and getter == "GetTradePlayerItem" then block.ownership = "trade" end
-                if firstSpec then firstSpec(block); firstSpec = nil end
+                -- Do not hold the recovered row's badge while rebuilding
+                -- both tooltip modes after a missing fact arrives.
+                if firstSpec and not returning then firstSpec(block); firstSpec = nil end
                 local highlights = addon.AcquisitionHighlights
                 if highlights and storageResult then
                     if checkpoint then checkpoint(.11) end
                     highlights:PublishStorageComparison(storageId, context, spec, storageResult, offer, player, storageRevision)
                 end
+                if firstSpec then firstSpec(block); firstSpec = nil end
                 row.view, row.summary, row.summarySlot = tooltipLevelingView(addon, context, candidate, assessment,
                     spec, offer, block.nativeRequirement)
                 if not row.advisory and row.result.status ~= "loading" and not snapshot.equippedOnly and not (offer and offer.kind == "quest")
@@ -822,7 +825,8 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         else
             local candidate = live and self.ForeverGearRating:GetTooltipItem(itemId, exactLink)
             if candidate then
-                statBlock = tooltipStatBlock(self, candidate, live, info, offer, tooltip, tooltipData, source and source.firstSpec, settings)
+                statBlock = tooltipStatBlock(self, candidate, live, info, offer, tooltip, tooltipData, source and source.firstSpec,
+                    settings, source and source.returning)
             else live = nil end
         end
     end
@@ -1282,6 +1286,10 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     -- same hover paints again. Keep its verified terminal status during that rebuild.
     local sameGearInputs = ownership == state.ownership and player == state.player
         and input == state.input and not ui.ownershipUpdating
+    -- A successful dependency event can arrive while the old notice is
+    -- still visible. Do not hold the selected spec for the remaining builds.
+    local returning = invalidated and state.pending and state.pending[invalidated] and sameGearInputs
+        and (state.bag or state.managedBinding)
     local failedLoad = invalidated and state.pending
         and (state.pending[invalidated] or state.unavailableFacts and state.unavailableFacts[invalidated])
         and sameGearInputs and ui.statLoadStates and ui.statLoadStates[invalidated]
@@ -1423,6 +1431,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         end
         local label = unresolvedGearLabel(addon, pending, "Waiting for item data: ")
             or unresolvedGearLabel(addon, unavailable, "Item data unavailable: ")
+        returning = returning and not pending and not unavailable
         if pending then ui:QueueStatLoads(pending) end
         if pending or unavailable then
             state.pending, state.unavailableFacts = pending or {}, unavailable
@@ -1455,11 +1464,13 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     -- A warm producer may still be formatting another source or spec.
     -- The comparison service can already have this exact result.
     if (warming and warm) or state.job or state.settled then return end
-    local source = {offer = offer, mark = mark, expanded = false}
+    local source = {offer = offer, mark = mark, expanded = false, returning = returning}
     local function prepare(checkpoint, block)
         source.rawMatches = nil
-        if not block and not warm and not state.defenseRecovering and (not oldNormal or not sameGearInputs) then
+        if not block and not warm and not state.defenseRecovering
+            and (not oldNormal or not sameGearInputs or returning) then
             source.firstSpec = function(first)
+                if returning and (first.waiting or next(first.pending) or not first.rows[1].activeSpec) then return end
                 checkpoint()
                 local expanded = tooltipExpanded(addon, settings)
                 if not current() or not tooltipStillMatches(tooltip, state) then return end
@@ -1470,8 +1481,19 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
                 local prepared = prepareItemTooltip(addon, tooltip, state.itemId, state.link, state.owner, info, settings, data, primary)
                 if expanded then source.rawMatches = primary.rawMatches end
                 local mode = capturePresentation(addon, prepared, settings, checkpoint)
+                local compact
+                if returning and expanded then
+                    -- Releasing Alt must not bring back the obsolete notice.
+                    local summary = {offer = offer, mark = mark, expanded = false, compared = true,
+                        statBlock = first, preview = true}
+                    checkpoint()
+                    local view = prepareItemTooltip(addon, tooltip, state.itemId, state.link, state.owner,
+                        info, settings, data, summary)
+                    compact = capturePresentation(addon, view, settings, checkpoint)
+                end
                 checkpoint()
                 if not current() then return end
+                if returning then state.normalAdvice, state.expandedAdvice = compact, nil end
                 if expanded then
                     state.expandedAdvice = mode
                 else

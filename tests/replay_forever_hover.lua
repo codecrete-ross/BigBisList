@@ -246,9 +246,15 @@ return function(evidence)
     end
     for _, candidate in ipairs(scene.cache) do
         if candidate.itemID == targetId then item = candidate; break end
-        if not item and rating:IsPotentialGear(candidate.itemID, candidate.itemLink) then item = candidate end
+        if not band and not item and rating:IsPotentialGear(candidate.itemID, candidate.itemLink) then item = candidate end
     end
     assert(item, "No exact storage item for hover replay")
+    if control == "adaptive-band" or control == "band-relevant" then
+        -- Both captured rings have no roll, enchant or sockets. Derive the
+        -- observer key without priming the addon's link or catalog caches.
+        assert(item.itemID == targetId and (targetId == 22334 or targetId == 12344))
+        evidence.ringKey = targetId .. ":0:0:0:0:0"
+    end
     local function anotherGear()
         for _, candidate in ipairs(scene.cache) do
             if candidate.itemID ~= item.itemID and rating:IsPotentialGear(candidate.itemID, candidate.itemLink) then return candidate end
@@ -275,7 +281,7 @@ return function(evidence)
             -- Keep the bag closed until the first hover. Count every earlier
             -- callback and reject a comparison already prepared during login.
             local started, cpu, misses = H.now, evidence.cpu(), 0
-            local key = assert(rating:GetOwnedCopyKey(item.itemID, item.itemLink))
+            local key = assert(evidence.ringKey)
             local token = "number:2=" .. #key .. ":" .. key .. ";"
             local notify = rating.onComparisonMiss
             function rating.onComparisonMiss(identity, ...)
@@ -743,7 +749,7 @@ return function(evidence)
     end
     if control == "band-relevant" then
         local id = assert(evidence.relevantRing)
-        local key = assert(rating:GetOwnedCopyKey(item.itemID, item.itemLink))
+        local key = assert(evidence.ringKey)
         local witness = "number:2=" .. #key .. ":" .. key .. ";"
         local matched, pendingMisses, recoveredMisses = false, 0, 0
         local completeItem = evidence.completeItem
@@ -757,6 +763,7 @@ return function(evidence)
             else pendingMisses = pendingMisses + 1 end
         end
         local function reportMisses()
+            assert(evidence.ringKey == rating:GetOwnedCopyKey(item.itemID,item.itemLink))
             print("band-relevant-exact-misses", evidence.host, pendingMisses, recoveredMisses)
             assert(pendingMisses == 0,
                 "The cold Band admitted an exact cache miss without its worn-ring facts")
@@ -773,7 +780,15 @@ return function(evidence)
             evidence.tick(rate)
         end
         assert(pendingInventory(), "The captured inventory did not begin the missing equipped ring lookup")
+        local observe, delivery
+        if not os.getenv("BBL_HOVER_RELEVANT_TIMEOUT") and not os.getenv("BBL_HOVER_UNRESOLVED_RING_COMPARE")
+            and not os.getenv("BBL_HOVER_RELEVANT_SETTINGS_ORDER") then
+            local newObserver, showsBadge = dofile("tests/forever_band_observer.lua")
+            observe, delivery = dofile("tests/replay_forever_decision.lua")(evidence, item, owner, bag, window, nil,
+                showsBadge, newObserver("held"), "recovery")
+        end
         bag()
+        if observe then observe() end
         local state = assert(tooltip.__bigBisListState)
         local postcalls = native:Postcalls()
         local text = H.tooltipText(tooltip)
@@ -785,7 +800,10 @@ return function(evidence)
         assert(not rating:AdviceScope(assert(ui.currentOwned), addon:GetTooltipPlayerContext(), entry),
             "A missing equipped ring allowed portable advice")
         H.fireEvent("ITEM_DATA_LOAD_RESULT", 2901, true)
-        for _ = 1, 15 do evidence.tick(rate) end
+        for _ = 1, 15 do
+            evidence.tick(rate)
+            if observe then observe() end
+        end
         text = H.tooltipText(tooltip)
         assert(text:find("Waiting for item data: Chivalrous Signet", 1, true)
             and not text:find("Threat best owned", 1, true), "An unrelated item event settled the ring comparison")
@@ -870,14 +888,18 @@ return function(evidence)
             reportMisses()
             return
         end
+        local finish = delivery and delivery()
         local requests = evidence.completeItem(id)
+        if observe then observe() end
         evidence.drain(rate, function()
+            if observe then observe() end
             if visitWorkspace then
                 assert(tooltip:IsShown() and tooltip:GetOwner() == owner and native:Postcalls() == postcalls,
                     "Workspace publication changed the stationary native tooltip")
             end
         end)
         text = H.tooltipText(tooltip)
+        if finish then finish() end
         local settled = assert(tooltip.__bigBisListState)
         assert(settled.settled and settled.itemId == 22334 and tooltip:GetOwner() == owner and native:Postcalls() == postcalls,
             "The matching ring event failed to complete the stationary tooltip")

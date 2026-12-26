@@ -160,42 +160,7 @@ local function watchStorageHoverPriority(evidence, item, enter, leave, mode)
     end
 end
 
-local function screenBounds(region)
-    local scale = region:GetEffectiveScale()
-    local left, bottom, right, top = region:GetLeft(), region:GetBottom(), region:GetRight(), region:GetTop()
-    if left and bottom and right and top and scale and scale > 0 then
-        return left * scale, bottom * scale, right * scale, top * scale
-    end
-end
-
-local function intersectBounds(frame, left, bottom, right, top)
-    local clipLeft, clipBottom, clipRight, clipTop = screenBounds(frame)
-    if not clipLeft then return end
-    left, bottom = math.max(left, clipLeft), math.max(bottom, clipBottom)
-    right, top = math.min(right, clipRight), math.min(top, clipTop)
-    if right > left and top > bottom then return left, bottom, right, top end
-end
-
-local function showsBadge(art, glyph, visual, viewport)
-    if not art or art.visualKey ~= visual or not art:IsVisible() or art:GetEffectiveAlpha() <= 0 then return false end
-    local icon = art.icon or art.corner and art.corner.symbol
-    local texture = icon and icon:GetTexture()
-    if not texture or (icon.iconKey or texture) ~= glyph or not icon:IsVisible() or icon:GetAlpha() <= 0 then
-        return false
-    end
-    local left, bottom, right, top = screenBounds(icon)
-    if not left then return false end
-    left, bottom, right, top = intersectBounds(UIParent, left, bottom, right, top)
-    if left and viewport then left, bottom, right, top = intersectBounds(viewport, left, bottom, right, top) end
-    local parent = art:GetParent()
-    while left and parent and parent ~= UIParent do
-        if parent.DoesClipChildren and parent:DoesClipChildren() then
-            left, bottom, right, top = intersectBounds(parent, left, bottom, right, top)
-        end
-        parent = parent:GetParent()
-    end
-    return left ~= nil
-end
+local newObserver, showsBadge = dofile("tests/forever_band_observer.lua")
 
 return function(evidence, item, owner, enter, window, leave)
     local H, fps = evidence.harness, evidence.fps
@@ -215,7 +180,7 @@ return function(evidence, item, owner, enter, window, leave)
     assert((mode == "cold" or mode == "protected") and (window == "closed" or window == "open") and not evidence.reload)
     local start, frames, exact, observedKeys = H.now, {}, {}, {}
     local trial = os.getenv("BBL_HOVER_BAND_TRIAL")
-    local visible = trial and dofile("tests/forever_band_observer.lua")(trial, os.getenv("BBL_HOVER_DECISION_NEGATIVE") == "1")
+    local visible = trial and newObserver(trial, os.getenv("BBL_HOVER_DECISION_NEGATIVE") == "1")
     if visible then H.modifiers.alt = trial == "held" end
     local entry = os.getenv("BBL_HOVER_DECISION_ENTRY")
     if entry then
@@ -254,7 +219,7 @@ return function(evidence, item, owner, enter, window, leave)
     local diagnose = os.getenv("BBL_ADAPTIVE_PROFILE") == "1"
     local costs, peakHeap = {}, diagnose and collectgarbage("count")
     InCombatLockdown = function() return combat end
-    local copyKey = assert(rating:GetOwnedCopyKey(item.itemID, item.itemLink))
+    local copyKey = assert(evidence.ringKey)
     local token = "number:2=" .. #copyKey .. ":" .. copyKey .. ";"
     function rating.onComparisonMiss(key)
         if key:find(token, 1, true) then
@@ -569,6 +534,7 @@ return function(evidence, item, owner, enter, window, leave)
             .. "alt_delay_ms=%s loadout_ms=%s deadlines=%s"):format(trial, visible.section, visible.personal,
             visible.badge, duration(visible.alt), duration(visible.details), duration(delay), ms(firstLoadout), tostring(passed)))
     end
+    assert(copyKey == rating:GetOwnedCopyKey(item.itemID,item.itemLink), "Captured ring identity changed")
     if badgeClock then badgeClock(firstBadgePaint and (firstBadgePaint - start) * 1000, firstPaintGlyph) end
     assert(firstBadgePaint, "The actual Band badge glyph never became visible")
     if mode == "cold" then assert(lostBadgeFrames == 0, "The visible Band badge disappeared during the unchanged cold replay") end

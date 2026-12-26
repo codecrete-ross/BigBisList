@@ -4,7 +4,44 @@ local function contains(text, part)
     return text:find(part, 1, true) ~= nil
 end
 
-return function(mode, negative)
+local function screenBounds(region)
+    local scale = region:GetEffectiveScale()
+    local left, bottom, right, top = region:GetLeft(), region:GetBottom(), region:GetRight(), region:GetTop()
+    if left and bottom and right and top and scale and scale > 0 then
+        return left * scale, bottom * scale, right * scale, top * scale
+    end
+end
+
+local function intersectBounds(frame, left, bottom, right, top)
+    local clipLeft, clipBottom, clipRight, clipTop = screenBounds(frame)
+    if not clipLeft then return end
+    left, bottom = math.max(left, clipLeft), math.max(bottom, clipBottom)
+    right, top = math.min(right, clipRight), math.min(top, clipTop)
+    if right > left and top > bottom then return left, bottom, right, top end
+end
+
+local function showsBadge(art, glyph, visual, viewport)
+    if not art or art.visualKey ~= visual or not art:IsVisible() or art:GetEffectiveAlpha() <= 0 then return false end
+    local icon = art.icon or art.corner and art.corner.symbol
+    local texture = icon and icon:GetTexture()
+    if not texture or (icon.iconKey or texture) ~= glyph or not icon:IsVisible() or icon:GetAlpha() <= 0 then
+        return false
+    end
+    local left, bottom, right, top = screenBounds(icon)
+    if not left then return false end
+    left, bottom, right, top = intersectBounds(UIParent, left, bottom, right, top)
+    if left and viewport then left, bottom, right, top = intersectBounds(viewport, left, bottom, right, top) end
+    local parent = art:GetParent()
+    while left and parent and parent ~= UIParent do
+        if parent.DoesClipChildren and parent:DoesClipChildren() then
+            left, bottom, right, top = intersectBounds(parent, left, bottom, right, top)
+        end
+        parent = parent:GetParent()
+    end
+    return left ~= nil
+end
+
+local function newObserver(mode, negative)
     assert(mode == "held" or mode == "compact" or mode == "later")
     local seen = {mode = mode, alt = mode == "held" and 0 or nil}
     function seen:observe(ms, text, current, glyph, bound, confirmed)
@@ -85,5 +122,15 @@ return function(mode, negative)
             and (not delay or delay <= 500.000001)
         return pass, delay
     end
+    function seen:recovery(duplicates, wait)
+        assert(self.mode == "held" and wait >= 0)
+        self:result(duplicates)
+        assert(self.personal >= wait and self.badge >= wait and self.details >= wait,
+            "premature decision before dependency")
+        local personal, badge, details = self.personal - wait, self.badge - wait, self.details - wait
+        return personal <= 250.000001 and badge <= 250.000001 and details <= 500.000001, personal, badge, details
+    end
     return seen
 end
+
+return newObserver, showsBadge

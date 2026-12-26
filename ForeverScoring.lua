@@ -333,6 +333,86 @@ local function prefixEnd(prefix, loadout, scenario)
     return previous
 end
 
+local function referencePricing(weights, operations, scenario, level)
+    local agilityScale, convertsAgility = 1, scenario.agility_conversion ~= nil
+    local coefficients = weights
+    local referenceOperations = scenario.reference_operations or operations
+    if scenario.reference_ranks and #referenceOperations > 0 then
+        coefficients = copy(weights)
+        -- Published gear weights include the reference talent pipeline.
+        -- Invert it on the coefficients, then apply the active pipeline to
+        -- stats. This preserves interactions such as Intellect scaling before
+        -- converting Intellect to spell power.
+        for _, operation in ipairs(referenceOperations) do
+            local rank = byId(scenario.reference_ranks, operation.entry) or 0
+            if rank > 0 and level >= (operation.min_level or 1) and level <= (operation.max_level or 60) then
+                local factor = (operation.reference_factors or operation.factors)[rank] or 0
+                if operation.kind == "convert" then
+                    for _, stat in ipairs(operation.stats) do
+                        coefficients[operation.from_stat] = (coefficients[operation.from_stat] or 0)
+                            - factor * (coefficients[stat] or 0)
+                    end
+                elseif operation.kind == "scale" or operation.kind == "efficiency" then
+                    if operation.schools then scaleSchoolDamage(coefficients, operation.schools, 1 / (1 + factor)) end
+                    for _, stat in ipairs(operation.stats) do
+                        local value = coefficients[stat] or 0
+                        coefficients[stat] = operation.kind == "scale" and value / (1 + factor) or value * (1 + factor)
+                        if convertsAgility and stat == "agility" and operation.kind == "scale" then
+                            agilityScale = agilityScale / (1 + factor)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if convertsAgility then
+        if coefficients == weights then coefficients = copy(weights) end
+        coefficients.agility = 0
+        if scenario.agility_conversion.separate_melee_ap then
+            coefficients.melee_attack_power = (weights.attack_power or 0) - (weights.ranged_attack_power or 0)
+        end
+    end
+    return coefficients, agilityScale
+end
+
+local function operationFactors(operation, ranks, scenario, level, shield, twoHand)
+    local rank = byId(ranks, operation.entry) or 0
+    local referenceRank = byId(scenario.reference_ranks, operation.entry) or 0
+    local active = operationApplies(operation, rank, level, shield, twoHand)
+    local referenced = referenceRank > 0 and level >= (operation.min_level or 1)
+        and level <= (operation.max_level or 60)
+    if active or referenced then
+        local factor = active and operation.factors[rank] or 0
+        local reference = referenced and (operation.reference_factors or operation.factors)[referenceRank] or 0
+        return factor, reference, active
+    end
+end
+
+-- Rank, level and equipment conditions stay fixed in an independent pair
+-- search. Keep the operations in order. Their inputs, caps and final totals
+-- are evaluated again for every legal pair and every timed state.
+local function pairPricing(prefix, weights, operations, ranks, scenario, level, shield, twoHand)
+    local plan = prefix.pricing
+    if plan and plan.weights == weights and plan.operations == operations and plan.ranks == ranks
+        and plan.scenario == scenario and plan.level == level and plan.shield == shield and plan.twoHand == twoHand then
+        return plan
+    end
+    local entries = {}
+    for _, operation in ipairs(operations) do
+        local factor, reference, active = operationFactors(operation, ranks, scenario, level, shield, twoHand)
+        if factor then
+            -- School coefficients are modified in place during the active pass.
+            if active and operation.schools then return end
+            entries[#entries + 1] = {operation = operation, factor = factor, reference = reference}
+        end
+    end
+    local coefficients, agilityScale = referencePricing(weights, operations, scenario, level)
+    plan = {weights = weights, operations = operations, ranks = ranks, scenario = scenario, level = level,
+        shield = shield, twoHand = twoHand, entries = entries, coefficients = coefficients, agilityScale = agilityScale}
+    prefix.pricing = plan
+    return plan
+end
+
 local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence, step, skipTalentDeltas, permanent, prefix)
     local stats, sets, explanations = {}, {}, {}
     local derived = evidence and evidence.derived and {}
@@ -476,42 +556,12 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
         stats.hit_percent = (stats.hit_percent or 0) + (stats.spell_hit_percent or 0)
     end
     local talents = copy(scenario.reference_bonuses or {})
-    local coefficients = weights
-    local referenceOperations = scenario.reference_operations or operations
-    if scenario.reference_ranks and #referenceOperations > 0 then
-        coefficients = copy(weights)
-        -- Published gear weights include the reference talent pipeline.
-        -- Invert it on the coefficients, then apply the active pipeline to
-        -- stats. This preserves interactions such as Intellect scaling before
-        -- converting Intellect to spell power.
-        for _, operation in ipairs(referenceOperations) do
-            local rank = byId(scenario.reference_ranks, operation.entry) or 0
-            if rank > 0 and level >= (operation.min_level or 1) and level <= (operation.max_level or 60) then
-                local factor = (operation.reference_factors or operation.factors)[rank] or 0
-                if operation.kind == "convert" then
-                    for _, stat in ipairs(operation.stats) do
-                        coefficients[operation.from_stat] = (coefficients[operation.from_stat] or 0)
-                            - factor * (coefficients[stat] or 0)
-                    end
-                elseif operation.kind == "scale" or operation.kind == "efficiency" then
-                    if operation.schools then scaleSchoolDamage(coefficients, operation.schools, 1 / (1 + factor)) end
-                    for _, stat in ipairs(operation.stats) do
-                        local value = coefficients[stat] or 0
-                        coefficients[stat] = operation.kind == "scale" and value / (1 + factor) or value * (1 + factor)
-                        if convertsAgility and stat == "agility" and operation.kind == "scale" then
-                            agilityScale = agilityScale / (1 + factor)
-                        end
-                    end
-                end
-            end
-        end
-    end
+    local plan = prefix and skipTalentDeltas and not breakdown and not evidence
+        and pairPricing(prefix, weights, operations, ranks, scenario, level, shield, twoHand)
+    local coefficients
+    if plan then coefficients, agilityScale = plan.coefficients, plan.agilityScale
+    else coefficients, agilityScale = referencePricing(weights, operations, scenario, level) end
     if convertsAgility then
-        if coefficients == weights then coefficients = copy(weights) end
-        coefficients.agility = 0
-        if scenario.agility_conversion.separate_melee_ap then
-            coefficients.melee_attack_power = (weights.attack_power or 0) - (weights.ranged_attack_power or 0)
-        end
         if stats.agility then addAgility(stats, scenario, level, stats.agility * agilityScale, derived) end
     end
     local function value(points)
@@ -556,16 +606,16 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     -- Reference comparisons can discard per-talent points. Still apply every
     -- operation in order and price the final stats, including active effects.
     local lastValue
-    for _, operation in ipairs(operations) do
-        local rank = byId(ranks, operation.entry) or 0
-        local referenceRank = byId(scenario.reference_ranks, operation.entry) or 0
-        local active = operationApplies(operation, rank, level, shield, twoHand)
-        local referenced = referenceRank > 0 and level >= (operation.min_level or 1)
-            and level <= (operation.max_level or 60)
-        if active or referenced then
+    for _, entry in ipairs(plan and plan.entries or operations) do
+        local operation, factor, reference, active
+        if plan then
+            operation, factor, reference = entry.operation, entry.factor, entry.reference
+        else
+            operation = entry
+            factor, reference, active = operationFactors(operation, ranks, scenario, level, shield, twoHand)
+        end
+        if factor then
             if step then step(.075) end
-            local factor = active and operation.factors[rank] or 0
-            local reference = referenced and (operation.reference_factors or operation.factors)[referenceRank] or 0
             local before = not skipTalentDeltas and (lastValue or value())
             if active and operation.schools then
                 if coefficients == weights then coefficients = copy(weights) end
@@ -1347,15 +1397,64 @@ local function blendDerived(target, derived, fraction)
     end
 end
 
-function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, raceId, level, includeBreakdown, evidence, skipTalentDeltas, prefix)
-    local rating = BigBiSList.ForeverGearRating
-    local checkpoint = rating and rating:GetWorkCheckpoint()
-    local step = rating and rating.work and rating.work.stepReserveMs and checkpoint
-    if checkpoint then checkpoint() end
+-- The pair search supplies immutable item and build records. Effect setup can
+-- read either weapon, block eligibility, set counts or which slot has a proc.
+-- Oils also read spell power on every item, and custom observations can name
+-- another slot. Keep those cases on the complete evaluator.
+local function ringEffectKey(item)
+    if not item then return false end
+    if item.set_id or item.effect_set or item.shield or item.temporaryEnchant
+        or item.unreadable_effects or item.missing_effects then return end
+    if not item.effect_rules or not next(item.effect_rules) then return false end
+    for _, rule in ipairs(item.effect_rules) do
+        if rule.temporary_weapon or rule.use_lockout or rule.extra_weapon_slot == 11 or rule.extra_weapon_slot == 12 then return end
+    end
+    return item
+end
+
+local function ringEffects(prefix, loadout, weights, operations, ranks, scenario, level)
+    if not (prefix[11] and prefix[12]) or scenario.effect_expectations or prefix.effects == false then return end
+    local left, right = ringEffectKey(loadout[11]), ringEffectKey(loadout[12])
+    -- Only one varying effect source. Never retain the Cartesian product.
+    if left == nil or right == nil or left and right then return end
+    local cache = prefix.effects
+    if cache then
+        if cache.scenario ~= scenario or cache.weights ~= weights or cache.operations ~= operations
+            or cache.ranks ~= ranks or cache.level ~= level then return end
+        local count = 0
+        for position, item in pairs(loadout) do
+            if position ~= 11 and position ~= 12 then
+                if cache.fixed[position] ~= item then return end
+                count = count + 1
+            end
+        end
+        if count ~= cache.count then return end
+    else
+        local fixed, count, lockout = {}, 0
+        for position, item in pairs(loadout) do
+            if position ~= 11 and position ~= 12 then
+                if item.temporaryEnchant then prefix.effects = false; return end
+                for _, rule in ipairs(item.effect_rules or EMPTY) do
+                    -- More than one lockout can make the sum sensitive to traversal order.
+                    if rule.temporary_weapon or rule.extra_weapon_slot == 11 or rule.extra_weapon_slot == 12
+                        or rule.use_lockout and lockout then prefix.effects = false; return end
+                    if rule.use_lockout then lockout = true end
+                end
+                fixed[position], count = item, count + 1
+            end
+        end
+        cache = {scenario = scenario, weights = weights, operations = operations, ranks = ranks, level = level,
+            fixed = fixed, count = count, left = {}, right = {}}
+        prefix.effects = cache
+    end
+    if right then return cache.right, right end
+    return cache.left, left
+end
+
+local function prepareEffects(loadout, weights, operations, ranks, scenario, level, step)
     local applied = setCoverage(loadout, scenario, weights, level)
     loadout = projectTemporaryWeaponStats(loadout, scenario, level, applied)
     local containerStats = rangedContainerStats(loadout, scenario, applied)
-    local breakdown = includeBreakdown and {} or nil
     local hasRules, budget = false
     for _, item in pairs(loadout) do
         for _, rule in ipairs(item.effect_rules or EMPTY) do
@@ -1368,11 +1467,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
         end
     end
     if not hasRules or not (scenario.effect_expectations or scenario.effect_benchmark) then
-        local points, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
-            containerStats, breakdown, evidence, step, skipTalentDeltas, nil, prefix)
-        if derived then evidence.derived = derived end
-        if step then step(.09) end
-        return points, explanations, applied, sets, breakdown
+        return loadout, applied, containerStats
     end
     local flat, timed, timedKeys = containerStats or {}, {}, {}
     local channels = scoredChannels(loadout, weights, operations, ranks, scenario, level)
@@ -1423,9 +1518,6 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
             end
         end
     end
-    local total, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
-        flat, breakdown, evidence, step, skipTalentDeltas, nil, prefix)
-    if derived then blendDerived(evidence.derived, derived, 1) end
     local states
     if #timedKeys == 1 and allScoped then
         states = { { active = timedKeys, fraction = timed[timedKeys[1]].uptime } }
@@ -1433,6 +1525,43 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
         table.sort(timedKeys)
         states = (scenario.effect_state_observations or {})[table.concat(timedKeys, "|")]
             or modeledStates(timedKeys, timed)
+    end
+    if states then
+        for _, effect in pairs(timed) do
+            if effect.modeled then
+                markEffect(applied, effect.position, effect.rule, effect.observation)
+            end
+        end
+    end
+    return loadout, applied, flat, timed, states
+end
+
+function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, raceId, level, includeBreakdown, evidence, skipTalentDeltas, prefix)
+    local rating = BigBiSList.ForeverGearRating
+    local checkpoint = rating and rating:GetWorkCheckpoint()
+    local step = rating and rating.work and rating.work.stepReserveMs and checkpoint
+    if checkpoint then checkpoint() end
+    local records, key
+    if prefix and skipTalentDeltas and not includeBreakdown and not evidence then
+        records, key = ringEffects(prefix, loadout, weights, operations, ranks, scenario, level)
+    end
+    local saved = records and records[key]
+    local applied, flat, timed, states
+    if saved then
+        applied, flat, timed, states = saved.applied, saved.flat, saved.timed, saved.states
+    else
+        loadout, applied, flat, timed, states = prepareEffects(loadout, weights, operations, ranks, scenario, level, step)
+        if records then
+            -- ReferenceLoadout only reads these markers to check uncertainty.
+            records[key] = {applied = applied, flat = flat, timed = timed, states = states}
+        end
+    end
+    local breakdown = includeBreakdown and {} or nil
+    local total, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
+        flat, breakdown, evidence, step, skipTalentDeltas, nil, prefix)
+    if derived then
+        if timed then blendDerived(evidence.derived, derived, 1)
+        else evidence.derived = derived end
     end
     if states then
         local baseline, baselineExplanations = total, copy(explanations)
@@ -1456,11 +1585,6 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
             if activeDerived then
                 blendDerived(evidence.derived, derived, -state.fraction)
                 blendDerived(evidence.derived, activeDerived, state.fraction)
-            end
-        end
-        for _, effect in pairs(timed) do
-            if effect.modeled then
-                markEffect(applied, effect.position, effect.rule, effect.observation)
             end
         end
     end

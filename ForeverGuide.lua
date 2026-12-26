@@ -1384,6 +1384,10 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Preparing fixed talent and effect inputs leaves both Guide bodies
+    -- identical to b6f02240 and the installed 15b49a4e.
+    ["dec12566aa9854f0fce3c1870c0e427426dba8bbfac3094e8138ac7968788859"] =
+        "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a",
     -- Reusing pair contributions preserves every catalog and class byte
     -- from 1b33360d and the installed 15b49a4e Guide.
     ["9582ce79bd5174e864959d9e8f056fb6740a1f3c3ce8087470567f4b5b184fc7"] =

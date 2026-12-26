@@ -17,6 +17,71 @@ class ForeverDecisionTests(unittest.TestCase):
                                  timeout=60)
         self.assertEqual(process.returncode, 0, process.stderr or process.stdout)
 
+    def test_matching_gear_fact_recovers_before_secondary_and_survives_alt_release(self):
+        self.replay(r'''
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
+    GetContainerItemID = function() return 900003 end,
+    GetContainerItemLink = function() return "item:900003" end,
+}
+H.equipped[11], H.equipped[12] = 900001, 900002
+addon:GetAccountDB().profile.tooltips.compact = true
+addon:GetCharacterDB().tooltipTalentSpecs[2] = "Retribution"
+addon:RefreshTooltipPlayerContext()
+ui:GetOwnedSnapshot()
+local function frames(n)
+    for i = 1, n do H.now = H.now + 1/20; H.tick() end
+end
+local function alt(down)
+    H.modifiers.alt = down
+    H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", down and 1 or 0)
+end
+local pending, parked, secondary, primary = true, false, false, 0
+-- Hold the native fact request open until the matching callback below.
+local queue = ui.QueueStatLoads
+function ui:QueueStatLoads(items)
+    if pending and items and items[900002] then return end
+    return queue(self, items)
+end
+local original = rating.GetStorageComparison
+function rating:UnresolvedEquippedAdvice()
+    if pending then return {[900002] = true} end
+end
+function rating:GetStorageComparison(context, ...)
+    while pending do coroutine.yield() end
+    if context.spec == "Protection" then primary = primary + 1
+    else
+        while not secondary do parked = true; coroutine.yield() end
+    end
+    return original(self, context, ...)
+end
+local tip = GameTooltip
+H.modifiers.alt = true
+showNative(tip, "item:900003", "GetBagItem", {0, 1})
+frames(5)
+includes(tip, "Waiting for item data")
+excludes(tip, "best owned")
+pending = false
+addon:ScheduleItemTooltipRefresh(900002)
+frames(10)
+assert(parked and not tip.__bigBisListState.settled)
+includes(tip, "Damage best owned")
+includes(tip, "Blood Ritual Ring")
+alt(false)
+frames(4)
+includes(tip, "Damage best owned")
+excludes(tip, "Waiting for item data")
+excludes(tip, "Blood Ritual Ring")
+alt(true)
+frames(5)
+includes(tip, "Blood Ritual Ring")
+assert(primary == 1)
+secondary = true
+H.settle()
+oneSection(tip)
+includes(tip, "Retribution")
+''')
+
     def test_later_alt_uses_completed_primary_while_second_spec_is_parked(self):
         self.replay(r'''
 H.equipped[11], H.equipped[12] = 900001, 900002
@@ -156,6 +221,163 @@ compare(gear,scenario)
 gear[1],gear[17]=nil,nil
 compare(gear,scenario)
 assert(pieces[1].stats.stamina==1/3 and pieces[3].normalizedStats.defense==11)
+''')
+
+    def test_common_link_fields_and_variant_fallbacks_are_exact(self):
+        self.replay(r'''
+local original = rating.GetPublishedFacts
+function rating:GetPublishedFacts(key)
+    if key=="900001" then return {key=key} end
+    if key:match("^900001:") then return nil end
+    return original(self,key)
+end
+for _, enchant in ipairs({"", "132", "00123"}) do
+    for _, suffix in ipairs({":::::::::", "::1:::::::", "::11::1:28:99:::::", "::14::1:28:07:"}) do
+        local link="|Hitem:900001:"..enchant..":::::::60:1"..suffix.."|h[Ring]|h|r"
+        local key, stat, modifiers, rolled=rating:NormalizeLink(900001,link)
+        assert(key=="900001" and rolled==false, key)
+        assert(stat=="|Hitem:900001:0:0:0:0:0:::60:1"..suffix.."|h[Ring]|h|r",stat)
+        assert(#modifiers==6 and modifiers[2]==enchant and modifiers[6]=="")
+        assert(rating:GetOwnedCopyKey(900001,link)=="900001:"..(tonumber(enchant) or 0)..":0:0:0:0")
+    end
+end
+local function read(suffix) return rating:NormalizeLink(900001, "item:900001::::::::60:1"..suffix) end
+assert(read("::2:::::::")=="900001:0:0:2")
+assert(read("::11::1:28:0:::::")=="900001:0:0:11:0:1:28")
+assert(read("::1:1:14:::")=="900001:0:0:1:1:14")
+assert(read("::1:2:14")==nil)
+assert(rating:GetOwnedCopyKey(900001,"item:900001:100:23:34:45:56:-31:77")=="900001:-31:77:0:100:23:34:45:56")
+''')
+
+    def test_shared_steps_preserve_reserve_input_and_interrupted_consumer(self):
+        self.replay(r'''
+local job = rating:QueueWork(0,function() end)
+local clock, now = debugprofilestop, 10
+debugprofilestop=function() return now end
+job.comparisonPhase, job.started, job.stepReserveMs = "score", 10, .08
+job.deadline, job.frameDeadline, job.steps = 10.42, 10.42, 0
+local function nextStep()
+    local checkpoint = rating:GetWorkCheckpoint()
+    checkpoint(.09)
+    now=10.35
+    checkpoint(.10)
+    checkpoint(.11)
+    checkpoint(.12)
+    checkpoint(.13)
+    return "complete"
+end
+local owner = coroutine.create(nextStep)
+rating.work, rating.sharedComparisonThread = job, owner
+local function advance(want)
+    local ok, got = coroutine.resume(owner)
+    assert(ok and got==want,tostring(got))
+end
+-- The first check fits. The next request must yield with its original reserve.
+advance(.10)
+assert(job.steps==1 and job.progress==1)
+now, job.extendedComparison = 10, true
+rating.comparisonInputAt=GetTime()
+advance(.11)
+rating.comparisonInputAt=nil
+job.comparisonCallbackMs, job.comparisonOrdinaryBefore = .05, .38
+rating.comparisonFrame={ordinary=.5}
+advance(.12)
+-- A different owner resuming a shared calculation must see its own budget.
+local other=rating:QueueWork(0,function() end)
+other.comparisonPhase, other.started, other.stepReserveMs = "score", 10, .08
+other.deadline, other.frameDeadline, other.steps = 10.1, 10.1, 0
+rating.work=other
+advance(.13)
+assert(other.steps==0 and job.steps==1)
+advance("complete")
+rating.work, rating.sharedComparisonThread, debugprofilestop=nil,nil,clock
+''')
+
+    def test_prepared_pair_matches_full_effects_talents_sets_caps_and_fallbacks(self):
+        self.replay(r'''
+local s = addon.ForeverScoring
+local full = s.ScoreLoadout
+local function same(a,b)
+    if type(a) ~= "table" then assert(a==b, tostring(a).." vs "..tostring(b)); return end
+    assert(type(b) == "table")
+    for k,v in pairs(a) do same(v,b[k]) end
+    for k in pairs(b) do assert(a[k] ~= nil) end
+end
+local weights = {stamina=1.25, defense=2, hit_percent=9, armor=1, block_percent=3, frost_damage=7}
+local operations = {
+    {kind="scale",entry=1,stats={"stamina"},factors={.15}},
+    {kind="convert",entry=2,from_stat="stamina",stats={"defense"},factors={.13}},
+    {kind="add",entry=3,stats={"hit_percent"},factors={1},condition="shield"},
+    {kind="efficiency",entry=4,stats={"armor"},factors={.1},min_level=55},
+}
+local model = {shield_block=true, caps={hit_percent=6}, reference_ranks={[1]=1,[2]=1,[3]=1},
+    sets={{set_id=20,pieces=3,stats={stamina=17,defense=7}}},
+    effect_benchmark={index=1,magic=1,physical=1,role="tank"}}
+local ranks = {[1]=1,[2]=1,[3]=1,[4]=1}
+local function timed(id, lock)
+    return {kind="timed_stats", key="a"..id, label="test"..id, stats={defense=9, hit_percent=5},
+        rates={1}, uptimes={.2}, trigger=lock and "use" or "struck", use_lockout=lock}
+end
+local gear, rings, n = {}, {}, 0
+for i=1,18 do
+    gear[i]={id=i,stats={stamina=i/3,armor=i,hit_rating=i,block_value=i*2},shield=i==17,
+        set_id=(i==1 or i==7) and 20 or nil}
+end
+gear[13].effect_rules = {timed(13,20)}
+for i=1,6 do rings[i]={id=100+i,stats={stamina=9/i,hit_rating=11*i,defense_rating=i}} end
+rings[3].effect_rules={timed(3)}
+rings[4].set_id=20
+rings[5].unreadable_effects=true
+rings[6].effect_rules={timed(6,20)}
+local prefix = {[11]=true,[12]=true}
+local function compare(level, build, scenario, ops, currentWeights, breakdown)
+    local function run(fn,shared)
+        return {fn(gear,currentWeights or weights,ops or operations,build or ranks,scenario or model,1,level,
+            breakdown,nil,not breakdown,shared)}
+    end
+    same(run(s.ScoreLoadout,prefix),run(full,nil))
+    n=n+1
+end
+gear[11],gear[12]=rings[1],rings[2]
+compare(60)
+local records=assert(prefix.effects)
+local base=assert(records.left[false])
+assert(base.states and #base.states==1 and base.applied[13].test13)
+local pricing=assert(prefix.pricing)
+for left=0,#rings do
+    for right=0,#rings do
+        gear[11],gear[12]=rings[left],rings[right]
+        compare(60)
+        compare(60,nil,nil,nil,nil,true)
+    end
+end
+assert(prefix.pricing==pricing and prefix.effects==records and records.left[false]==base)
+assert(records.left[rings[3]] and records.right[rings[3]] and not records.left[rings[6]])
+gear[11],gear[12]=rings[1],rings[2]
+compare(53)
+compare(60,{[1]=1})
+compare(60,nil,{caps={hit_percent=2}})
+compare(60,nil,nil,nil,{defense=.5, armor=1})
+compare(60,nil,nil,{{kind="scale",entry=1,schools={"frost_damage"},stats={},factors={.2}}})
+assert(weights.frost_damage==7)
+local slot=gear[13]
+gear[13]=nil
+compare(60)
+gear[13]={id=33,stats={},effect_rules={timed(33)}}
+compare(60)
+gear[13],gear[17]=slot,nil
+compare(60)
+gear[16]={id=16,slot="Two Hand",stats={stamina=7},temporaryEnchant={seconds=3}}
+compare(60)
+prefix={[11]=true,[12]=true}
+compare(60)
+assert(prefix.effects==false)
+gear[16]={id=16,slot="Two Hand",stats={stamina=7}}
+gear[14]={id=14,stats={},effect_rules={timed(14,20)}}
+prefix={[11]=true,[12]=true}
+compare(60)
+assert(prefix.effects==false)
+assert(n==110)
 ''')
 
     def test_simultaneous_consumers_and_distinct_questions(self):
