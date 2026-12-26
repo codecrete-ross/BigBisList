@@ -691,6 +691,30 @@ print(count)
                 self.assertEqual(report["ordered_pairs_checked"], 4 if valid else 3)
                 self.assertEqual(report["invalid_ordered_pairs"], 0 if valid else 1)
 
+    def test_connected_wishlist_compare_requires_the_saved_helm_and_returns_to_its_exact_origin(self):
+        from tools.forever_regression import connected_destinations, connected_states
+
+        states = connected_states()
+        for filtered in "01":
+            empty, saved = "W" + filtered + "0", "W" + filtered + "1"
+            details, menu, compare = (pane + filtered + "1" for pane in "YMZ")
+            for action, target in (("inspect", details), ("compare", menu)):
+                self.assertIsNone(connected_destinations(empty)[action])
+                self.assertEqual(connected_destinations(saved)[action], target)
+            self.assertEqual(connected_destinations(details), {"back": saved, "compare": compare})
+            self.assertEqual(connected_destinations(menu), {"back": saved})
+            self.assertEqual(connected_destinations(compare), {"back": details})
+            for panel in "YMZ":
+                self.assertNotIn(panel + filtered + "0", states)
+                self.assertIn(panel + filtered + "1", states)
+        reached = {"L00"}
+        while True:
+            expanded = reached | {target for state in reached for target in connected_destinations(state).values() if target}
+            if reached == expanded:
+                break
+            reached = expanded
+        self.assertEqual(reached, set(states))
+
     def test_connected_settings_draws_keep_the_selected_section_across_workspaces(self):
         from tools.forever_regression import connected_destinations, verify_connected_sections
 
