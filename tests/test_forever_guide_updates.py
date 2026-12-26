@@ -183,6 +183,44 @@ class SemanticChanges(unittest.TestCase):
         newer["assertions"]["1"]["facts"][0]["name"] = "Beetle"
         self.assertTrue(change_notes(prior,newer))
 
+    def test_secondary_route_after_evidence_only_cycle(self):
+        import json
+        from tools import forever_publication as public
+        grant = dict(status="verified", phase="raid-1", method="quest", quest="First", sources=["a"])
+        item = dict(name="Ring", identity="verified", recommendation=False, quality="rare", slot="Ring",
+                    phase="raid-1", status="verified", routes=[grant, dict(grant, quest="Second")])
+        assertion = dict(name="Stone", slot="Other", quality="rare", sha256="a"*64,
+                         facts=[dict(method="drop", name="Spider")])
+        main = {"items":{"123":item}, "assertions":{"456":assertion}}
+        proof = deepcopy(main)
+        proof["items"]["123"]["routes"][1]["sources"] = ["b"]
+        proof["assertions"]["456"]["sha256"] = "b"*64
+        self.assertFalse(public.change_notes(main, proof))
+        changed = deepcopy(proof)
+        changed["items"]["123"]["routes"][1]["quest"] = "Third"
+        self.assertTrue(public.change_notes(proof, changed))
+        for field in ("unlock", "requirement"):
+            alternative = deepcopy(proof)
+            alternative["items"]["123"]["routes"][1][field] = "Attunement"
+            self.assertTrue(public.change_notes(proof, alternative))
+        missing = deepcopy(proof)
+        missing["items"]["123"]["routes"][1]["sources"] = []
+        self.assertTrue(public.change_notes(proof, missing))
+        changed["assertions"]["456"]["quality"] = "epic"
+        self.assertTrue(public.change_notes({"items":{}, "assertions":proof["assertions"]},
+                                            {"items":{}, "assertions":changed["assertions"]}))
+        snapshots = dict(main=main, proof=proof, changed=changed)
+        cycle = dict(base="proof", commit="changed")
+        with patch.object(release, "blob", side_effect=lambda root, rev, path: json.dumps(snapshots[rev]).encode()):
+            held = []
+            self.assertEqual(public.published_catalog(ROOT, "main", cycle, held), changed)
+            self.assertFalse(held)
+            item["routes"][1]["quest"] = "Conflicting edit"
+            result = public.published_catalog(ROOT, "main", cycle, held)
+            self.assertEqual([r["identity"] for r in held], ["123"])
+            self.assertEqual(result["items"]["123"], item)
+            self.assertEqual(result["assertions"], changed["assertions"])
+
     def test_unchanged_id_source_flows_through_collector_and_publication(self):
         import json
         from tools import forever_publication as public, forever_collector as collector
@@ -255,14 +293,16 @@ class SemanticChanges(unittest.TestCase):
     def test_replay_ready_and_submitted_checkpoints(self):
         from tools import forever_publication as daily
         commit, tag, head = "a"*40, "0.16.0", "b"*40
-        ready = dict(status="ready", tree="tree", base=head, cycle=commit, commit="c"*40)
+        ready = dict(status="ready", tree="tree", base=head, cycle=commit, commit="c"*40, version="0.16.1")
         submitted = dict(ready, status="submitted", number=1)
-        pr = dict(headRefOid=ready["commit"], state="OPEN", autoMergeRequest={"enabled":True})
+        pr = dict(headRefOid=ready["commit"], state="OPEN", autoMergeRequest={"enabled":True},
+                  headRefName=daily.weekly.DATA_BRANCH+"0.16.1-tree", baseRefName="main", isCrossRepository=False)
         for interrupted in (False, True):
             with (TemporaryDirectory() as temp,
                   patch.object(daily.weekly,"fetch_main",return_value=head),
                   patch.object(daily,"baseline",return_value=tag),
                   patch.object(daily,"controls",return_value={daily.BASELINE:tag,daily.SWITCH:"true"}),
+                  patch.object(daily,"public_check",return_value=True),
                   patch.object(daily.weekly,"gh_json",side_effect=[{"login":"tester"},pr]*2),
                   patch.object(daily.weekly,"submit",return_value=dict(submitted)) as submit):
                 directory = Path(temp)/"publication"

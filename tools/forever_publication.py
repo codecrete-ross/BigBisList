@@ -6,9 +6,12 @@ from pathlib import Path
 import re
 import sys
 
+from bs4 import BeautifulSoup
+
 from tools import forever_release as release, forever_weekly as weekly
 from tools import forever_guide_updates as updates
 from tools.forever_discovery import CATALOG, Capture, save, search_index
+from tools.forever_raid_progression import projected_routes
 from tools.project import load_json, write_text
 
 REPO = "codecrete-ross/BigBisList"
@@ -20,6 +23,21 @@ FILES = "https://www.curseforge.com/wow/addons/big-bis-list/files/all"
 def controls(root):
     rows = weekly.gh_json(root, "variable", "list", "--repo", REPO, "--json", "name,value")
     return {r["name"]: r["value"] for r in rows if r["name"] in {BASELINE, SWITCH}}
+
+
+def public_check(root, sha, event, ref):
+    """Only the latest matching public workflow can authorize the next step."""
+    runs = weekly.gh_json(root, "run", "list", "--repo", REPO, "--workflow", "release-check.yml",
+                          "--event", event, "--commit", sha, "--json", "headSha,headBranch,conclusion")
+    for row in runs:
+        if row["headSha"] != sha or row["headBranch"] != ref:
+            continue
+        if not row["conclusion"]:
+            return False
+        if row["conclusion"] != "success":
+            raise ValueError(f"Public release check for {ref} at {sha}: {row['conclusion']}")
+        return True
+    return False
 
 
 def qualified(root, main, tag):
@@ -35,10 +53,7 @@ def qualified(root, main, tag):
     if info["body"].strip() != release.blob(root, sha, "RELEASE_NOTES.md").decode().strip():
         return False
     # Tag pushes always select the public profile. A development dispatch cannot authorize this.
-    runs = weekly.gh_json(root, "run", "list", "--repo", REPO, "--workflow", "release-check.yml",
-                          "--event", "push", "--commit", sha, "--json", "headSha,headBranch,conclusion")
-    return any(row["headSha"] == sha and row["headBranch"] == tag and row["conclusion"] == "success"
-               for row in runs)
+    return public_check(root, sha, "push", tag)
 
 
 def baseline(root, directory, main):
@@ -59,9 +74,12 @@ def baseline(root, directory, main):
     current = controls(root)
     if current or marker.exists():
         if not marker.exists():
-            save(marker, {"mode": "existing"})
-
-        if current.get(BASELINE) != tag or current.get(SWITCH) != "true" or not qualified(root, main, tag):
+            save(marker, {"mode": "existing", "tag": tag, "commit": accepted["commit"]})
+        activation = load_json(marker)
+        # A crash after the second remote write still needs operator review.
+        if (activation.get("mode") not in ("existing", "enabled")
+                or activation.get("tag") != tag or activation.get("commit") != accepted["commit"]
+                or current.get(BASELINE) != tag or current.get(SWITCH) != "true" or not qualified(root, main, tag)):
             return None
         return tag
     if weekly.newest_tag(root,main) != tag or not qualified(root, main, tag) or main != release.tag_commit(root, tag):
@@ -80,11 +98,29 @@ def baseline(root, directory, main):
     return tag
 
 
+def catalog_value(field, key, row):
+    """Compare the same player inputs across published, parent and proposed data."""
+    if row is None:
+        return None
+    if field == "assertions":
+        return row["name"], row.get("slot"), row.get("quality"), row["facts"]
+    record = search_index({"items": {key: row}}).get(key)
+    return row["name"], row["status"], row["phase"], record, list(projected_routes(row))
+
+
+def acquisition_values(doc):
+    assertions = {key: catalog_value("assertions", key, row) for key, row in doc.get("assertions", {}).items()}
+    routes = {}
+    for key, row in doc["items"].items():
+        paths = list(projected_routes(row))
+        if paths:
+            routes[key] = paths
+    return assertions, routes
+
+
 def change_notes(before, after):
     left, right = search_index(before), search_index(after)
-    def sources(doc):
-        return {k:(r["name"],r["facts"]) for k,r in doc.get("assertions",{}).items()}
-    changes = ["Updated Forever acquisition sources."] if sources(before) != sources(after) else []
+    changes = ["Updated Forever acquisition sources."] if acquisition_values(before) != acquisition_values(after) else []
     if left == right:
         return changes
     if set(left) - set(right):
@@ -178,12 +214,14 @@ def published_catalog(root, main, cycle, held):
     for field in ("items","assertions"):
         old = before.get(field,{})
         for identity, row in after.get(field,{}).items():
-            if old.get(identity)==row:
+            if old.get(identity) == row:
                 continue
-            live = current.setdefault(field,{}).get(identity)
-            if live == row:
+            parent = catalog_value(field, identity, old.get(identity))
+            proposed = catalog_value(field, identity, row)
+            live = catalog_value(field, identity, current.setdefault(field, {}).get(identity))
+            if parent == proposed or live == proposed:
                 continue
-            if live != old.get(identity):
+            if live != parent:
                 held.append(dict(identity=identity,reason="published discovery advanced",
                                  retry="next collection after reconciliation"))
                 continue
@@ -286,6 +324,54 @@ def prepare(root, directory, main, tag, cycle, day):
     return {**receipt, "base": main, "status": "ready", "tree": weekly.git_text(path, "rev-parse", "HEAD^{tree}")}
 
 
+def ingestion(directory, version, notes):
+    """Require the project file and its actual changelog. Unknown markup stays pending."""
+    if not release.VERSION.fullmatch(version):
+        raise ValueError("Invalid published version")
+    capture = Capture(directory, True)
+    raw, listing = capture.get("curseforge", FILES)
+    links = BeautifulSoup(raw, "html.parser").select("a[href]")
+    filename = f"BigBiSList-{version}.zip"
+    ids = set()
+    for link in links:
+        match = re.fullmatch(r"(?:https://www\.curseforge\.com)?/wow/addons/big-bis-list/files/([1-9]\d*)", link["href"])
+        if match and (filename in link.stripped_strings or link.get("title") == filename):
+            ids.add(match[1])
+    if len(ids) != 1:
+        return None
+    identifier = ids.pop()
+    raw, file = capture.get("file-" + identifier, FILES.removesuffix("all") + identifier)
+    detail = BeautifulSoup(raw, "html.parser")
+    if filename not in detail.stripped_strings:
+        return None
+    # Compare section dates and bullet text in order, excluding site navigation.
+    def plain(text):
+        return " ".join(text.replace("`", "").split())
+
+    expected = []
+    for line in notes.splitlines():
+        if line.startswith("## "):
+            expected.append((plain(line[3:]), []))
+        elif expected and line.startswith("- "):
+            expected[-1][1].append(plain(line[2:]))
+    if not expected or not expected[0][0].startswith(version + " - "):
+        return None
+    actual = []
+    section = None
+    for tag in detail.find_all(["h1", "h2", "h3", "li"]):
+        text = plain(tag.get_text())
+        if tag.name == "li":
+            if section is not None:
+                section.append(text)
+        elif re.fullmatch(r"\d+\.\d+\.\d+ - \d{4}-\d{2}-\d{2}", text):
+            section = []
+            actual.append((text, section))
+        else:
+            section = None
+    if actual == expected and all(lines for _, lines in actual):
+        return {"file_id": identifier, "listing": listing, "file": file}
+
+
 def run(root: Path, state: Path, day, *, revision=None):
     directory = state / "publication"
     main = weekly.fetch_main(root)
@@ -358,9 +444,16 @@ def run(root: Path, state: Path, day, *, revision=None):
             return receipt
         checkpoint(receipt)
     if receipt["status"] == "submitted":
-        pr = weekly.gh_json(root, "pr", "view", str(receipt["number"]), "--json", "state,mergeCommit,headRefOid,autoMergeRequest")
-        if pr["headRefOid"] != receipt["commit"] or pr["state"] == "CLOSED":
+        pr = weekly.gh_json(root, "pr", "view", str(receipt["number"]), "--json",
+                            "state,mergeCommit,headRefOid,headRefName,baseRefName,isCrossRepository,autoMergeRequest")
+        if not enabled():
+            return {"status": "disabled"}
+        branch = weekly.DATA_BRANCH + receipt["version"] + "-" + receipt["tree"][:12]
+        if (pr["headRefOid"] != receipt["commit"] or pr["state"] not in ("OPEN", "MERGED")
+                or pr["baseRefName"] != "main" or pr["headRefName"] != branch or pr["isCrossRepository"]):
             raise ValueError("Public PR was changed or closed")
+        if not public_check(root, receipt["commit"], "pull_request", branch):
+            return receipt
         if pr["state"] != "MERGED":
             # A restart may occur after the PR checkpoint, before auto-merge was requested.
             if pr["state"] == "OPEN" and not pr.get("autoMergeRequest"):
@@ -386,16 +479,17 @@ def run(root: Path, state: Path, day, *, revision=None):
         # Only the queue owns cycle and held. All merge evidence, including the
         # exact PR and artifact digest, must agree with the journal read by publish.
         expected = {k: v for k, v in receipt.items() if k not in ("cycle", "held")}
-        receipt = weekly.publish(root, directory, tag, expected=expected, enabled=enabled)
+        receipt = weekly.publish(root, directory, tag, expected=expected, enabled=enabled,
+                                 tag_ready=lambda sha, version: public_check(root, sha, "push", version))
         if receipt["status"] == "disabled":
             return receipt
         checkpoint(receipt)
     if receipt["status"] == "published":
         from tempfile import mkdtemp
         capture = Path(mkdtemp(prefix="ingestion-",dir=directory))
-        raw, proof = Capture(capture, True).get("curseforge", FILES)
-        filename = rb'BigBiSList[-_ ]' + re.escape(receipt["version"].encode()) + rb'\.zip'
-        if re.search(rb'(?<![\w.-])' + filename + rb'(?![\w.-])', raw):
+        notes = release.blob(root, weekly.checked_sha(receipt["commit"]), "RELEASE_NOTES.md").decode()
+        proof = ingestion(capture, receipt["version"], notes)
+        if proof:
             receipt.update(status="ingested", ingestion=proof)
             checkpoint(receipt)
             if cycle_id:

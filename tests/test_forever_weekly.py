@@ -83,6 +83,7 @@ class WeeklyReleaseTests(unittest.TestCase):
             "checks": dict.fromkeys(forever.LIVE_ACCEPTANCE_CHECKS, True),
             "performance": {"startup_ms": 12, "first_open_ms": 17},
         }))
+        self.write(release.CANONICAL + "discovery.json", json.dumps({"items": {}}))
         self.base = self.commit("First live-tested release")
         release.git(self.root, "tag", "0.15.0")
 
@@ -103,7 +104,7 @@ class WeeklyReleaseTests(unittest.TestCase):
         self.write("README.md", release.with_readme_version(release.blob(self.root, parent, "README.md").decode(), previous, version))
         history = release.blob(self.root, parent, "CHANGELOG.md").decode().removeprefix("# Changelog\n\n")
         self.write("CHANGELOG.md", f"# Changelog\n\n## {version} - 2026-11-18\n\n- Updated Forever gear.\n\n{history}")
-        self.write("RELEASE_NOTES.md", f"Verified notes for {version}\n")
+        self.write("RELEASE_NOTES.md", f"## {version} - 2026-11-18\n\n- Updated Forever gear.\n")
         self.write(release.PAYLOAD, f'return {{ "{version}" }}\n')
         self.write(release.GUIDE_PAYLOAD, f'return {{ "{version}" }}\n')
         self.write(release.CANONICAL + "items.json", '{"items": []}\n')
@@ -455,6 +456,25 @@ class WeeklyReleaseTests(unittest.TestCase):
         self.write("assets/icon.tga", "changed icon")
         self.assertNotEqual(forever.release_artifact_digest(self.root), accepted["artifact_digest"])
 
+    def test_exact_public_check_rejects_wrong_branch_head_and_newer_failure(self):
+        from tools import forever_publication as daily
+        for event, ref in (("pull_request", "data-branch"), ("push", "0.15.1")):
+            good = dict(headSha=self.base, headBranch=ref, conclusion="success")
+            with patch.object(weekly, "gh_json") as runs:
+                for stale in ([], [dict(good, headBranch="other")], [dict(good, headSha="f"*40)],
+                              [dict(good, conclusion=""), good]):
+                    runs.return_value = stale
+                    self.assertFalse(daily.public_check(self.root, self.base, event, ref))
+                runs.return_value = [dict(good, conclusion="failure"), good]
+                with self.assertRaisesRegex(ValueError, "failure"):
+                    daily.public_check(self.root, self.base, event, ref)
+                runs.return_value = [good]
+                self.assertTrue(daily.public_check(self.root, self.base, event, ref))
+                args = runs.call_args.args
+                self.assertEqual(args[args.index("--workflow") + 1], "release-check.yml")
+                self.assertEqual(args[args.index("--event") + 1], event)
+                self.assertEqual(args[args.index("--commit") + 1], self.base)
+
     def test_daily_activation_isolated_and_disable_is_sticky(self):
         from unittest.mock import patch
         from tools import forever_publication as daily
@@ -479,6 +499,14 @@ class WeeklyReleaseTests(unittest.TestCase):
                        ingestion_sha256="b"*64))
             self.assertEqual(daily.baseline(self.root, state, self.base), "0.15.0")
             self.assertEqual(switches[daily.SWITCH], "true")
+            marker = state / "activation.json"
+            enabled = daily.load_json(marker)
+            self.assertEqual(daily.baseline(self.root, state, self.base), "0.15.0")
+            for invalid in (dict(enabled, mode="initializing"), dict(enabled, mode="unknown"),
+                            dict(enabled, tag="0.14.0"), dict(enabled, commit="0" * 40)):
+                daily.save(marker, invalid)
+                self.assertIsNone(daily.baseline(self.root, state, self.base))
+            daily.save(marker, enabled)
             switches[daily.SWITCH] = "false"
             self.assertIsNone(daily.baseline(self.root, state, self.base))
             switches.clear()
@@ -512,7 +540,8 @@ class WeeklyReleaseTests(unittest.TestCase):
         directory = state / "publication"
         daily.save(directory / "active.json", ready)
         daily.save(directory / "weekly.json", ready)
-        pr = dict(number=3, headRefOid=commit, url="review/3", state="OPEN")
+        branch = weekly.DATA_BRANCH + ready["version"] + "-" + tree[:12]
+        pr = dict(number=3, headRefOid=commit, url="review/3", state="OPEN", headRefName=branch, baseRefName="main", isCrossRepository=False)
         settings = {daily.BASELINE: tag, daily.SWITCH: "true"}
 
         def query(root, *args):
@@ -533,8 +562,8 @@ class WeeklyReleaseTests(unittest.TestCase):
             for expected_branch, expected_pr in ((False, False), (True, False), (True, True)):
                 controls.side_effect = [settings] * (1 + int(expected_branch)) + [{}]
                 self.assertEqual(daily.run(self.root, state, "2026-12-23", revision=cycle)["status"], "disabled")
-                branch = weekly.git_text(self.root, "ls-remote", "--heads", "origin", weekly.DATA_BRANCH + "*")
-                self.assertEqual(bool(branch), expected_branch)
+                remote_head = weekly.git_text(self.root, "ls-remote", "--heads", "origin", weekly.DATA_BRANCH + "*")
+                self.assertEqual(bool(remote_head), expected_branch)
                 self.assertEqual(daily.load_json(directory / "active.json"), ready)
                 self.assertEqual(daily.load_json(directory / "weekly.json")["status"],
                                  "submitted" if expected_pr else "ready")
@@ -542,7 +571,13 @@ class WeeklyReleaseTests(unittest.TestCase):
             self.assertEqual(writer.call_args.args[1:4], ("gh", "pr", "create"))
             controls.side_effect = None
             controls.return_value = settings
-            resumed = daily.run(self.root, state, "2026-12-24", revision=cycle)
+            with patch.object(daily, "public_check", return_value=False) as check:
+                waiting = daily.run(self.root, state, "2026-12-24", revision=cycle)
+                self.assertEqual(waiting["status"], "submitted")
+                self.assertEqual(writer.call_count, 1)
+                check.assert_called_once_with(self.root, commit, "pull_request", branch)
+                check.return_value = True
+                resumed = daily.run(self.root, state, "2026-12-24", revision=cycle)
             self.assertEqual(resumed["status"], "submitted")
             self.assertEqual(resumed["number"], 3)
             self.assertEqual(writer.call_count, 2)
@@ -595,6 +630,28 @@ class WeeklyReleaseTests(unittest.TestCase):
             announce.assert_not_called()
             self.assertEqual(daily.load_json(directory / "active.json"), active)
 
+    def test_ingestion_requires_matching_project_file_and_current_minor_notes(self):
+        from tools import forever_publication as daily
+        version = "0.15.1"
+        listing = b'<a href="/wow/addons/big-bis-list/files/17">BigBiSList-0.15.1.zip</a>'
+        file = (b'<div>BigBiSList-0.15.1.zip</div><h2>0.15.1 - 2026-11-18</h2><ul><li>New gear</li></ul>'
+                b'<h2>0.15.0 - 2026-11-17</h2><ul><li>Old gear</li></ul>')
+        notes = "## 0.15.1 - 2026-11-18\n- New gear\n## 0.15.0 - 2026-11-17\n- Old gear"
+        with patch.object(daily.Capture, "get") as get:
+            for invalid in (b'file="BigBiSList-0.15.1.zip"', listing.replace(b"big-bis-list", b"other"),
+                            listing.replace(b"17", b"17?next=2"), listing.replace(b".zip", b".zip.old")):
+                get.side_effect = [(invalid, {})]
+                self.assertIsNone(daily.ingestion(self.root, version, notes))
+            for invalid in (file.replace(b"New gear", b"Missing"), file.replace(b"0.15.0", b"0.14.0"),
+                            file.replace(b".zip", b".zip.old"), file+b"<h2>0.14.1 - 2026-10-24</h2>"):
+                get.side_effect = [(listing, {}), (invalid, {})]
+                self.assertIsNone(daily.ingestion(self.root, version, notes))
+            get.side_effect = [(listing, {"sha256": "list"}), (file, {"sha256": "detail"})]
+            result = daily.ingestion(self.root, version, notes)
+            self.assertEqual(result["file_id"], "17")
+            self.assertEqual(result["file"]["sha256"], "detail")
+            self.assertEqual(get.call_args.args[-1], daily.FILES.removesuffix("all")+"17")
+
     def test_daily_disable_between_tag_and_announcement_preserves_verified_cycle(self):
         from tools import forever_publication as daily
         commit = self.data_patch()
@@ -625,11 +682,20 @@ class WeeklyReleaseTests(unittest.TestCase):
               patch.object(weekly, "gh_json", return_value={"login": "tester"}),
               patch.object(weekly, "newest_tag", return_value=verified["version"]),
               patch.object(weekly, "git_text", return_value=commit),
+              patch.object(daily, "public_check", return_value=False) as tag_check,
               patch.object(weekly, "published", side_effect=published) as lookup,
               patch.object(weekly, "command", side_effect=announce) as writer,
               patch.object(daily.Capture, "get", side_effect=[
                   (b"OtherBigBiSList-0.15.1.zip BigBiSList-0.15.1.zip.old", {}),
-                  (b'file="BigBiSList-0.15.1.zip"', {"sha256": "proof"})]) as observe):
+                  (b'<a href="/wow/addons/big-bis-list/files/17">BigBiSList-0.15.1.zip</a>', {"sha256": "list"}),
+                  (b'<div>BigBiSList-0.15.1.zip</div><h2>0.15.1 - 2026-11-18</h2><li>Updated Forever gear.</li>',
+                   {"sha256": "proof"})]) as observe):
+            self.assertEqual(daily.run(self.root, state, "2026-12-23", revision=cycle)["status"], "verified")
+            tag_check.assert_called_once_with(self.root, commit, "push", verified["version"])
+            writer.assert_not_called()
+            observe.assert_not_called()
+            self.assertEqual(daily.load_json(directory / "active.json"), active)
+            tag_check.return_value = True
             self.assertEqual(daily.run(self.root, state, "2026-12-23", revision=cycle)["status"], "disabled")
             writer.assert_not_called()
             observe.assert_not_called()
@@ -639,11 +705,11 @@ class WeeklyReleaseTests(unittest.TestCase):
             for status in ("published", "ingested", "unchanged"):
                 self.assertEqual(daily.run(self.root, state, "2026-12-24", revision=cycle)["status"], status)
             self.assertEqual(writer.call_count, 1)
-            self.assertEqual(observe.call_count, 2)
+            self.assertEqual(observe.call_count, 3)
             completed = daily.load_json(directory / "queue" / cycle / "complete.json")
             self.assertEqual(completed["cycle"], cycle)
             self.assertEqual(completed["held"], active["held"])
-            self.assertEqual(completed["ingestion"], {"sha256": "proof"})
+            self.assertEqual(completed["ingestion"]["file"], {"sha256": "proof"})
 
     def test_daily_disable_before_resuming_auto_merge(self):
         from tools import forever_publication as daily
@@ -677,18 +743,20 @@ class WeeklyReleaseTests(unittest.TestCase):
         directory = state / "publication"
         active = directory / "active.json"
         commit = self.data_patch()
-        receipt = dict(status="submitted", number=4, commit=commit,
+        receipt = dict(status="submitted", number=4, commit=commit, version="0.15.1",
                        tree=weekly.git_text(self.root, "rev-parse", "HEAD^{tree}"))
         save(active, receipt)
-        merge = {"state": "MERGED", "headRefOid": commit, "mergeCommit": {"oid": commit}}
+        merge = {"state": "MERGED", "headRefOid": commit, "mergeCommit": {"oid": commit},
+                 "headRefName": weekly.DATA_BRANCH + "0.15.1-" + receipt["tree"][:12], "baseRefName": "main", "isCrossRepository": False}
         with (patch.object(weekly, "fetch_main", return_value=commit),
               patch.object(daily, "baseline", return_value="0.15.0"),
               patch.object(daily, "controls", return_value={daily.BASELINE: "0.15.0", daily.SWITCH: "true"}),
               patch.object(weekly, "gh_json", side_effect=lambda root, *args: {"login": "tester"} if args[0]=="api" else merge),
+              patch.object(daily, "public_check", return_value=True),
               patch.object(weekly, "verify_merge", return_value=dict(status="verified", commit=commit)) as verify,
               patch.object(weekly, "publish", side_effect=[ValueError("interruption"),
-                           dict(status="published", version="0.15.1")]) as publish,
-              patch.object(daily.Capture, "get", return_value=(b"BigBiSList-0.15.1.zip", {"sha256": "proof"}))):
+                           dict(status="published", version="0.15.1", commit=commit)]) as publish,
+              patch.object(daily, "ingestion", return_value={"file_id": "17"})):
             with self.assertRaisesRegex(ValueError, "interruption"):
                 daily.run(self.root, state, "2026-12-13")
             self.assertEqual(json.loads(active.read_text())["status"], "verified")
@@ -696,6 +764,129 @@ class WeeklyReleaseTests(unittest.TestCase):
             self.assertEqual(result["status"], "ingested")
             verify.assert_called_once()
             self.assertEqual(publish.call_count, 2)
+
+    def test_two_frozen_cycles_resume_one_release_each_in_a_local_repository(self):
+        """Use real Git trees, tags and journals. Simulate external providers and qualification."""
+        import os
+        from tools import forever_publication as daily
+        from tools.generate_release_notes import parse_changelog, render_release_notes
+        state = self.root / ".git" / "collector"
+        remote = self.root / ".git" / "offline.git"
+        self.enterContext(patch.dict(os.environ, GIT_ALLOW_PROTOCOL="file"))
+        release.git(self.root, "init", "--bare", str(remote))
+        release.git(self.root, "remote", "add", "origin", str(remote))
+        release.git(self.root, "push", "origin", self.base + ":refs/heads/main")
+        directory = state / "publication"
+        tag = "0.15.0"
+        daily.save(directory / "first-launch.json", {"tag": tag})
+        previous = self.base
+        route = dict(status="verified", phase="raid-1", method="quest", quest="First", sources=["fixture"])
+        for quest in ("Second", "Third"):
+            row = dict(name="Ring", identity="verified", recommendation=False, quality="rare", slot="Ring",
+                       phase="raid-1", status="verified", routes=[route, dict(route, quest=quest)])
+            self.write(daily.CATALOG, json.dumps({"items": {"123": row}}))
+            revision = self.commit("Change the alternate quest")
+            daily.freeze_cycle(self.root, directory, previous, revision, [])
+            previous = revision
+
+        tags = {tag: dict(isDraft=False, tagName=tag, body="Initial notes")}
+        pulls, merges, gates, announced = {}, [], [], []
+        active = {}
+        checks = set()
+
+        def query(root, *args):
+            if args == ("api", "user"):
+                return {"login": "tester"}
+            if args[0] == "api":
+                return pulls[int(args[1].split("/")[-1])]
+            if args[:2] == ("run", "list"):
+                sha = args[args.index("--commit") + 1]
+                event = args[args.index("--event") + 1]
+                if (sha, event) not in checks:
+                    return []
+                return [dict(headSha=sha, conclusion="success", headBranch=(
+                    active["headRefName"] if event == "pull_request" else active["version"]))]
+            if args[:2] == ("pr", "list"):
+                return []
+            self.assertEqual(args[:2], ("pr", "view"))
+            return active
+
+        def simulate(root, *args, **kwargs):
+            if "tools.generate_lua" in args:
+                catalog = daily.load_json(root / daily.CATALOG)
+                quest = catalog["items"]["123"]["routes"][1]["quest"]
+                (root / release.PAYLOAD).write_text(f'return "{quest}"\n', encoding="utf8")
+            elif "tools.generate_release_notes" in args:
+                history = parse_changelog((root / "CHANGELOG.md").read_text(encoding="utf8"))
+                notes = render_release_notes(history, args[-1])
+                (root / "RELEASE_NOTES.md").write_text(notes, encoding="utf8")
+            elif args[:3] == ("gh", "pr", "create"):
+                branch = args[args.index("--head") + 1]
+                head = weekly.git_text(root, "ls-remote", "--heads", "origin", branch).split()[0]
+                active.clear()
+                active.update(number=len(pulls)+1, url="fixture", state="OPEN", headRefOid=head,
+                              headRefName=branch, baseRefName="main", isCrossRepository=False,
+                              version=branch.removeprefix(weekly.DATA_BRANCH).split("-")[0])
+            elif args[:3] == ("gh", "pr", "merge"):
+                head = active["headRefOid"]
+                self.assertIn((head, "pull_request"), checks)
+                self.assertEqual(args[-1], head)
+                # A squash has a new commit ID and the exact tested tree.
+                merge = weekly.git_text(root, *weekly.BOT, "commit-tree", head+"^{tree}",
+                                        "-p", weekly.fetch_main(root), "-m", "Reviewed fixture")
+                release.git(root, "push", "origin", merge + ":refs/heads/main")
+                active.update(state="MERGED", mergeCommit=dict(oid=merge))
+                pulls[active["number"]] = dict(number=active["number"], merged_at="fixture",
+                    merge_commit_sha=merge, base=dict(ref="main"),
+                    head=dict(ref=active["headRefName"], repo=dict(full_name=daily.REPO)), user=dict(login="tester"))
+                merges.append(merge)
+            elif args[:3] == ("gh", "release", "create"):
+                version = args[3]
+                self.assertIn((merges[-1], "push"), checks)
+                self.assertNotIn(version, tags)
+                tags[version] = dict(isDraft=False, tagName=version, body=Path(args[-1]).read_text(encoding="utf8"))
+                announced.append(version)
+                if len(announced) == 1:
+                    raise OSError("lost acknowledgement")
+            else:
+                self.fail(f"Unexpected operation {args!r}")
+
+        def gate(root, version, baseline, log):
+            self.assertEqual(release.git(root, "status", "--porcelain"), b"")
+            self.assertEqual(baseline, tag)
+            gates.append((release.commit_id(root, "HEAD"), version))
+
+        def run():
+            return daily.run(self.root, state, "2026-11-19", revision=revision)["status"]
+
+        with (patch.object(daily, "baseline", return_value=tag),
+              patch.object(daily, "controls", return_value={daily.BASELINE: tag, daily.SWITCH: "true"}),
+              patch.object(weekly, "gh_json", side_effect=query),
+              patch.object(weekly, "published", side_effect=lambda root, version: tags.get(version)),
+              patch.object(weekly, "command", side_effect=simulate),
+              patch.object(weekly, "winner_gate", return_value={"ok": True}),
+              patch.object(weekly, "run_gate", side_effect=gate),
+              patch.object(daily, "ingestion", return_value={"file_id": "fixture"})):
+            for i, quest in enumerate(("Second", "Third"), 1):
+                version = f"0.15.{i}"
+                self.assertEqual(run(), "submitted")
+                self.assertEqual(len(merges), i-1)
+                head = active["headRefOid"]
+                checks.add((head, "pull_request"))
+                self.assertEqual(run(), "submitted")
+                self.assertEqual(run(), "verified")
+                self.assertEqual(gates[-2:], [(head, version), (merges[-1], version)])
+                self.assertEqual(release.tag_commit(self.root, version), merges[-1])
+                self.assertIn(quest.encode(), release.blob(self.root, merges[-1], release.PAYLOAD))
+                checks.add((merges[-1], "push"))
+                if i == 1:
+                    with self.assertRaisesRegex(OSError, "lost acknowledgement"):
+                        run()
+                self.assertEqual(run(), "followup" if i == 1 else "ingested")
+            self.assertEqual(run(), "unchanged")
+            self.assertEqual(announced, ["0.15.1", "0.15.2"])
+            self.assertEqual(len(merges), 2)
+            self.assertEqual(len(gates), 4)
 
     def test_publication_control_query_uses_supported_arguments(self):
         from unittest.mock import patch

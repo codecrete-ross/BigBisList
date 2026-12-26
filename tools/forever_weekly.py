@@ -639,6 +639,10 @@ def submit(root: Path, state: Path, baseline: str, today: str, author: str, *,
         json_file(receipt_path, submitted)
     if enabled is not None and not enabled():
         return {"status": "disabled"}
+    if not reprepare:
+        # The collector journals the head before checking the matching public
+        # workflow. Its resume path owns the single auto-merge request.
+        return submitted
     command(root, "gh", "pr", "merge", str(pr["number"]), "--auto", "--squash", "--match-head-commit", commit)
     return submitted
 
@@ -680,7 +684,7 @@ def verify_merge(root: Path, state: Path, commit: str, baseline: str, repository
     return {**result, "status": "verified", "pr": pull["number"]}
 
 
-def publish(root: Path, state: Path, baseline: str, *, expected=None, enabled=None) -> dict:
+def publish(root: Path, state: Path, baseline: str, *, expected=None, enabled=None, tag_ready=None) -> dict:
     receipt = load_json(state / "publish.json")
     if expected is not None and receipt != expected:
         raise ValueError("Publication journal disagrees with the verified merge")
@@ -716,6 +720,9 @@ def publish(root: Path, state: Path, baseline: str, *, expected=None, enabled=No
         if enabled is not None and not enabled():
             return {"status": "disabled"}
         release.git(root, *GIT_AUTH, "push", "origin", f"{ref}:{ref}")
+    if tag_ready is not None and not tag_ready(sha, version):
+        # Keep the verified journal while the public tag workflow is running.
+        return receipt
     notes = release.blob(root, sha, "RELEASE_NOTES.md").decode()
     existing = published(root, version)
     if existing is None:

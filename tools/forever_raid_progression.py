@@ -3,6 +3,24 @@ from tools.forever_discovery import safe_name
 from tools.project import ROOT, load_json
 
 
+def projected_routes(row):
+    """The complete ordered route list seen by the player, including grant status."""
+    if row["status"] not in ("verified", "provisional") or row["phase"] not in ("raid-1", "pre-raid"):
+        return
+    for route in row["routes"]:
+        # Carry-forward must be supported for the selected tier explicitly.
+        earlier = route["phase"] == "pre-raid" and "raid-1" in route.get("verified_through", [])
+        if not (earlier or route["phase"] == "raid-1") or route["status"] not in ("verified", "provisional"):
+            continue
+        verified = row["status"] == route["status"] == "verified" and bool(route.get("sources"))
+        if earlier and not verified:
+            continue
+        facts = {field: safe_name(str(route[field])) for field in
+                 ("activity", "encounter", "method", "quest", "reputation", "recipe", "unlock", "requirement")
+                 if route.get(field)}
+        yield dict(facts, verified=verified, new=not earlier and row["phase"] == "raid-1")
+
+
 def compile_progression(catalog, review):
     evidence = load_json(ROOT / review["client_file"])
     if evidence["phase"] != "raid-1" or evidence["unresolved"] or any(
@@ -29,20 +47,10 @@ def compile_progression(catalog, review):
             for field in ("required_level", "starts_quest", "skill", "skill_rank", "faction_id", "standing"):
                 if item.get(field):
                     requirements[field] = item[field]
-        for route in row["routes"]:
-            # Carry-forward must be supported for the selected tier explicitly.
-            earlier = route["phase"] == "pre-raid" and "raid-1" in route.get("verified_through", [])
-            if not (earlier or route["phase"] == "raid-1") or route["status"] not in ("verified", "provisional"):
-                continue
-            verified = row["status"] == route["status"] == "verified" and bool(route.get("sources"))
-            if verified:
+        for projected in projected_routes(row):
+            if projected["verified"]:
                 confirmed.add(key)
-            if earlier and not verified:
-                continue
-            facts = {field: safe_name(str(route[field])) for field in
-                     ("activity", "encounter", "method", "quest", "reputation", "recipe", "unlock", "requirement")
-                     if route.get(field)}
-            routes.setdefault(key, []).append(dict(facts, verified=verified, new=not earlier and row["phase"] == "raid-1"))
+            routes.setdefault(key, []).append(projected)
         if key in review["tokens"]:
             token = review["tokens"][key]
             tokens[key] = dict(classes=[safe_name(c) for c in token["classes"]], quest=safe_name(token["quest"]))
