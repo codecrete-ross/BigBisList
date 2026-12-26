@@ -199,6 +199,12 @@ within its ordinary request cap. It also checks missing materials, formulas,
 consumables, tokens and gear. Already registered snapshots retain their
 regular refresh path. New observations cannot authorize scoring or access.
 
+Use the `missing_inventory_leads` section of the reconciliation report to
+review the five inventories outside complete coverage. Match both client
+exports, exact guide item and armor, required level, class, race, faction
+and an applicable reviewed route. A lead cannot establish a complete
+inventory or promote a recommendation. Keep cells with no leads open.
+
 The 1,418 newly pending IDs retain their earlier candidate digests.
 Of these, 1,360 were outside the previous gap ranges and 58 had verified
 routes. Compare the two exports' item classes and subclasses, then apply
@@ -301,6 +307,38 @@ ordinals intact. Keep the prior saved page and tooltip advice only across
 a verified equivalent Guide build. The full catalog and all nine class
 sections must agree. An unrecognized generation must miss the cache.
 
-The installed visual review remains open. No replacement, including a
-data-only update, can proceed until the player has reviewed and approved
-the final populated comparison. Release and gameplay checks remain separate.
+## Work after Review 10
+
+The [Review 10 decision](adr/2026-12-23-complete-plan-handoffs-and-visual-review.md#review-10-installation-decision)
+covered the installed `15b49a4e` build once. It does not authorize any further
+installation, data-only update, release or activation. Keep the player’s
+gameplay results tied to the tested digest. Show any material visual changes
+again before requesting a replacement.
+
+For saved views, measure the first load of the inherited page and a second
+load with its newly written display projection separately. Check the same
+filters, physical copies, scroll position and item order. Report first
+correct content, repeated scores, completed persistence and idle work
+independently. Use the ordinary frame ledger alongside adaptive allowances.
+
+For equipment switches, keep both the standard and captured inventories.
+A still-unavailable storage item can prevent saving an entire group's badge
+decisions. Exercise returning to the exact prior set with the item still
+present, then vary the item link, active spec, gear, bank and observation
+state. A returned icon must never unlock a saved comparison or bypass a
+pending fact. Check native, live and cached bag hosts with the window open
+and closed. Test a failed swap and a swap with no completion event.
+
+In the connected model, compare from Details, return to the same item, and
+toggle Wishlist with and without Available now. Verify the return destination
+and first draw on every path. The ordered walk must also catch a corrupted
+return destination and a delayed Wishlist update. Broader connected and
+executable coverage remain independent public requirements.
+
+Use the two-cycle local publication rehearsal in
+`tests.test_forever_weekly` to check restart behavior, including a lost
+release response. Keep a verified merge pending until the exact tag workflow
+passes. Confirm the project file and dated release sections before marking
+ingestion complete. The rehearsal uses local Git and simulated services.
+Public FullData, first-launch permission, real ingestion and the first
+changed cycle each require separate evidence.
