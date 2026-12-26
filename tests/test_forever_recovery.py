@@ -691,6 +691,33 @@ print(count)
                 self.assertEqual(report["ordered_pairs_checked"], 4 if valid else 3)
                 self.assertEqual(report["invalid_ordered_pairs"], 0 if valid else 1)
 
+    def test_connected_settings_draws_keep_the_selected_section_across_workspaces(self):
+        from tools.forever_regression import connected_destinations, verify_connected_sections
+
+        draws = [
+            "publication\tS10\thighlights\tfirst\tS10\tS10",
+            "connected-section\tS10\tgearhighlights",
+            "publication\tS10\thighlights\tsettled\tS10\tS10",
+            "connected-section\tS10\tgearhighlights",
+            "publication\tS10\tback\tsettled\tL10\tL10",
+            "publication\tL10\twishlist\tsettled\tW10\tW10\t1",
+            "publication\tW10\tsettings\tfirst\tT10\tT10\t2",
+            "connected-section\tT10\tgearhighlights",
+            "publication\tT10\thidden\tsettled\tT10\tT10",
+            "connected-section\tT10\thidden",
+        ]
+        verify_connected_sections(draws)
+        for origin in ("S10", "T10"):
+            edges = connected_destinations(origin)
+            self.assertIsNone(edges["list"])
+            for action in ("tooltips", "appearance", "hidden", "highlights"):
+                self.assertEqual(edges[action], origin)
+        for change in (draws[:1] + draws[2:], draws[:-1], draws + draws[-1:],
+                       draws[:7] + [draws[7].replace("T10", "S10")] + draws[8:],
+                       draws[:7] + [draws[7].replace("gearhighlights", "appearance")] + draws[8:]):
+            with self.assertRaises(ValueError):
+                verify_connected_sections(change)
+
     def test_connected_pair_requires_first_and_matching_settled_draws_from_its_own_execution(self):
         faults = {
             None: "",
