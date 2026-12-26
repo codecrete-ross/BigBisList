@@ -115,6 +115,8 @@ class InspectionTests(unittest.TestCase):
         self.assertIn("stale-ammo-reference", inspected)
         self.assertIn("ignore-saved-opportunities", inspected)
         self.assertIn("band-saved-comparison-miss", inspected)
+        self.assertIn("pending-redraw-without-binding", inspected)
+        self.assertIn("synchronous-pending-badge-lookup", inspected)
 
     def test_crowded_window(self):
         run = crowded()

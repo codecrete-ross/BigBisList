@@ -10310,9 +10310,9 @@ def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
             for fps in (20, 60, 144):
                 run(f"{host}-first-draw-{fps}", host, {"BBL_HOVER_FIRST_SAVED": "reload"}, saved=seed, fps=fps)
 
-    def stage_fault(name, module, edits):
+    def stage_fault(name, module, edits, *, source=runtime):
         try:
-            return mutation_copy(runtime, out, name, module, edits)
+            return mutation_copy(source, out, name, module, edits)
         except ValueError as fault:
             cases.append({"case": name, "status": "blocked", "reason": str(fault), "detected_as_expected": False})
 
@@ -10549,16 +10549,27 @@ def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
 
     open_cases = list(broad_pending)
     if fixture and saved_capture:
-        recheck_pending = stage_fault("synchronous-pending-badge-lookup", "AcquisitionHighlights.lua", [(
-            "previous.mark and mark or previous.pending and not mark) and inputsCurrent(badgeInputs) then",
-            "previous.mark and mark) and inputsCurrent(badgeInputs) then",
-        )])
         pending_redraw_flags = {**capture_env, "BBL_HOVER_CONTROL": "band-redraw-reentrant", "BBL_HOVER_CACHE": "cached",
                                 "BBL_HOVER_WINDOW": "closed", "BBL_HOVER_PENDING_REDRAW_REUSE": "1"}
         run("unchanged-pending-badge-redraw", "baganator", pending_redraw_flags, capture=fixture)
-        if recheck_pending:
-            run("unchanged-pending-badge-redraw-fault", "baganator", pending_redraw_flags, capture=fixture,
-                variant=recheck_pending, fault="An unchanged pending badge reentered the decision lookup")
+        # The managed binding can absorb every pending redraw before the
+        # decision guard runs. Exercise the guard in isolation with a matched
+        # pair. The untouched package above and the adaptive binding fault
+        # still check reuse of the physical copy.
+        without_binding = stage_fault("pending-redraw-without-binding", "AcquisitionHighlights.lua", [(
+            "if state.pendingDraw and pendingManagedDraw(details, state.pendingDraw, state.live and not state.cached",
+            "if false and state.pendingDraw and pendingManagedDraw(details, state.pendingDraw, state.live and not state.cached",
+        )])
+        if without_binding:
+            run("unchanged-pending-badge-decision", "baganator", pending_redraw_flags, capture=fixture,
+                variant=without_binding, witness="stable-pending-badge-redraws")
+            recheck_pending = stage_fault("synchronous-pending-badge-lookup", "AcquisitionHighlights.lua", [(
+                "previous.mark and mark or previous.pending and not mark) and inputsCurrent(badgeInputs) then",
+                "previous.mark and mark) and inputsCurrent(badgeInputs) then",
+            )], source=without_binding)
+            if recheck_pending:
+                run("unchanged-pending-badge-redraw-fault", "baganator", pending_redraw_flags, capture=fixture,
+                    variant=recheck_pending, fault="An unchanged pending badge reentered the decision lookup")
         missing_guid_fallback = stage_fault("discard-native-guid-fallback", "UI.lua", [(
             "    if borrowed and not hasGUID then return ownedItemGUID(bag, slot) end\n", "",
         )])
