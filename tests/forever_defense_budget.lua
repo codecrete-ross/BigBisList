@@ -9,10 +9,11 @@ return function(H, addon, mode)
         if real then return os.clock() * 1000 end
         if frame ~= H.now then frame, ticks = H.now, 0 end
         ticks = ticks + 1
-        -- Mirrored ring pairs share scores. Charge two microseconds per
-        -- probe so the first purpose still spans the three-frame headroom
-        -- check. The ordinary and extended allowances stay unchanged.
-        return raw() + ticks * .002
+        -- A shared score can now check its slice without suspending at
+        -- each inner step. Charge 4 microseconds per probe in this stress
+        -- replay so a faulty request reaches three healthy prior frames.
+        -- The dispatcher limits and the real-clock control stay unchanged.
+        return raw() + ticks * .004
     end
     GetCursorPosition = function() return 110, 220 end
     IsMouseButtonDown = function() return false end
