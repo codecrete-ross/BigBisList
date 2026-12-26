@@ -24,6 +24,11 @@ if heldCopy then
     C_Container = {GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
         GetContainerItemID = function() return 900003 end, GetContainerItemLink = function() return "item:900003" end}
 end
+if correctedSlot then
+    gear(900201, "Corrected", "Trinket", 0)
+    rows["900201"][5] = {haste_rating=4}
+    BigBiSListData.stat_rank.client_item_updates = {["71619"]={["900201"]={slot="Ring"}}}
+end
 local owned = ui:GetOwnedSnapshot()
 local context = rating:GetContext("Paladin", "Protection", "LEVELING", level, owned)
 local item = rating:GetTooltipItem(900003, "item:900003")
@@ -124,9 +129,11 @@ class OrderedRingTests(unittest.TestCase):
         if not cls.lua:
             raise RuntimeError("Lua 5.1 is required")
 
-    def session(self, mode, body, save=None, held=False, vacant=False):
+    def session(self, mode, body, save=None, held=False, vacant=False, corrected_slot=False):
         restore = 'addon:GetCharacterDB().guideComparisons=' + save + '\n' if save else ''
         flags = f'local heldCopy, vacant = {str(held).lower()}, {str(vacant).lower()}\n'
+        if corrected_slot:
+            flags += "local correctedSlot = true\n"
         script = flags + f'local mode="{mode}"\n' + PROFILE + restore + body + '\nassert(#H.errors == 0)\n' + SERIALIZE
         process = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=script, text=True,
                                  capture_output=True, timeout=90)
@@ -196,3 +203,50 @@ assert(count > 0)
             with self.subTest(mode=mode, held=held, vacant=vacant):
                 old = self.session(mode, DERIVED, held=held, vacant=vacant)
                 self.session(mode, READ, old, held=held, vacant=vacant)
+
+    def test_legacy_page_checks_ring_overrides_and_leaves_unrelated_rows_packed(self):
+        self.session("rating", r'''
+local catalog = rating.catalog
+local data = BigBiSListData.stat_rank
+assert(catalog.data == data)
+-- These old pages refer to many published items but only the rings
+-- could have inherited a reversed placement. Leave other rows packed.
+rating.savedGeneration = {build="71619"}
+local deps = inputs(900100)
+for id = 900100, 900155 do
+    gear(id, "Other", "Trinket", 1)
+    deps.comparisonItems[id] = true
+end
+local function valid(page, checkpoint)
+    return rating:LegacyPageSafe(owned, page, "bis-list-rows", checkpoint)
+end
+local checks = 0
+assert(valid(deps, function() checks = checks + 1 end))
+assert(checks > 0)
+for id in pairs(deps.comparisonItems) do assert(not rawget(catalog.items, tostring(id))) end
+assert(not valid(inputs(999999)))
+-- A client-specific slot correction must override the packed row.
+assert(not valid(inputs(900201)))
+assert(catalog.items["900201"].slot == "Ring")
+-- A plain ring can share the empty-slot proof. A later offer with
+-- fractional conversions must still be evaluated in both orders.
+assert(valid(inputs(900013)))
+assert(rating.inventory.ringOrderProof.checkedVacancy)
+assert(not valid(inputs(900003)))
+-- The packed row is insufficient when a newer fact changes its slot.
+catalog.observed["900101"] = item.facts
+assert(not valid(inputs(900101)))
+catalog.observed["900101"] = nil
+catalog.items["900102"] = item.facts
+assert(not valid(inputs(900102)))
+catalog.items["900102"] = nil
+-- A change while the old page is being checked invalidates the proof.
+local changed = false
+assert(not valid(deps, function()
+    if not changed then
+        changed = true
+        rating:SetCatalogObservation(catalog, "900200", item.facts)
+    end
+end))
+assert(changed and calls == 0)
+''', corrected_slot=True)

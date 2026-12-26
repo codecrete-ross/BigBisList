@@ -2926,13 +2926,19 @@ do
     local function checkRing(proof, item, checkpoint)
         if not item then return false end
         if excluded(item) then return true end
-        if not sameSums(proof, item) then return false end
         -- Most ordinary rings have exactly representable contributions.
         -- Only revisit a peer if either piece can change rounding.
         local blocked = rating:RingOrderRestrictions({item})
         local risky = not blocked or next(blocked) ~= nil
         for stat in pairs(item.normalizedStats) do
             if proof.fractional[stat] then risky = true; break end
+        end
+        -- A lone ring changes the sparse traversal of fixed pieces. If
+        -- its stats add exactly, only the fixed terms can round. Their
+        -- order depends on which finger is vacant, never the ring's ID.
+        if risky or not proof.checkedVacancy and next(proof.fractional) then
+            if not sameSums(proof, item) then return false end
+            if not risky then proof.checkedVacancy = true end
         end
         for _, peer in ipairs(risky and proof.rings or proof.risky) do
             if checkpoint then checkpoint() end
@@ -3042,10 +3048,28 @@ do
             if type(facts) ~= "table" or not self:LegacyRingSafe(owned, facts, link) then return false end
         end
         if type(dependencies.comparisonItems) == "table" then
+            -- Only ring placements need an order proof. Look up the
+            -- published slot without expanding every unrelated catalog
+            -- entry. Observed, decoded and build-specific facts win.
+            local catalog = self.catalog
+            local data = catalog and catalog.data
+            local build = self.savedGeneration and tonumber(self.savedGeneration.build)
+            local updates = data and data.client_item_updates
+            local changes = updates and build and (updates[build] or updates[tostring(build)])
+            local rows = data and data == BigBiSListData.stat_rank and data.item_fields[3] == "slot"
+                and (not updates or build) and data.items
+            local observed = catalog and catalog.observedVersion
             for id in pairs(dependencies.comparisonItems) do
                 if checkpoint then checkpoint() end
-                if not subjectSafe(owned, {id = id}) then return false end
+                local key = tostring(id)
+                local facts = rows and (catalog.observed[key] or rawget(catalog.items, key))
+                local row = rows and not facts and not (changes and changes[key]) and rows[key]
+                local slot = facts and facts.slot or row and row[3]
+                if not slot or slot == "Ring" then
+                    if not subjectSafe(owned, {id = id}) then return false end
+                end
             end
+            if rows and (catalog ~= self.catalog or catalog.observedVersion ~= observed) then return false end
             if page == "bis-list-rows" then return true end
         end
         -- Earlier pages without the candidate IDs cannot certify an offer.
