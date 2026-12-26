@@ -19,7 +19,8 @@ def observations(folder, source):
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro&immutable=1", uri=True)) as connection:
         return {key: tuple(values) for key, *values in connection.execute(
             """SELECT Item.ID, Display_lang, Item.InventoryType, RequiredLevel, AllowableClass, ItemSparse.InventoryType,
-                      Item.ClassID, Item.SubclassID
+                      Item.ClassID, Item.SubclassID, AllowableRace, RequiredSkill, RequiredSkillRank,
+                      RequiredAbility, RequiredHoliday, RequiredPVPMedal, RequiredPVPRank
                FROM Item LEFT JOIN ItemSparse USING (ID)""")}
 
 
@@ -60,7 +61,7 @@ def armor_assessment(scope, fact, observations, reviewed, assessment):
         return "no_reopened_scope"
     if not fact or assessment in {"slot_review", "identity_review", "no_current_requirement"}:
         return "unverified_armor"
-    item_class, subclass = fact[5:]
+    item_class, subclass = fact[5:7]
     if item_class != 4 or subclass not in (1, 2, 3, 4):
         return "unverified_armor"
     armor = ARMOR_TYPES[subclass]
@@ -74,52 +75,82 @@ def armor_assessment(scope, fact, observations, reviewed, assessment):
     return "matches_some_scopes" if set(scope) - {armor, "any"} else "matches_all_scopes"
 
 
+ARMOR_SLOTS = {"Head": 1, "Shoulder": 3, "Waist": 6, "Legs": 7, "Feet": 8, "Wrist": 9, "Hands": 10}
+
+
+def race_mask(value):
+    """ItemSparse stores two signed 32-bit words, low first."""
+    try:
+        words = json.loads(value)
+    except (TypeError, ValueError):
+        return None
+    if (not isinstance(words, list) or len(words) != 2
+            or any(type(x) is not int or not -(1 << 31) <= x < (1 << 31) for x in words)):
+        return None
+    return (words[0] & 0xffffffff) | ((words[1] & 0xffffffff) << 32)
+
+
 def missing_inventory_leads(reopened, complete, guide, routes, facts, races):
-    """Route leads for missing inventory coverage. Never infer an empty slot or promote a recommendation."""
+    gaps = {cell: items for cell, items in reopened.items()
+            if not items and cell[4] in ARMOR_SLOTS and cell[5] not in complete.get(cell[4], [])}
+    return armor_route_leads(gaps, guide, routes, facts, races)
+
+
+def armor_route_leads(gaps, guide, routes, facts, races):
+    """Surface exact Guide routes for review. Never approve, exclude or extrapolate from another scope."""
     from tools.forever_availability import CLASS_BITS
     from tools.forever_leveling import route_allows, valid_eligibility
 
-    inventory_types = {"Waist": 6, "Legs": 7, "Feet": 8, "Wrist": 9, "Hands": 10}
-    gaps = [cell for cell, items in reopened.items()
-            if not items and cell[4] in inventory_types and cell[5] not in complete.get(cell[4], [])]
     options = defaultdict(list)
-    for route in routes["routes"]:
+    for index, route in enumerate(routes["routes"]):
         source = route["source"]
         if (source.get("confidence") == "reviewed" and source.get("available_from_phase", "PR") == "PR"
                 and source.get("available_until_phase") != "PR" and valid_eligibility(source)):
             for number in route["items"]:
-                options[number].append(source)
+                options[number].append(index)
     candidates = defaultdict(list)
     for fields in guide["items"]:
         item = dict(zip(guide["fields"], fields))
         key, slot = item["id"], item["slot"]
         observed = facts.get(key)
-        if not observed or slot not in inventory_types or key not in options:
+        if not observed or slot not in ARMOR_SLOTS or key not in options:
             continue
-        name, inventory, level, classes, sparse, kind, subclass = observed
-        if (inventory == sparse == inventory_types[slot] and kind == 4 and ARMOR_TYPES.get(subclass)
+        name, inventory, level, classes, sparse, kind, subclass, race_words, *gates = observed
+        # A profession, spell, holiday or PvP gate needs its own access evidence.
+        if any(type(requirement) is not int or requirement != 0 for requirement in gates):
+            continue
+        mask = race_mask(race_words)
+        if (inventory == sparse == ARMOR_SLOTS[slot] and kind == 4 and subclass in (1, 2, 3, 4)
                 and ARMOR_TYPES[subclass] == item.get("armor_type") and name == item["name"]
-                and level == item["level"] and type(level) is int and level >= 1 and type(classes) is int):
-            candidates[slot].append((item, classes))
-    counts, missing, cells = Counter(), Counter(), []
-    for cell in sorted(gaps):
+                and level == item["level"] and type(level) is int and level >= 1 and type(classes) is int
+                and mask and len(gates) == 6):
+            candidates[slot].append((item, classes, mask))
+    counts, missing, cells, sources, equipment = Counter(), Counter(), [], {}, {}
+    for cell, pending in sorted(gaps.items()):
         kind, spec, race_id, faction, slot, level, _ = cell
-        leads = set()
-        for item, mask in candidates[slot]:
-            if (kind not in CLASS_BITS or race_id not in races or item["level"] > level
+        leads = {}
+        race_bit = {95: 32, 96: 33}.get(race_id, race_id - 1)
+        for item, mask, allowed_races in candidates[slot]:
+            number = item["id"]
+            if ((pending and number not in pending) or kind not in CLASS_BITS or race_id not in races
+                    or item["level"] > level or not 0 <= race_bit < 64 or not allowed_races & (1 << race_bit)
                     or (mask != -1 and (mask <= 0 or not mask & (1 << CLASS_BITS[kind])))
                     or (item.get("classes") and kind not in item["classes"])
                     or (item.get("race_ids") and race_id not in item["race_ids"])
                     or recommended_armor(kind, spec, level, slot) != item["armor_type"]):
                 continue
-            if any(route_allows(route, faction, races[race_id], kind, level) for route in options[item["id"]]):
-                leads.add(item["id"])
+            for index in options[number]:
+                source = routes["routes"][index]["source"]
+                if route_allows(source, faction, races[race_id], kind, level):
+                    equipment[number] = {key: item[key] for key in ("name", "level", "slot", "armor_type")}
+                    sources[index] = source
+                    leads.setdefault(number, []).append(index)
         if not leads:
             missing[slot] += 1
-        counts.update(leads)
-        cells.append({"scope": cell, "leads": sorted(leads)})
+        counts.update(leads.keys())
+        cells.append({"scope": cell, "leads": sorted(leads), "route_indexes": leads})
     return dict(cells=len(gaps), cells_with_leads=len(gaps)-sum(missing.values()),
-                lead_cells_by_item=counts, without_leads=missing, review=cells)
+                lead_cells_by_item=counts, without_leads=missing, review=cells, equipment=equipment, sources=sources)
 
 
 def reconcile(first, second, pin):
@@ -139,9 +170,12 @@ def reconcile(first, second, pin):
     candidates = {r["item_id"]: r for r in doc["candidates"]}
     reopened = {k: items for k, items in gaps.items() if k not in baseline[0] or not items <= baseline[0][k]}
     scopes = armor_scopes(reopened)
-    leads = missing_inventory_leads(reopened, doc["complete_levels"],
-        load_json(ROOT / release.CANONICAL / "guide_equipment.json"),
-        load_json(ROOT / release.CANONICAL / "guide_routes.json"), one, {row["race_id"]: row["race"] for row in audit})
+    guide = load_json(ROOT / release.CANONICAL / "guide_equipment.json")
+    routes = load_json(ROOT / release.CANONICAL / "guide_routes.json")
+    races = {row["race_id"]: row["race"] for row in audit}
+    leads = missing_inventory_leads(reopened, doc["complete_levels"], guide, routes, one, races)
+    unresolved = {cell: items for cell, items in reopened.items() if items and cell[4] in ARMOR_SLOTS}
+    candidate_leads = armor_route_leads(unresolved, guide, routes, one, races)
     prior_doc = json.loads(release.blob(ROOT, gate.REVIEWED, release.CANONICAL + "leveling_candidate_audit.json"))
     prior = {r["item_id"]: r for r in prior_doc["candidate_reviews"]}
     rows = []
@@ -172,7 +206,8 @@ def reconcile(first, second, pin):
                 reopened_by_slot=Counter(k[4] for k in reopened),
                 reopened_without_candidates=Counter(k[4] for k, items in reopened.items() if not items),
                 reopened_with_other_unresolved_items=sum(bool(items-above) for items in reopened.values()),
-                missing_inventory_leads=leads, items=rows)
+                guide_build=guide["client_build"], missing_inventory_leads=leads,
+                reopened_candidate_leads=candidate_leads, items=rows)
 
 
 if __name__ == "__main__":
