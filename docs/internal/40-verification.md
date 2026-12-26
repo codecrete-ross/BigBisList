@@ -16,7 +16,8 @@ establish answers before timing. They do not establish player-visible latency.
 | Case | Expected result | Independent reference |
 | --- | --- | --- |
 | Captured 22334, Protection | Survivability downgrade −12.2, Threat best owned +3 estimated, Chivalrous Signet replaced, glyph 135893 | Exact text and clipped icon on the live physical button, exhaustive owned search |
-| Captured 2901 | No personal upgrade glyph, clear matching physical row after a completed negative decision | Matching decision and actual icon, never infer from timeout |
+| Captured 2901 | Originally selected to prove no badge. The replay cannot establish this, as described below | Retained as an unavailable-stats control |
+| Captured 12344 | Survivability −26.2 and Threat −16.1, both downgrades. No glyph on the exact copy | Complete decision and clear row, both purposes with correct owned pairs |
 | Level 55 Protection gloves | Templar replaces Vice Grips of the Defender, Survivability best owned, Threat possible downgrade | test_bag_hover_explains_the_equipped_glove_swap_before_other_specs |
 | Leveling ring 900003 | +5 in Finger1, Blood Ritual Ring replaced, other placement evaluated if effects uncertain | test_ring_proposal_reuses_only_interchangeable_pair_scores |
 | Retribution 280061 | 7→6 retains bonus, 6→5 warns once before the spec, distinct family has no false warning | test_short_tip_preserves_exact_soulforge_family_when_the_bonus_changes |
@@ -133,3 +134,128 @@ lines at 4750 ms on Baganator and 3550 ms on native. Both miss. For E33,
 test_forever_band_observer rejects injected wrong replacements, stale, wrong
 and absent glyphs, a premature upgrade, a repeated key, a wrong delta and
 late paints. A live score counter and full integration controls remain due.
+
+## Isolated runtime trials on the combined development source
+
+Plan 39 supplied the saved display correction and final connected test and audit
+changes through 46387b74. The combined source at 2bb512a4 includes that tip,
+the earlier equipment-return and talent fixes, and the approval record. These
+experiments substitute the indicated Lua sources into a copy of the starting
+runtime before rebuilding the Guide. Each line is one cold 20 FPS Baganator
+pair with identical closed-window settings. The table reports elapsed
+milliseconds to the actual texture and the first exact saved record. It is
+diagnosis for B16–20 and E15–24. These runs cannot qualify a package.
+
+| Change and control | Control glyph | Trial glyph | Control save | Trial save |
+| --- | ---: | ---: | ---: | ---: |
+| Memoize parsed links | 4750 | 4900 | 34300 | 34000 |
+| Read permanent Defense without copying each piece | 4950 | 4500 | 36650 | 60600 |
+| Retain winning positions during the legal search | 4950 | 5000 | 36650 | 37950 |
+| Reuse ordered raw stats alongside pair changes, first pair | 4600 | 4050 | 25300 | 26900 |
+| Same comparison, second pair | 4450 | 4300 | 23350 | 61950 |
+| Index owned copies by resolved slot | 5000 | 4700 | 43350 | 40050 |
+| Offer the badge before rendering text | 5000 | 4550 | 43350 | 30400 |
+| Prioritize the next completed hover write alone | 4750 | 5150 | 29650 | 29250 |
+| Combined changes, preserve text order | 4950 | 4600 | 28700 | 23900 |
+
+The link memo did not justify another source of stale identity. Offering the
+badge first changed which output waited for the other. Keep the first personal
+paint ahead of optional work. Recording positions saved repeated scoring
+across requests, with no demonstrated first-item win on its own. The combined
+version produced 454 Band calls against 478 in this control. Its first selected
+lines took 4550 ms in Baganator and 3150 ms in native bags. Native showed the
+icon at 3400 ms against 3950 ms in the control. Both still miss. The first-write
+outliers and whole-frame overruns remain in the evidence. No budget increased.
+
+Separate later-Alt tests on the combined version took 300 ms in Baganator and
+200 ms in native bags from the keypress against 7250 and 5100 ms respectively.
+The player could read the active spec during another spec's calculation. Final
+presentation still waited for the remaining work. An earlier isolated Alt-only
+trial took 200 ms on each host. Neither result proves all rates and windows.
+
+In a separate diagnostic on the same inventory the optimized scorer and the
+full path returned identical totals, sets, effect coverage, talent explanations
+and breakdowns where present for 735 Baganator and 315 native evaluations.
+The diagnostic called the full path again for every evaluation offered a
+prefix. Its time is excluded from performance observations. Another 506 and
+300 calls respectively used the ordinary path alone. The first diagnostic
+invoked its module without the host driver and produced no observation. The
+corrected run retained the failure and ran through the real hover entry point.
+
+### Current boundaries
+
+- The slot index preserves original order and all unresolved copies. Multi-slot
+  weapons, partner groups and potential cross-slot effects still see the full
+  candidate pool. Initial inventory resolution still examines every possible
+  gear copy. E20 remains open for a proof that an omitted competitor cannot
+  change the result before its native facts arrive.
+- A search owns its ordered stat prefix and scratch gear. Any different item,
+  order or scenario falls back to the full pass. Later stats, thresholds,
+  build, procs, use conflicts and set activation remain in the reference path.
+  The per-copy placements cover one held item in an independent pair only.
+  Coupled layouts and additional offered copies keep their original search.
+- Exact questions keep their existing scope, writer and invalidation reasons.
+  Consumers returning from a yield preserve a scope already published by
+  another consumer. Completed hover records gain precedence within the same
+  background writer. The work remains interruptible and logout can flush it.
+- First-display controls reject incorrect deltas even if a later paint would
+  correct them. The observer reads the actual rendered text including plain
+  native text sections. Further checks must preserve ordinary and adaptive
+  frame limits as well as the full-bag and saved-viewport limits.
+
+The private development record for 2bb512a4 has 250 files including all 72
+usable early ledgers, negative controls, failed attempts, source substitutions
+and hashes. Its manifest SHA-256 is
+`f0fccd0154fe59191bbd8111a37208e52de0deaf1898f4b383efdc0ad8b255b0`.
+
+## Combined source checks before qualification
+
+The rebuild took 777.95 seconds and produced generation
+`9582ce79bd5174e864959d9e8f056fb6740a1f3c3ce8087470567f4b5b184fc7`.
+Each file body validated against its header. Replacing only the one checked
+compiler stamp in each body yielded identical bytes to every baseline.
+The normalized files contain 98,627,882 and 82,892,375 bytes. The change
+retains the existing cache identity. Unknown compiler stamps remain distinct.
+The first 140 tests passed across scoring, purposes, tooltips, badge lifecycle,
+storage and comparison controls. Five additional controls passed with the
+compatibility mapping in place, including a partial writer, fresh processes,
+restored positive and empty results, and unknown generations.
+
+### Case correction and direct measurements
+
+Before tuning the negative path, the initial Mining Pick case exposed
+unavailable stats. Its row never recorded a completed negative. Keep this
+failed attempt. Seal of Ascension in the adjacent slot to the Band had an
+explicit negative. Its two owned comparisons use Ezra's Seal of Authenticity
+and Naglering for Survivability and Magni's Will and Band of Mending for
+Threat. Require both downgrades, the right deltas and a clear live row.
+A missing diagnostic or an empty texture alone cannot establish an absence.
+
+A second pilot discovered that draining all login work had already computed
+ten questions about the Band. Those attempts remain invalid as cold trials.
+The in-play case opens the bag one second after login and reports all earlier
+scores, CPU and exact misses. A prior exact miss disqualifies that cold case.
+The native test creates the closed panel before login so its normal OnShow
+hook runs. The Details case closes an already open inspector before clicking
+the acquisition cell. It requires the selected item, visible matching header
+and active Compare control. In the first twelve valid 20 FPS pilot cases all
+twelve missed the verdict deadline. Both Band Details clicks drew in their own
+input frame, taking 2.780 ms native and 6.536 ms on Baganator with no scores.
+These callback costs exceed two milliseconds.
+
+The Baganator diagnostic can arrive after a real negative decision. Rebinding a
+completed absence immediately, using the same guarded path as the icon, gave
+4100 ms versus 8300 ms in an isolated pair. Diagnostic notifications took 18250
+and 18450 ms respectively. The trial reads the exact bound copy and checks
+the live button separately from the notification. This is still a strict miss.
+
+### Reproduction
+
+Use the existing adaptive host inputs, cold cache and exact packaged directory.
+Set `BBL_HOVER_BAND_TRIAL` to `held`, `compact` or `later` to add the independent
+first-paint checks. The original adaptive workload stays in effect by default.
+For direct trials use `BBL_HOVER_DECISION_ENTRY` with `login` or `play`.
+Set `BBL_HOVER_DECISION_NEGATIVE=1` for the Seal or `BBL_HOVER_DECISION_CLICK=1`
+for a separate Band Details click. Give every process a new frame ledger.
+The release gate clears these diagnostic overrides. Keep the private inputs,
+logs and ledgers outside version control and hosted workers.

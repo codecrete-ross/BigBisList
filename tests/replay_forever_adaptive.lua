@@ -214,9 +214,14 @@ return function(evidence, item, owner, enter, window, leave)
     end
     assert((mode == "cold" or mode == "protected") and (window == "closed" or window == "open") and not evidence.reload)
     local start, frames, exact, observedKeys = H.now, {}, {}, {}
-    local trial = os.getenv("BBL_BAND_TRIAL")
-    local visible = trial and dofile("tests/forever_band_observer.lua")(trial)
+    local trial = os.getenv("BBL_HOVER_BAND_TRIAL")
+    local visible = trial and dofile("tests/forever_band_observer.lua")(trial, os.getenv("BBL_HOVER_DECISION_NEGATIVE") == "1")
     if visible then H.modifiers.alt = trial == "held" end
+    local entry = os.getenv("BBL_HOVER_DECISION_ENTRY")
+    if entry then
+        return dofile("tests/replay_forever_decision.lua")(evidence, item, owner, enter, window, leave,
+            showsBadge, assert(visible), entry)
+    end
     local publication
     if os.getenv("BBL_MEASURE_PUBLICATION") == "1" then
         publication = dofile("tests/forever_publication_probe.lua")(addon,tooltip)
@@ -425,18 +430,13 @@ return function(evidence, item, owner, enter, window, leave)
         end
         if visible then
             local now = (H.now - start) * 1000
-            local state, section = tooltip.__bigBisListState, tooltip.__bigBisSection
+            local state = tooltip.__bigBisListState
             local current = state and state.itemId == item.itemID and tooltip:GetOwner() == owner
                 and rating:SameExactItemLink(item.itemID, state.link, item.itemLink)
                 and state.revision == addon.ForeverScoring.revision and not state.identityPending
                 and not state.updating and not ui.ownershipUpdating
                 and state.ownership == (ui.domainVersions and ui.domainVersions.ownership)
-            local lines = {}
-            if tooltip:IsShown() and section and section:IsVisible() then
-                for _, line in ipairs(section.rows) do
-                    if line:IsVisible() then lines[#lines + 1] = line:GetText() or "" end
-                end
-            end
+            local lines = tooltip:IsShown() and H.tooltipSectionLines(tooltip) or {}
             -- The diagnostic row can be absent until well after the icon appears.
             local location = owner.BGR and owner.BGR.itemLocation
             local sameSlot = location and location.bagID == item.bagID and location.slotIndex == item.slotID

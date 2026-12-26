@@ -1984,7 +1984,9 @@ applyTooltipEvidence = function(evidence)
     end
     local mark, ready = storageVerdict(verdict, entry)
     if ready then
-        local unbound = mark and not next(record.bindings)
+        -- A completed negative belongs to the hovered copy too. Bind
+        -- it now so a recycled slot cannot retain the previous icon.
+        local unbound = not next(record.bindings)
         publishDecision(record, entry, mark, "tooltip")
         -- A host can have identified the row before the background pass
         -- reaches its binding. Recheck just this visible copy now.

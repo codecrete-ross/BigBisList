@@ -1127,7 +1127,48 @@ local function publishHover(addon, tooltip, state, settings, immediate, checkpoi
     end
 end
 
+local function enablePrimaryExpansion(addon, tooltip, state, settings, first, mode, current, offer, mark, info, data)
+    if not settings.showAllOnAlt or first.waiting or not first.rows[1] or not first.rows[1].activeSpec then return end
+    -- The producer will append the other specs to this block.
+    -- Keep just the finished row, and format it only on demand.
+    local selection = {}
+    for key, value in pairs(first) do selection[key] = value end
+    local row = {}
+    for key, value in pairs(first.rows[1]) do row[key] = value end
+    selection.rows = {row}
+    state.expandPrimary = function()
+        if state.primaryJob or not current() or not tooltipStillMatches(tooltip, state) then return end
+        local function eligible()
+            return state.normalAdvice == mode and not state.settled and current()
+                and tooltipExpanded(addon, settings) and tooltipStillMatches(tooltip, state)
+        end
+        local job = addon.Widgets:QueueTooltipWork(function(step)
+            step()
+            local detail = {offer = offer, mark = mark, expanded = true, compared = true, statBlock = selection}
+            local view = prepareItemTooltip(addon, tooltip, state.itemId, state.link, state.owner, info, settings, data, detail)
+            local advice = capturePresentation(addon, view, settings, step)
+            step()
+            if not advice or not eligible() then return end
+            state.expandedAdvice, state.expandPrimary = advice, nil
+            publishHover(addon, tooltip, state, settings, false, step)
+        end, eligible, nil, function(finished)
+            if state.primaryJob == finished then state.primaryJob = nil end
+        end)
+        -- Run before the remaining specs, under the same hover budget.
+        job.priority = -5.5
+        state.primaryJob = addon.ForeverGearRating:TagWork(job, "item tooltip detail", "Alt", state.itemId)
+    end
+    if tooltipExpanded(addon, settings) then state.expandPrimary() end
+end
+
+local function stopPrimaryExpansion(state)
+    if not state then return end
+    state.expandPrimary = nil
+    if state.primaryJob then state.primaryJob:Cancel("primary advice superseded") end
+end
+
 local function stopTooltipWork(state, reason)
+    stopPrimaryExpansion(state)
     if state then state.requestExpansion = nil end
     if state and state.job then state.job:Cancel(reason) end
 end
@@ -1431,7 +1472,12 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
                 local mode = capturePresentation(addon, prepared, settings, checkpoint)
                 checkpoint()
                 if not current() then return end
-                if expanded then state.expandedAdvice = mode else state.normalAdvice = mode end
+                if expanded then
+                    state.expandedAdvice = mode
+                else
+                    state.normalAdvice = mode
+                    enablePrimaryExpansion(addon, tooltip, state, settings, first, mode, current, offer, mark, info, data)
+                end
                 publishHover(addon, tooltip, state, settings, false, checkpoint)
             end
         else source.firstSpec = nil end
@@ -1491,6 +1537,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         end, current, function(result)
             if not tooltipStillMatches(tooltip, state) then return end
             state.settled = true
+            stopPrimaryExpansion(state)
             state.normalAdvice, state.expandedAdvice = result and result.normal, result and result.expanded
             state.adviceStage = result and (result.block and "personal advice" or "authored advice") or "no matching advice"
             if not result then addon.Widgets:ClearTooltipSection(tooltip); return end
@@ -1520,6 +1567,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         end, function(job)
             if state.job ~= job then return end
             state.job = nil
+            if job.state ~= "completed" then stopPrimaryExpansion(state) end
             if job.state == "failed" and current() and tooltipStillMatches(tooltip, state) then
                 state.pending, state.waiting, state.settled = {}, nil, true
                 state.normalAdvice, state.expandedAdvice = nil, nil
@@ -1618,6 +1666,7 @@ local function refreshTooltipForModifier(tooltip)
     if state and state.expanded ~= expanded then
         if addon.isForever then
             if state.identityPending and pendingIdentityCurrent(tooltip, state) or tooltipStillMatches(tooltip, state) then
+                if expanded and state.expandPrimary then state.expandPrimary() end
                 if expanded and state.requestExpansion then state.requestExpansion() end
                 publishHover(addon, tooltip, state, settings, true)
             end

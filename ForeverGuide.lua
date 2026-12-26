@@ -1384,6 +1384,10 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Reusing pair contributions preserves every catalog and class byte
+    -- from 1b33360d and the installed 15b49a4e Guide.
+    ["9582ce79bd5174e864959d9e8f056fb6740a1f3c3ce8087470567f4b5b184fc7"] =
+        "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a",
     -- Skip discarded talent deltas during reference scoring. The catalog and
     -- all nine rebuilt class packs match the 15b49a4e payloads byte for byte.
     ["4b7a76af122cb7bb0d0946e85f1df2c57afb8df645538449b7785c538581d086"] =
@@ -3923,6 +3927,10 @@ local function comparisonInputs(self, context, inventory, copies, groups, checkp
     if checkpoint then checkpoint() end
     local memo = {inputs = inputs, equivalentJustice = equivalentJustice,
         previousNative = previousNative and self:SavedInputKey(previousNative)}
+    -- A second consumer may already have published a scope and its
+    -- completed comparisons while the first was yielding on native facts.
+    local known = byGroup.values[groupKey]
+    if known then return known end
     byGroup.values[groupKey] = memo
     return memo
 end
@@ -3970,8 +3978,14 @@ local function queueComparisonWrite(self, key, inventory, value, save, fresh)
     if not self.comparisonWriter then
         local job = self:QueueWork(5, function(checkpoint)
             while next(writes) do
-                local pendingKey, pending = next(writes)
                 local writer = self.work
+                -- Hash iteration can leave the first hover behind every
+                -- later bag comparison. Consume its next completed record
+                -- in the usual background slice, without changing the cap.
+                local pendingKey = writer.hoverKey
+                writer.hoverKey = nil
+                local pending = pendingKey and writes[pendingKey]
+                if not pending then pendingKey, pending = next(writes) end
                 switchComparisonPhase(writer, pending.fresh and "save" or nil)
                 finishComparisonWrite(writes, pendingKey, pending, checkpoint)
             end
@@ -3982,6 +3996,10 @@ local function queueComparisonWrite(self, key, inventory, value, save, fresh)
         job.adviceBackground, job.stepReserveMs = true, .08
         if fresh then job.comparisonPhase = "save" end
         self.comparisonWriter = self:TagWork(job, "saved comparison", "score complete", "exact gear")
+    end
+    local writer = self.comparisonWriter
+    if self.work and self.work.badgePhase == "hover" and not writes[writer.hoverKey] then
+        writer.hoverKey = key
     end
     return write, writes
 end
@@ -4014,7 +4032,9 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
     local scope = stamp.scope
     if not scope or stamp.cache ~= cache then
         scope = "result/3/" .. sharedValue(cache, "inputs", inputs, checkpoint)
-        stamp.scope, stamp.cache, stamp.completed = scope, cache, {}
+        if stamp.scope ~= scope or stamp.cache ~= cache then
+            stamp.scope, stamp.cache, stamp.completed = scope, cache, {}
+        end
     end
     local exact = self:GetOwnedCopyKey(item.id, link) or item.key
     local family = self:SavedInputKey(profile, item.id, question, context.purpose and context.purpose.id, context.publishedBuild)

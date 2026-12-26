@@ -1447,6 +1447,7 @@ local stored = assert(addon:GetCharacterDB().guideComparisons)
 for _, rebuilt in ipairs({
     "3b63f56d59660cfae2cd634e79bb5a452e3921f033e198967bcbfb066bc0e13c",
     "4b7a76af122cb7bb0d0946e85f1df2c57afb8df645538449b7785c538581d086",
+    "9582ce79bd5174e864959d9e8f056fb6740a1f3c3ce8087470567f4b5b184fc7",
 }) do
     bundle.generation = rebuilt
     rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
@@ -1460,6 +1461,45 @@ rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil
 assert(not rating:GetSavedPreparedPage(owned, "offers"))
 assert(not rating:ReadAdvice(owned, "item-advice", "ring", current))
 """)
+
+    def test_previous_writer_rebinds_saved_positive_and_negative_in_fresh_processes(self):
+        setup = r'''
+GetBuildInfo = function() return "1.60.1", "71619" end
+local bundle=assert(BigBiSListData.guide_index)
+local calls=0
+local function check()
+    local context=rating:GetContext("Paladin","Retribution","LEVELING",49,ui:GetOwnedSnapshot())
+    local item=context.catalog.items["9479"]
+    local function ask(key, delta)
+        return rating:CompareOnce(context,item,"item:9479",key,nil,function()
+            calls=calls+1
+            if delta then return {delta=delta} end
+        end)
+    end
+    assert(ask("owned",34).delta==34)
+    assert(ask("negative")==nil)
+end
+'''
+        seed = self.lua_run(setup + r'''
+bundle.generation="4b7a76af122cb7bb0d0946e85f1df2c57afb8df645538449b7785c538581d086"
+rating.work={badgePhase="hover"}
+check()
+rating.work=nil
+assert(calls==2 and next(rating.comparisonWrites))
+rating:FlushCompletedComparisons()
+''' + SERIALIZE)
+        for session in ("reload", "relog"):
+            with self.subTest(session=session):
+                seed = self.lua_run(setup + "addon:GetCharacterDB().guideComparisons=" + seed + r'''
+local saved=addon:GetCharacterDB().guideComparisons
+check()
+assert(calls==0 and addon:GetCharacterDB().guideComparisons==saved)
+''' + SERIALIZE)
+        self.lua_run(setup + "addon:GetCharacterDB().guideComparisons=" + seed + r'''
+bundle.generation=string.rep("0",64)
+check()
+assert(calls==2, "Unknown compiler generation borrowed either answer")
+''')
 
     def test_equivalent_ring_rebuild_keeps_71427_comparisons(self):
         self.lua_run(r"""

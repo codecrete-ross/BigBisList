@@ -1390,7 +1390,8 @@ local function unresolvedCopy(catalog, entry, status)
 end
 
 local function resolveInventory(self, catalog, owned, checkpoint)
-    local inventory = { catalog = catalog, pending = {}, equipment = {}, byVariant = {}, bySource = {}, copies = {}, unresolvedCopies = {} }
+    local inventory = { catalog = catalog, pending = {}, equipment = {}, byVariant = {}, bySource = {},
+        copies = {}, bySlot = {}, unresolvedCopies = {} }
     local function read(entry, state)
         if checkpoint then checkpoint() end
         local facts, status = resolveLink(self, inventory, entry)
@@ -1402,6 +1403,12 @@ local function resolveInventory(self, catalog, owned, checkpoint)
                 inventory.byVariant[facts.key] = instance
             end
             inventory.copies[#inventory.copies + 1] = instance
+            if facts.slot then
+                local bucket = inventory.bySlot[facts.slot] or {}
+                inventory.bySlot[facts.slot] = bucket
+                bucket[#bucket + 1] = instance
+                bucket[instance] = #inventory.copies
+            end
             if entry.sourceId then inventory.bySource[entry.sourceId] = instance end
         end
         if state ~= "equipped" and (not facts or not instance.item_link or not facts.level) then
@@ -1430,6 +1437,7 @@ local function resolveInventory(self, catalog, owned, checkpoint)
             if entry.state ~= "equipped" then read(entry, entry.state) end
         end
     end
+    inventory.indexedCopies = #inventory.copies
     return inventory
 end
 
@@ -2114,7 +2122,7 @@ local function scoringLoadout(scorer, gear)
     return loadout, uncertain
 end
 
-function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown)
+function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown, prefix)
     local scorer = addon.ForeverScoring
     if not (scorer and scorer.ReferenceItem) then return nil end
     -- Tank role weights are identical to their full purpose weights. Reuse the
@@ -2153,7 +2161,7 @@ function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown)
     local operations = active and active.profile.operations or {}
     local ranks = active and active.ranks or {}
     local total, _, applied, _, breakdown = scorer.ScoreLoadout(loadout, self:ReferenceWeights(context, roleOnly), operations,
-        ranks, context.referenceScenario, context.raceId, context.level, includeBreakdown, nil, not includeBreakdown)
+        ranks, context.referenceScenario, context.raceId, context.level, includeBreakdown, nil, not includeBreakdown, prefix)
     for position, item in pairs(loadout) do
         uncertain[position] = uncertain[position] or scorer:HasUnresolvedEffects(item, applied and applied[position])
     end
@@ -4405,10 +4413,10 @@ function rating:ReadPlayerDefense()
     return nil, nil, true
 end
 
-local function permanentDefense(context, items)
+local function permanentDefense(context, items, evaluated)
     local scorer = addon.ForeverScoring
     if scorer and scorer.PermanentDefense then
-        return scorer:PermanentDefense(scoringLoadout(scorer, items), context.referenceScenario, context.level)
+        return scorer:PermanentDefense(evaluated or scoringLoadout(scorer, items), context.referenceScenario, context.level)
     end
     local total = 0
     for _, instance in pairs(items or {}) do
@@ -4417,7 +4425,7 @@ local function permanentDefense(context, items)
     return total
 end
 
-function rating:DefenseReference(context, gear)
+function rating:DefenseReference(context, gear, evaluated)
     local reference = context.purpose and context.purpose.defense_reference
     if not reference or context.level < reference.minimum_level then return end
     local base = context.level * 5
@@ -4435,7 +4443,7 @@ function rating:DefenseReference(context, gear)
         if unavailable then
             -- Permanent contributions can still prove that a particular
             -- comparison is independent of the unreadable live total.
-            return nil, nil, reference, permanentDefense(context, gear)
+            return nil, nil, reference, permanentDefense(context, gear, evaluated)
         end
         if skill then
             -- A reward forecast can replace equipmentFacts with a projected
@@ -4451,7 +4459,7 @@ function rating:DefenseReference(context, gear)
             base = live - prior.value
         end
     end
-    local total = base + permanentDefense(context, gear)
+    local total = base + permanentDefense(context, gear, evaluated)
     return total >= reference.skill, total, reference
 end
 
@@ -4465,7 +4473,20 @@ local function groupHas(choices, instance)
     return choices[1].instance == instance or choices[2].instance == instance
 end
 
-local function bestLoadout(firstChoices, secondChoices, value, trackAlternatives, without)
+-- Each held copy can be requested later in either slot. Keep only the
+-- winner for that position, in the same order as a constrained search.
+local function rememberPlacement(byCopy, instance, proposal, ceiling)
+    if not instance then return end
+    local known = byCopy[instance]
+    if not known then
+        known = {}
+        byCopy[instance] = known
+    end
+    if betterLoadout(proposal, known.best) then known.best = proposal end
+    if ceiling then known.ceiling = math.max(known.ceiling or ceiling, ceiling) end
+end
+
+local function bestLoadout(firstChoices, secondChoices, value, trackAlternatives, without, placements)
     local checkpoint = rating:GetWorkCheckpoint()
     local best, alternatives = nil, trackAlternatives and {} or nil
     local defenseCeiling
@@ -4483,6 +4504,10 @@ local function bestLoadout(firstChoices, secondChoices, value, trackAlternatives
                     if defensePoints then defenseCeiling = math.max(defenseCeiling or defensePoints, ceiling or defensePoints) end
                     local proposal = {first, second, score = total, conditional = conditional, preference = preference,
                         protected = protected, gear = gear, defensePoints = defensePoints}
+                    if placements then
+                        rememberPlacement(placements[1], first.instance, proposal, ceiling or defensePoints)
+                        rememberPlacement(placements[2], second.instance, proposal, ceiling or defensePoints)
+                    end
                     if betterLoadout(proposal, best) then
                         if alternatives then
                             -- Each current winner keeps the best pair it does not occupy.
@@ -4587,9 +4612,19 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
     end
     local standalone = group.definitions[2] and {}
     for index, definition in ipairs(group.definitions) do
-        local choices = {}
-        for order, instance in ipairs(context.ownedCopies) do
+        -- Only a single-slot definition can use one bucket. Preserve
+        -- inventory order, check unresolved copies below, and let partner
+        -- discovery see every set and unique group in the complete snapshot.
+        local choices, copies = {}, context.ownedCopies
+        local inventory = rating.inventory
+        if inventory and inventory.copies == copies and inventory.indexedCopies == #copies
+            and #definition.slots == 1 and definition.key ~= "MainHand" and definition.key ~= "OffHand" then
+            copies = inventory.bySlot[definition.slots[1]] or {}
+        end
+        for indexInPool, instance in ipairs(copies) do
             if checkpoint then checkpoint() end
+            -- Keep ties with a later synthetic second copy in their original order.
+            local order = copies[instance] or indexInPool
             local option = ownedOption(context, outside, definition, instance, standalone)
             if not option and instance.facts and targetSlot(instance.facts, definition)
                 and armorRecommended(context, instance.facts, instance.facts.slot) == nil then
@@ -4712,18 +4747,22 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
         makeEvaluator = function()
             local gear = copy(outside)
             local mirrored = group.key == "Ring" and {}
+            local prefix
+            if (mirrored or group.key == "Trinket") and #options[1] > 2 then
+                prefix = {[group.definitions[1].inventorySlotId] = true, [group.definitions[2].inventorySlotId] = true}
+            end
             return function(first, second)
                 local left, right = first.instance, second.instance
                 gear[group.definitions[1].key] = left
                 if group.definitions[2] then gear[group.definitions[2].key] = right end
                 left, right = left or EMPTY_CHOICE, right or EMPTY_CHOICE
                 local known = mirrored and mirrored[left] and mirrored[left][right]
-                local total, conditional
+                local total, conditional, evaluated
                 if known then
                     total, conditional = known[1], known[2]
                 else
                     local uncertain
-                    total, uncertain = rating:ReferenceLoadout(context, gear)
+                    total, uncertain, evaluated = rating:ReferenceLoadout(context, gear, nil, nil, prefix)
                     for _, definition in ipairs(group.definitions) do
                         conditional = conditional or uncertain[definition.inventorySlotId]
                     end
@@ -4732,14 +4771,16 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
                         mirrored[right][left] = {total, conditional}
                     end
                 end
-                local protected, _, _, defensePoints = rating:DefenseReference(context, gear)
+                -- A mirrored hit has no ordered loadout for this placement.
+                local protected, _, _, defensePoints = rating:DefenseReference(context, gear, evaluated)
                 return total, conditional, protected, nil, defensePoints
             end
         end
     end
     local value = makeEvaluator and makeEvaluator()
-    local baseline, alternatives = bestLoadout(options[1], options[2], value, value and not peer and not offered)
-    local state = { outside = outside, options = options, unresolved = unresolved, makeEvaluator = makeEvaluator, revision = revision,
+    local placements = value and not peer and not offered and group.definitions[2] and #partners == 0 and {{}, {}}
+    local baseline, alternatives = bestLoadout(options[1], options[2], value, value and not peer and not offered, nil, placements)
+    local state = { outside = outside, options = options, placements = placements, unresolved = unresolved, makeEvaluator = makeEvaluator, revision = revision,
         blocker = blocker, pending = pending, alternatives = alternatives or {}, baseline = baseline }
     return state
 end
@@ -4777,14 +4818,17 @@ end
 
 local function ownedProposal(context, group, state, instance, quantity, layouts)
     local best, chosen, chosenIndex, defenseCeiling
-    local value = state.makeEvaluator and state.makeEvaluator()
+    local value
     local standalone = group.definitions[2] and {}
     for index, definition in ipairs(group.definitions) do
-        local option = ownedOption(context, state.outside, definition, instance, standalone)
+        local prior = state.placements and (not quantity or quantity == 1) and state.placements[index][instance]
+        local option = prior and prior.best[index] or ownedOption(context, state.outside, definition, instance, standalone)
         if option then
             -- A reviewed effect-only item still needs a legal target slot.
-            option.hasPoints = option.score ~= nil
-            option.score = option.score or 0
+            if not prior then
+                option.hasPoints = option.score ~= nil
+                option.score = option.score or 0
+            end
             local complementary = state.options[3 - index]
             local other = group.definitions[3 - index]
             if other and quantity and quantity > 1 then
@@ -4799,7 +4843,15 @@ local function ownedProposal(context, group, state, instance, quantity, layouts)
             end
             local first = index == 1 and { option } or complementary
             local second = index == 2 and { option } or complementary
-            local proposal = bestLoadout(first, second, value)
+            local proposal
+            if prior then
+                -- The aggregate ceiling below belongs to this request only.
+                proposal = copy(prior.best)
+                proposal.defenseCeiling = prior.ceiling
+            else
+                value = value or state.makeEvaluator and state.makeEvaluator()
+                proposal = bestLoadout(first, second, value)
+            end
             if proposal and proposal.defenseCeiling then
                 defenseCeiling = math.max(defenseCeiling or proposal.defenseCeiling, proposal.defenseCeiling)
             end

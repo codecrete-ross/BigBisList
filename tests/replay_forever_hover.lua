@@ -238,6 +238,12 @@ return function(evidence)
         or control == "band-redraw-reentrant" or control == "band-pending-bag-event" or control == "band-pending-data"
         or control == "band-native-pending-data"
     local targetId = (band or control == "storage-settings") and 22334 or 280061
+    local entry = os.getenv("BBL_HOVER_DECISION_ENTRY")
+    if entry then
+        assert(control == "adaptive-band" and evidence.cache == "cold" and not cachedHost)
+        assert(entry == "login" or entry == "play")
+        if os.getenv("BBL_HOVER_DECISION_NEGATIVE") == "1" then targetId = 12344 end
+    end
     for _, candidate in ipairs(scene.cache) do
         if candidate.itemID == targetId then item = candidate; break end
         if not item and rating:IsPotentialGear(candidate.itemID, candidate.itemLink) then item = candidate end
@@ -263,7 +269,30 @@ return function(evidence)
     local function refreshBag()
         scene.registry:TriggerEvent("RefreshStateChange", {[scene.host.Constants.RefreshReason.ItemWidgets] = true})
     end
+    local function loginForPlay()
+        assert(item.itemID == targetId and not evidence.reload, "Wrong cold decision input")
+        if entry == "play" then
+            -- Keep the bag closed until the first hover. Count every earlier
+            -- callback and reject a comparison already prepared during login.
+            local started, cpu, misses = H.now, evidence.cpu(), 0
+            local key = assert(rating:GetOwnedCopyKey(item.itemID, item.itemLink))
+            local token = "number:2=" .. #key .. ":" .. key .. ";"
+            local notify = rating.onComparisonMiss
+            function rating.onComparisonMiss(identity, ...)
+                if identity:find(token, 1, true) then misses = misses + 1 end
+                if notify then notify(identity, ...) end
+            end
+            evidence.enterWorld()
+            if window == "open" then SlashCmdList.BIGBISLIST("") end
+            for _ = 1, rate do evidence.tick(rate) end
+            rating.onComparisonMiss = notify
+            print(("decision-login elapsed_ms=%.3f callbacks_ms=%.3f scores=%d prior_misses=%d"):format(
+                (H.now-started)*1000, evidence.cpu()-cpu, evidence.read().scores, misses))
+            assert(misses == 0, "This in-play case was already scored before hover")
+        end
+    end
     if hosted then
+        if entry then loginForPlay() end
         scene.panel.isLive = not cachedHost
         assert(scene.host.Constants.IsForever and not scene.host.Constants.IsClassic, "The initialized host is not Forever")
         local function openManagedBag()
@@ -288,6 +317,11 @@ return function(evidence)
             bagFrame.EnumerateValidItems = function() return ipairs({owner}) end
             bagFrame.UpdateItems = function() end
             ContainerFrameUtil_EnumerateContainerFrames = function() return ipairs({bagFrame}) end
+            if entry == "play" then
+                bagFrame:Hide()
+                loginForPlay()
+                bagFrame:Show()
+            end
         end
     end
     local getter = cachedHost and "GetHyperlink" or "GetBagItem"
@@ -354,7 +388,8 @@ return function(evidence)
     if band then
         local pick = scene.slots["0:13"]
         local conditioned = os.getenv("BBL_HOVER_CONDITIONED_PICK") == "1"
-        assert(item.itemID == 22334 and item.key == "1:8")
+        if entry and targetId == 12344 then assert(item.itemID == 12344 and item.key == "1:9")
+        else assert(item.itemID == 22334 and item.key == "1:8") end
         assert(conditioned and not pick or not conditioned and pick and pick.itemID == 2901, "Wrong Mining Pick control input")
     end
     if control == "adaptive-band" then

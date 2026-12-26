@@ -100,7 +100,9 @@ elseif BigBiSListCharDB then
 end
 
 local archive = os.getenv("BBL_FOREVER_EXACT_HOST_PACKAGE")
+local loading = clock()
 local ui = archive and H.loadForeverPackage(archive) or H.load("forever", true)
+local loadMs = (clock() - loading) * 1000
 if archive then BigBiSList:EnsureDatabase() end
 local addon = BigBiSList
 local rating, highlights, observer = addon.ForeverGearRating, addon.AcquisitionHighlights, addon.BadgeDiagnostics
@@ -458,7 +460,7 @@ dofile(suite .. "/replay_forever_category.lua")(H, highlights, ui, hostAddons, {
                 equipment[11] = nil
                 H.fireEvent("PLAYER_EQUIPMENT_CHANGED", 11)
             end
-            return dofile(suite .. "/replay_forever_hover.lua")({harness = H, scene = scene, host = hoverHost,
+            return dofile(suite .. "/replay_forever_hover.lua")({loadMs = loadMs, harness = H, scene = scene, host = hoverHost,
                 cache = hoverCache, fps = fps or 60, baseline = baseline, tick = tick, drain = drain, count = count,
                 read = tally, cpu = function() return callbackMs end, work = workSnapshot, printWork = printWork,
                 native = native, idle = idle, reportScores = reportScores, duration = duration, invalidate = invalidateEquipment,

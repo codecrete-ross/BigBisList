@@ -319,7 +319,21 @@ local function setBuffStats(rule, scenario, mainHand)
     return {spell_power = rule.spell_power * uptime}
 end
 
-local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence, step, skipTalentDeltas)
+-- A single search may visit the same unchanged slots hundreds of times.
+-- Reuse only a verified prefix of the original traversal. Empty slots and
+-- sparse tables can change that order, including the order of float sums.
+local function prefixEnd(prefix, loadout, scenario)
+    if prefix.scenario ~= scenario then return end
+    local previous
+    for index, expected in ipairs(prefix.positions) do
+        local position, item = next(loadout, previous)
+        if position ~= expected or item ~= prefix.items[index] then return end
+        previous = position
+    end
+    return previous
+end
+
+local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence, step, skipTalentDeltas, permanent, prefix)
     local stats, sets, explanations = {}, {}, {}
     local derived = evidence and evidence.derived and {}
     local tooltipSets
@@ -332,8 +346,38 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     local intellectCritRate = scenario.intellect_crit and scenario.intellect_crit[level] / 10000 or 0
     local spellShare = intellectCritRate ~= 0 and (scenario.crit_shares.spell or 0) or 0
     if step then step(.08) end
-    for _, item in pairs(loadout) do
-        if item.normalizedStats then addStats(stats, item.normalizedStats)
+    local last = prefix and prefix.stats and prefixEnd(prefix, loadout, scenario)
+    local building = prefix and not prefix.positions
+    if last then
+        stats, sets, shield = copy(prefix.stats), copy(prefix.sets), prefix.shield
+        tooltipSets = prefix.tooltipSets and copy(prefix.tooltipSets)
+    elseif building then
+        prefix.positions, prefix.items, prefix.scenario = {}, {}, scenario
+    end
+    for position, item in next, loadout, last do
+        if building then
+            if prefix[position] then
+                -- Multiple tooltip sets can have order-sensitive fractional
+                -- bonuses. Leave those layouts on the full path.
+                local firstSet = tooltipSets and next(tooltipSets)
+                if not firstSet or not next(tooltipSets, firstSet) then
+                    prefix.stats, prefix.sets, prefix.shield = copy(stats), copy(sets), shield
+                    prefix.tooltipSets = tooltipSets and copy(tooltipSets)
+                end
+                building = false
+            else
+                prefix.positions[#prefix.positions+1] = position
+                prefix.items[#prefix.items+1] = item
+            end
+        end
+        if permanent then
+            local values = item.normalizedStats or item.stats or EMPTY
+            local points = values.defense
+            if points == nil and not item.normalizedStats and values.defense_rating then
+                points = values.defense_rating / RATING_UNITS.defense_rating[2]
+            end
+            stats.defense = (stats.defense or 0) + (points or 0)
+        elseif item.normalizedStats then addStats(stats, item.normalizedStats)
         else addNormalizedStats(stats, item.stats) end
         shield = shield or item.shield
         if item.set_id then sets[item.set_id] = (sets[item.set_id] or 0) + 1 end
@@ -343,7 +387,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
             tooltipSets[key] = item
             sets[key] = (sets[key] or 0) + 1
         end
-        for _, proc in ipairs(item.procs or EMPTY) do
+        for _, proc in ipairs(not permanent and item.procs or EMPTY) do
             local events = (scenario.events_per_minute or EMPTY)[proc.trigger] or 0
             local rate = math.min(events * proc.chance, proc.max_per_minute or events)
             addStats(stats, proc.stats, math.min(1, rate * proc.duration / 60))
@@ -378,6 +422,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
             end
         end
     end
+    if permanent then return stats.defense or 0, explanations, sets end
     if scenario.form_attack_period and level >= (scenario.form_min_level or 10) then
         stats.attack_power = (stats.attack_power or 0) + (stats.feral_attack_power or 0)
     end
@@ -580,14 +625,14 @@ end
 function Scoring:PermanentDefense(loadout, scenario, level)
     local permanent, flat = {}, {}
     for position, item in pairs(loadout) do
-        local piece = copy(item)
-        piece.procs = nil
-        permanent[position] = piece
+        -- Preserve the original sparse slot traversal and duplicate set
+        -- credit rules. This pass never mutates an item or averages procs.
+        permanent[position] = item
         for _, rule in ipairs(item.effect_rules or EMPTY) do
             if rule.kind == "passive_stats" then addStats(flat, rule.stats) end
         end
     end
-    return baseLoadout(permanent, {defense = 1}, {}, {}, {sets = scenario.sets}, nil, level, flat)
+    return baseLoadout(permanent, EMPTY, EMPTY, EMPTY, {sets = scenario.sets}, nil, level, flat, nil, nil, nil, nil, true)
 end
 
 -- Follow the same conversions in reverse to identify which effect outputs can
@@ -1302,7 +1347,7 @@ local function blendDerived(target, derived, fraction)
     end
 end
 
-function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, raceId, level, includeBreakdown, evidence, skipTalentDeltas)
+function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, raceId, level, includeBreakdown, evidence, skipTalentDeltas, prefix)
     local rating = BigBiSList.ForeverGearRating
     local checkpoint = rating and rating:GetWorkCheckpoint()
     local step = rating and rating.work and rating.work.stepReserveMs and checkpoint
@@ -1324,7 +1369,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
     end
     if not hasRules or not (scenario.effect_expectations or scenario.effect_benchmark) then
         local points, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
-            containerStats, breakdown, evidence, step, skipTalentDeltas)
+            containerStats, breakdown, evidence, step, skipTalentDeltas, nil, prefix)
         if derived then evidence.derived = derived end
         if step then step(.09) end
         return points, explanations, applied, sets, breakdown
@@ -1379,7 +1424,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
         end
     end
     local total, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
-        flat, breakdown, evidence, step, skipTalentDeltas)
+        flat, breakdown, evidence, step, skipTalentDeltas, nil, prefix)
     if derived then blendDerived(evidence.derived, derived, 1) end
     local states
     if #timedKeys == 1 and allScoped then
@@ -1398,7 +1443,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
             for _, key in ipairs(state.active) do addStats(stats, timed[key].stats) end
             local activeBreakdown = breakdown and {}
             local active, activeExplanations, _, activeDerived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, stats,
-                activeBreakdown, evidence, step, skipTalentDeltas)
+                activeBreakdown, evidence, step, skipTalentDeltas, nil, prefix)
             total = total + (active - baseline) * state.fraction
             for id, value in pairs(activeExplanations) do
                 explanations[id] = (explanations[id] or 0) + (value - (baselineExplanations[id] or 0)) * state.fraction
