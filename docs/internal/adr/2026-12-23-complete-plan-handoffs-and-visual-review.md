@@ -99,3 +99,17 @@ player's original screenshot and relay explicit approval of that exact
 design before any installation. Review 4 remains a draft. Recheck any
 material change with the player. Gameplay acceptance and public launch
 approval remain separate.
+
+## Review 10 installation decision
+
+On December 24 the player approved the displayed Review 10 design and
+requested its installation. The earlier hold is lifted for one replacement
+with the qualified Forever package from
+`15b49a4e32b7a98ff467cc54b39c0868c006dd34`. Planning checked the exact
+screenshot, comparison, reviewed source and package and relayed the decision
+to the Plan 39 owner. The approval evidence stays private.
+
+The owner must reconcile the test-only shared branch advance against the
+reviewed revision and verify the current live client, previous files,
+rollback and ordinary player access. This decision covers no replacement
+build, automatic installation, public launch or gameplay acceptance.
