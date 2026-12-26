@@ -41,7 +41,8 @@ CONNECTED_ACTIONS = {
     "L": ("available", "wishlist", "gear", "leveling", "settings", "inspect", "compare", "focus", "star", "back"),
     "W": ("list", "gear", "settings", "star", "back"),
     "G": ("list", "wishlist", "back"), "D": ("endgame",),
-    "I": ("back",), "C": ("back",), "F": ("back",), "S": ("back", "list"), "T": ("back", "list"),
+    "I": ("back", "compare", "star"), "X": ("back",), "C": ("back",), "F": ("back",),
+    "S": ("back", "list"), "T": ("back", "list"),
 }
 GUIDE_PREREQUISITE_CARDS = ROOT / "tests/replay_forever_guide_prerequisite_cards.lua"
 HIDDEN_FILTERS = ROOT / "tests/replay_forever_hidden_filters.lua"
@@ -2840,6 +2841,10 @@ def connected_publication_controls(out, lua, runtime, inputs):
         '        C_Timer.After(1 / 40, function() self:ScheduleRefresh(nil, "tab") end)\n'
         '    else self:ScheduleRefresh(nil, "tab") end\nend\n\nfunction UI:SetFilter',
     )])
+    wrong_origin = mutation_copy(runtime, out, "wrong-details-return", "UI.lua", [(
+        'self:OpenSlotComparison(button.boundData, button.boundMode, button.statRank, "Details")',
+        'self:OpenSlotComparison(button.boundData, button.boundMode, button.statRank, "BiS List")',
+    )])
     driver = ROOT / "tests/replay_forever_available_now.lua"
     args = connected_arguments(inputs, "L01")
     fixtures = connected_fixtures(inputs)
@@ -2849,6 +2854,7 @@ def connected_publication_controls(out, lua, runtime, inputs):
     for name, target, fault in (
         ("connected-first-draw", runtime, None),
         ("late-connected-wishlist", delayed, "L01/wishlist first draw"),
+        ("wrong-details-return", wrong_origin, "Native Head Compare omitted the selected recommendation or its return"),
     ):
         receipt, log = run_once(out, name, [lua, driver, target, *args],
                                 {**key, "args": args, "ui": digest(target / "UI.lua"), "fault": fault})
@@ -8652,6 +8658,10 @@ def connected_destinations(state):
         result.update(list="L" + flags, wishlist="W" + flags)
     elif panel == "D":
         result["endgame"] = "L" + flags
+    elif panel == "I":
+        result.update(back="L" + flags, compare="X" + flags, star=f"I{filtered}{1 - int(saved)}")
+    elif panel == "X":
+        result["back"] = "I" + flags
     else:
         result["back"] = ("W" if panel == "T" else "L") + flags
     return {action: result.get(action) for action in CONNECTED_ACTIONS[panel]}
