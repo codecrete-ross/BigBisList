@@ -633,8 +633,17 @@ assert(publicGrade.grade == 4 and publicGrade.rank == "Estimated · Strong at Le
 BigBiSList = {}
 dofile("ForeverScoring.lua")
 for _, case in ipairs(fixtures) do
-    local value = BigBiSList.ForeverScoring.ScoreLoadout(case[1], case[2], case[3], case[4], case[5])
+    local score = BigBiSList.ForeverScoring.ScoreLoadout
+    local value, talents, _, sets = score(case[1], case[2], case[3], case[4], case[5])
     assert(math.abs(value - case[6]) < 1e-8, value)
+    local fast, omitted, _, fastSets = score(case[1], case[2], case[3], case[4], case[5], nil, nil, false, nil, true)
+    assert(value == fast and next(omitted) == nil)
+    for id, count in pairs(sets) do assert(fastSets[id] == count) end
+    if case[6] == 7.4 then
+        assert(math.abs(talents[137880] - 2.4) < 1e-8)
+        local detailed, contributions, _, _, breakdown = score(case[1], case[2], case[3], case[4], case[5], nil, nil, true)
+        assert(detailed == value and contributions[137880] == talents[137880] and next(breakdown))
+    end
 end
 ''')
 
@@ -675,8 +684,13 @@ local score = BigBiSList.ForeverScoring.ScoreLoadout
 for _, case in ipairs(cases) do
     local gear = {}
     for position, item in pairs(case[1]) do gear[tonumber(position)] = item end
-    local total = score(gear, weights, {}, {}, case[2])
+    local total, _, applied = score(gear, weights, {}, {}, case[2])
     assert(math.abs(total - case[3]) < 1e-8, tostring(total))
+    local fast, _, effects = score(gear, weights, {}, {}, case[2], nil, nil, false, nil, true)
+    assert(fast == total)
+    for slot, rules in pairs(applied) do
+        for key, value in pairs(rules) do assert(effects[slot][key] == value) end
+    end
 end
 ''')
 

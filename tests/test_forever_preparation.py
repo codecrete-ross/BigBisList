@@ -1373,12 +1373,17 @@ bundle.generation = "77f9856807b9d56962f3ed1c19eb144aac7e962250921ba5908c160c07a
 assert(rating:SavePreparedPage(owned, "offers", {rows={{item_id=272409, name="Ring of Awareness"}}}, inputs, current))
 rating:SaveAdvice(owned, "item-advice", "ring", {notice="retained comparison"}, inputs, current)
 local stored = assert(addon:GetCharacterDB().guideComparisons)
-bundle.generation = "3b63f56d59660cfae2cd634e79bb5a452e3921f033e198967bcbfb066bc0e13c"
-rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
-local page = rating:GetSavedPreparedPage(owned, "offers")
-assert(page and page.rows[1].item_id==272409, "Lost reviewed page during proposal rebuild")
-assert(rating:ReadAdvice(owned, "item-advice", "ring", current).notice=="retained comparison")
-assert(addon:GetCharacterDB().guideComparisons==stored)
+for _, rebuilt in ipairs({
+    "3b63f56d59660cfae2cd634e79bb5a452e3921f033e198967bcbfb066bc0e13c",
+    "4b7a76af122cb7bb0d0946e85f1df2c57afb8df645538449b7785c538581d086",
+}) do
+    bundle.generation = rebuilt
+    rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
+    local page = rating:GetSavedPreparedPage(owned, "offers")
+    assert(page and page.rows[1].item_id==272409, "Lost reviewed page during proposal rebuild")
+    assert(rating:ReadAdvice(owned, "item-advice", "ring", current).notice=="retained comparison")
+    assert(addon:GetCharacterDB().guideComparisons==stored)
+end
 bundle.generation = string.rep("0",64)
 rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
 assert(not rating:GetSavedPreparedPage(owned, "offers"))

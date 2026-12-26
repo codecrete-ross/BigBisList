@@ -2153,7 +2153,7 @@ function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown)
     local operations = active and active.profile.operations or {}
     local ranks = active and active.ranks or {}
     local total, _, applied, _, breakdown = scorer.ScoreLoadout(loadout, self:ReferenceWeights(context, roleOnly), operations,
-        ranks, context.referenceScenario, context.raceId, context.level, includeBreakdown)
+        ranks, context.referenceScenario, context.raceId, context.level, includeBreakdown, nil, not includeBreakdown)
     for position, item in pairs(loadout) do
         uncertain[position] = uncertain[position] or scorer:HasUnresolvedEffects(item, applied and applied[position])
     end

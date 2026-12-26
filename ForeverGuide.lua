@@ -1384,6 +1384,10 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Skip discarded talent deltas during reference scoring. The catalog and
+    -- all nine rebuilt class packs match the 15b49a4e payloads byte for byte.
+    ["4b7a76af122cb7bb0d0946e85f1df2c57afb8df645538449b7785c538581d086"] =
+        "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a",
     -- Isolating simultaneous equipment proposals leaves the packed catalog
     -- and nine class sections byte-identical to 67d332a2.
     ["3b63f56d59660cfae2cd634e79bb5a452e3921f033e198967bcbfb066bc0e13c"] =

@@ -319,7 +319,7 @@ local function setBuffStats(rule, scenario, mainHand)
     return {spell_power = rule.spell_power * uptime}
 end
 
-local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence, step)
+local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence, step, skipTalentDeltas)
     local stats, sets, explanations = {}, {}, {}
     local derived = evidence and evidence.derived and {}
     local tooltipSets
@@ -508,7 +508,8 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
         end
         return total
     end
-    -- The previous operation's final score is the next operation's starting score.
+    -- Reference comparisons can discard per-talent points. Still apply every
+    -- operation in order and price the final stats, including active effects.
     local lastValue
     for _, operation in ipairs(operations) do
         local rank = byId(ranks, operation.entry) or 0
@@ -520,7 +521,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
             if step then step(.075) end
             local factor = active and operation.factors[rank] or 0
             local reference = referenced and (operation.reference_factors or operation.factors)[referenceRank] or 0
-            local before = lastValue or value()
+            local before = not skipTalentDeltas and (lastValue or value())
             if active and operation.schools then
                 if coefficients == weights then coefficients = copy(weights) end
                 scaleSchoolDamage(coefficients, operation.schools, 1 + factor)
@@ -550,8 +551,10 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                     end
                 end
             end
-            lastValue = value()
-            explanations[operation.entry] = (explanations[operation.entry] or 0) + lastValue - before
+            if not skipTalentDeltas then
+                lastValue = value()
+                explanations[operation.entry] = (explanations[operation.entry] or 0) + lastValue - before
+            end
         end
     end
     if derived then
@@ -1299,7 +1302,7 @@ local function blendDerived(target, derived, fraction)
     end
 end
 
-function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, raceId, level, includeBreakdown, evidence)
+function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, raceId, level, includeBreakdown, evidence, skipTalentDeltas)
     local rating = BigBiSList.ForeverGearRating
     local checkpoint = rating and rating:GetWorkCheckpoint()
     local step = rating and rating.work and rating.work.stepReserveMs and checkpoint
@@ -1321,7 +1324,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
     end
     if not hasRules or not (scenario.effect_expectations or scenario.effect_benchmark) then
         local points, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
-            containerStats, breakdown, evidence, step)
+            containerStats, breakdown, evidence, step, skipTalentDeltas)
         if derived then evidence.derived = derived end
         if step then step(.09) end
         return points, explanations, applied, sets, breakdown
@@ -1376,7 +1379,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
         end
     end
     local total, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
-        flat, breakdown, evidence, step)
+        flat, breakdown, evidence, step, skipTalentDeltas)
     if derived then blendDerived(evidence.derived, derived, 1) end
     local states
     if #timedKeys == 1 and allScoped then
@@ -1395,7 +1398,7 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
             for _, key in ipairs(state.active) do addStats(stats, timed[key].stats) end
             local activeBreakdown = breakdown and {}
             local active, activeExplanations, _, activeDerived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, stats,
-                activeBreakdown, evidence, step)
+                activeBreakdown, evidence, step, skipTalentDeltas)
             total = total + (active - baseline) * state.fraction
             for id, value in pairs(activeExplanations) do
                 explanations[id] = (explanations[id] or 0) + (value - (baselineExplanations[id] or 0)) * state.fraction
