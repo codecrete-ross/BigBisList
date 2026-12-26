@@ -1703,6 +1703,37 @@ else
 end
 ''')
 
+    def test_ring_slot_choice_matches_both_full_rating_orders(self):
+        self.lua_run(r'''
+-- Haste rating converts to fractions before the gear amounts are added.
+-- Swapping two ordinary rings can change the last bit, which breaks an
+-- otherwise exact score tie before the preference for a worn slot applies.
+gear(900014, "Fixed", "Head", 0)
+weights.stamina, weights.haste_percent = nil, 1
+for id, amount in pairs({[900014]=1, [900001]=1, [900002]=2, [900003]=4}) do
+    rows[tostring(id)][5] = {haste_rating=amount}
+end
+H.equipped[1], H.equipped[11], H.equipped[12] = 900014, 900001, 900002
+local context = rating:GetContext("Paladin", "Protection", "LEVELING", level, ui:GetOwnedSnapshot())
+local item = rating:GetTooltipItem(900003, "item:900003")
+local scorer = addon.ForeverScoring
+local score, totals = scorer.ScoreLoadout, {}
+function scorer.ScoreLoadout(gear, ...)
+    local left, right = gear[11] and gear[11].id, gear[12] and gear[12].id
+    if left == 900003 and right == 900002 or left == 900002 and right == 900003 then
+        local w, ops, ranks, scenario, race, lvl = ...
+        totals[left] = score(gear, w, ops, ranks, scenario, race, lvl)
+    end
+    return score(gear, ...)
+end
+local swap = rating:CompareTooltipItem(context, item, false, nil, true, {skipPlacement=true})
+local first, second = totals[900003], totals[900002]
+assert(first and second, "A fractional rating reused the opposite physical placement")
+assert(first ~= second, "The control did not distinguish the two summation orders")
+assert(swap.definition.key == (first > second and "Finger0" or "Finger1"))
+assert(#swap.replacements == 1 and swap.replacements[1].name == "Stronger ring")
+''')
+
     def test_owned_comparison_matches_reformatted_links_without_proposing_an_extra_copy(self):
         self.lua_run(r'''
 H.equipped[11], H.equipped[12] = 900001, 900002

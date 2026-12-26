@@ -1866,7 +1866,7 @@ local function decisionFor(entry, previousInputs)
         local waiting = inputs.waiting.all or inputs.waiting[group]
         if inputs.directBadgeStore then
             if waiting then return end
-            local mark, witness = rating:ReadBadgeFromStore(inputs.directBadgeStore, scope, key, singleton, checkStorageEffects)
+            local mark, witness = rating:ReadBadgeFromStore(inputs.directBadgeStore, scope, key, singleton, checkStorageEffects, group == "Ring" and entry)
             if mark == nil then return end
             record = {scope = scope, key = key, bindings = {}, inputs = inputs, group = group, itemId = entry.itemId,
                 mark = mark, witnessGUID = witness, origin = "saved"}
@@ -1880,12 +1880,12 @@ local function decisionFor(entry, previousInputs)
             record.mark, record.origin = returned[key], "retained"
         elseif not waiting then
             if oldOffer then rating:InvalidateMigratedBadge(scope, oldOffer, "candidate effect", scope, key) end
-            record.mark, record.witnessGUID = rating:ReadBadge(scope, key, singleton, nil, checkStorageEffects)
+            record.mark, record.witnessGUID = rating:ReadBadge(scope, key, singleton, nil, checkStorageEffects, group == "Ring" and entry)
             if record.mark == nil and inputs.restorableEffectScopes then
-                record.mark, record.witnessGUID = rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer, checkStorageEffects)
+                record.mark, record.witnessGUID = rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer, checkStorageEffects, group == "Ring" and entry)
             end
             if record.mark == nil and not effects and inputs.encounter == "///" then
-                record.mark, record.witnessGUID = rating:ReadPreviousBadge(inputs, group, key, singleton, checkStorageEffects)
+                record.mark, record.witnessGUID = rating:ReadPreviousBadge(inputs, group, key, singleton, checkStorageEffects, group == "Ring" and entry)
             end
             if record.mark ~= nil then record.origin = "saved" end
             if record.mark == nil and entry.owned and entry.link then
@@ -2036,7 +2036,7 @@ local function restoreUnavailableStorageAdvice(item, inputs, current, checkpoint
     if type(records) ~= "table" then return end
     local key = rating:SavedInputKey(item.kind, item.sourceId, item.link, item.guid)
     if type(records[key]) ~= "table" then return end
-    local saved, dependencies = rating:ReadAdvice(inputs.owned, scope, key, current, checkpoint)
+    local saved, dependencies = rating:ReadAdvice(inputs.owned, scope, key, current, checkpoint, item)
     if not saved or saved.unavailable ~= true or saved.mark ~= nil or type(saved.tooltip) ~= "table" then return end
     local warm = highlights.warm
     if warm and warm.owned == inputs.owned and adviceCurrent(warm) then
@@ -2684,7 +2684,7 @@ local function readOwnedAdvice(warm, entry, scope, key, current, checkpoint)
                 local prior = rating:AdviceScope(warm.owned, warm.player, entry, version)
                 local previous = prior and rating:SavedScopeRecords(root, prior)
                 if type(previous) == "table" and previous[key] then
-                    local saved, inputs = rating:ReadAdvice(warm.owned, prior, key, current, checkpoint)
+                    local saved, inputs = rating:ReadAdvice(warm.owned, prior, key, current, checkpoint, entry)
                     if saved then
                         if type(saved.tooltip) == "table" and (saved.unavailable or not compatibleAdviceText(warm, entry)) then
                             -- Keep the decision, but never display legacy set
@@ -2699,7 +2699,7 @@ local function readOwnedAdvice(warm, entry, scope, key, current, checkpoint)
             end
         end
     end
-    return rating:ReadAdvice(warm.owned, scope, key, current, checkpoint)
+    return rating:ReadAdvice(warm.owned, scope, key, current, checkpoint, entry)
 end
 
 function highlights:GetWarmTooltip(id, link, owner, info, offer)
@@ -3347,9 +3347,10 @@ local function restoreQuestBadges(request)
         local keys = request.badgeKeys and request.badgeKeys[entry.row]
         if keys then
             local saved
-            if keys.sale then saved = rating:ReadBadge(keys.scope, keys.sale) end
-            if saved == nil and keys.whole then saved = rating:ReadBadge(keys.scope, keys.whole) end
-            if saved == nil and keys.row then saved = rating:ReadBadge(keys.scope, keys.row) end
+            if keys.sale then saved = rating:ReadBadge(keys.scope, keys.sale, nil, nil, nil, request.entries) end
+            if saved == nil and keys.whole then saved = rating:ReadBadge(keys.scope, keys.whole, nil, nil, nil, request.entries) end
+            if saved == nil and keys.row then saved = rating:ReadBadge(keys.scope, keys.row, nil, nil, nil,
+                entry.group == "reward" and entry or request.entries) end
             if saved ~= nil then
                 if saved then
                     entry.badgeLabels = saved.labels
@@ -3544,7 +3545,7 @@ function highlights:ScheduleQuestRefresh(ownershipChanged, itemId)
                     rating:SavedItemEffectKey(entry.itemId, entry.link)}
             end
             key = rating:SavedInputKey("quest", snapshot.counts.questId, snapshot.counts.choice, snapshot.counts.reward, roster)
-            local saved = rating:ReadAdvice(owned, scope, key, current, checkpoint)
+            local saved = rating:ReadAdvice(owned, scope, key, current, checkpoint, snapshot.entries)
             local complete = saved and type(saved.rows) == "table"
             for _, entry in ipairs(snapshot.entries) do
                 local row = complete and saved.rows[entry.sourceId]

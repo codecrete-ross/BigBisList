@@ -1384,6 +1384,10 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Ordered ring scoring changes no Guide rows. Prior numerical and
+    -- derived records are checked individually before their first use.
+    ["1b0b099dc4f8b5516e9b69c9a486b0644118f4ac3e871db5805f8b1ded41e6c5"] =
+        "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a",
     -- Preparing fixed talent and effect inputs leaves both Guide bodies
     -- identical to b6f02240 and the installed 15b49a4e.
     ["dec12566aa9854f0fce3c1870c0e427426dba8bbfac3094e8138ac7968788859"] =
@@ -2873,6 +2877,183 @@ end
 -- A held-copy verdict depends on the worn loadout and the multiset of
 -- competing copies. Bag coordinates identify a presentation, not a loadout.
 -- Group signatures are shared by all held and offered items in that group.
+-- Before ordered ring scoring, a plain pair could inherit the opposite
+-- placement's floating-point total. Only inspect old records on a hit.
+-- Keep the same scope and history, including unaffected fractional gear.
+do
+    local function piece(facts, link, temporary)
+        if not facts or not facts.stats or facts.stats_unavailable or temporary then return end
+        local scorer = addon.ForeverScoring
+        local stats, unknown, enchants = scorer:GetExactStats(facts.id, facts.stats, link)
+        if not stats or unknown then return end
+        local item = scorer:ReferenceItem(facts, stats, enchants)
+        if item.procs or item.temporaryEnchant then return end
+        return item
+    end
+
+    -- Recreate scoringLoadout's sparse keys in insertion order. A vacant
+    -- finger can also change traversal of the unaffected slots.
+    local function layout(proof, left, right)
+        local items = {}
+        for _, pos in ipairs(proof.positions) do
+            if pos == 11 and left then items[pos] = left
+            elseif pos == 12 and right then items[pos] = right
+            elseif proof.fixed[pos] then items[pos] = proof.fixed[pos] end
+        end
+        return items
+    end
+
+    local function sums(items)
+        local values = {}
+        for _, item in pairs(items) do
+            for stat, value in pairs(item.normalizedStats) do values[stat] = (values[stat] or 0) + value end
+        end
+        return values
+    end
+
+    local function sameSums(proof, a, b)
+        local first, second = sums(layout(proof, a, b)), sums(layout(proof, b, a))
+        for stat, sum in pairs(first) do if sum ~= second[stat] then return false end end
+        return true
+    end
+
+    -- The previous writer never mirrored these pieces.
+    local function excluded(item)
+        return item.effect_rules and next(item.effect_rules) or item.set_id or item.effect_set
+            or item.set_bonuses and next(item.set_bonuses) or item.unreadable_effects or item.missing_effects
+    end
+
+    local function checkRing(proof, item, checkpoint)
+        if not item then return false end
+        if excluded(item) then return true end
+        if not sameSums(proof, item) then return false end
+        -- Most ordinary rings have exactly representable contributions.
+        -- Only revisit a peer if either piece can change rounding.
+        local blocked = rating:RingOrderRestrictions({item})
+        local risky = not blocked or next(blocked) ~= nil
+        for stat in pairs(item.normalizedStats) do
+            if proof.fractional[stat] then risky = true; break end
+        end
+        for _, peer in ipairs(risky and proof.rings or proof.risky) do
+            if checkpoint then checkpoint() end
+            if not sameSums(proof, item, peer) then return false end
+        end
+        return true, risky
+    end
+
+    local function checkInventory(inventory, proof, checkpoint)
+        local worn = inventory.equipment
+        local bags = worn.Quiver or worn.Quiver1 or worn.Quiver2 or worn.Quiver3 or worn.Quiver4
+        local function include(key, pos)
+            local copy = worn[key]
+            proof.positions[#proof.positions+1] = pos
+            if copy and pos ~= 11 and pos ~= 12 then
+                if checkpoint then checkpoint() end
+                local item = piece(copy.facts, copy.item_link, copy.entry and copy.entry.temporaryEnchant)
+                if not item then return false end
+                proof.fixed[pos] = item
+            end
+            return true
+        end
+        for _, def in ipairs(addon:GetEquipmentSlotDefinitions(bags)) do
+            if not include(def.key, def.inventorySlotId) then return false end
+        end
+        if bags then
+            for i = 1, 4 do if not include("Quiver" .. i, "Quiver" .. i) then return false end end
+        end
+        proof.fractional = rating:RingOrderRestrictions(proof.fixed)
+        if not proof.fractional then return false end
+        for _, copy in ipairs(inventory.bySlot.Ring or {}) do
+            if checkpoint then checkpoint() end
+            local item = piece(copy.facts, copy.item_link)
+            local safe, risky = checkRing(proof, item, checkpoint)
+            if not safe then return false end
+            if not excluded(item) then proof.rings[#proof.rings+1] = item end
+            if risky then proof.risky[#proof.risky+1] = item end
+            proof.checked[copy.facts] = copy.item_link
+        end
+        return true
+    end
+
+    function rating:LegacyRingSafe(owned, facts, link)
+        if facts and facts.slot ~= "Ring" then return facts.slot ~= nil end
+        local inventory = owned and self:ResolveOwnedInventory(owned)
+        if not inventory then return false end
+        local proof, checkpoint = inventory.ringOrderProof, self:GetWorkCheckpoint()
+        local revision, observed = addon.ForeverScoring.revision, inventory.catalog.observedVersion
+        if not proof or proof.revision ~= revision or proof.observed ~= observed then
+            proof = {fixed = {}, positions = {}, rings = {}, risky = {}, checked = {},
+                revision = revision, observed = observed}
+            proof.safe = checkInventory(inventory, proof, checkpoint)
+            inventory.ringOrderProof = proof
+        end
+        if not proof.safe or inventory ~= self.inventory or observed ~= inventory.catalog.observedVersion
+            or revision ~= addon.ForeverScoring.revision then return false end
+        if facts and proof.checked[facts] ~= (link or false) then
+            if not checkRing(proof, piece(facts, link), checkpoint) then return false end
+            proof.checked[facts] = link or false
+        end
+        return inventory == self.inventory and revision == addon.ForeverScoring.revision
+            and observed == inventory.catalog.observedVersion
+    end
+
+    local function subjectSafe(owned, subject)
+        local id, link = subject.itemId or subject.item_id or subject.id, subject.link or subject.item_link
+        local facts = id and rating:GetPublishedFacts(tostring(id))
+        if facts and facts.slot ~= "Ring" then return facts.slot ~= nil end
+        if link and id then
+            local candidate, status = rating:GetTooltipItem(id, link)
+            if status or candidate and candidate.status then return false end
+            if not candidate then return false end
+            facts = candidate.facts
+        end
+        return facts and rating:LegacyRingSafe(owned, facts, link), facts and facts.slot == "Ring"
+    end
+
+    function rating:LegacyAdviceSafe(owned, subject)
+        if not subject then return self:LegacyRingSafe(owned) end
+        if not subject[1] then return (subjectSafe(owned, subject)) end
+        local ring, guaranteed
+        for _, entry in ipairs(subject) do
+            local safe, isRing = subjectSafe(owned, entry)
+            if not safe then return false end
+            ring = ring or isRing
+            guaranteed = guaranteed or entry.group == "reward"
+        end
+        -- A guaranteed piece can change the baseline before a choice is
+        -- judged. The old record has no witness for that projected outfit.
+        return not (ring and guaranteed and #subject > 1)
+    end
+
+    function rating:LegacyPageSafe(owned, dependencies, page, checkpoint)
+        if type(page) == "table" and page.kind == "bis-list-search" then
+            return page.group ~= "Ring" or subjectSafe(owned, page)
+        end
+        if page == "wishlist" then
+            for key, row in pairs(addon:GetCharacterDB().wishlist or {}) do
+                if checkpoint then checkpoint() end
+                local subject = type(row) == "table" and row or {id = tonumber(tostring(key):match("^(%d+)"))}
+                if not subjectSafe(owned, subject) then return false end
+            end
+        end
+        -- A suffix or enchant can differ from the published base item.
+        for link, facts in pairs(dependencies.exactFacts or {}) do
+            if checkpoint then checkpoint() end
+            if type(facts) ~= "table" or not self:LegacyRingSafe(owned, facts, link) then return false end
+        end
+        if type(dependencies.comparisonItems) == "table" then
+            for id in pairs(dependencies.comparisonItems) do
+                if checkpoint then checkpoint() end
+                if not subjectSafe(owned, {id = id}) then return false end
+            end
+            if page == "bis-list-rows" then return true end
+        end
+        -- Earlier pages without the candidate IDs cannot certify an offer.
+        if page == "bis-list-rows" then return false end
+        return page == "wishlist" or self:LegacyRingSafe(owned)
+    end
+end
+
 local comparisonSlots
 function rating:GetComparisonGroup(item)
     if not item or not item.slot then return end
@@ -3123,7 +3304,7 @@ function rating:CurrentBadgeStore()
     if key and not previous and saved.generation == key then return saved end
 end
 
-function rating:ReadBadgeFromStore(root, scope, key, singleton, checkStorageEffects)
+function rating:ReadBadgeFromStore(root, scope, key, singleton, checkStorageEffects, subject)
     if not root or root ~= self:CurrentBadgeStore() or scope:sub(1, 8) ~= "badge/2/" then return end
     local store = root.comparisons[storage.scope(root, scope, true)]
     if type(store) ~= "table" then return end
@@ -3153,8 +3334,12 @@ function rating:ReadBadgeFromStore(root, scope, key, singleton, checkStorageEffe
         end
         local copy = aliases[key]
         if not copy then return end
-        record, witness = store[copy.key], copy.guid
+        key, record, witness = copy.key, store[copy.key], copy.guid
         if not validSavedRecord(copy.key, record) then return end
+    end
+    if subject and record.ringOrder ~= 1 then
+        if not self:LegacyAdviceSafe(self.snapshot, subject) or root ~= self:CurrentBadgeStore()
+            or store[key] ~= record then return end
     end
     local mark = badgeMark(record)
     if checkStorageEffects and mark and mark.result and mark.result.conditional and record.storageEffectsChecked ~= true then return end
@@ -3184,7 +3369,7 @@ function rating:PrepareBadgeCache()
     return cache
 end
 
-function rating:ReadBadge(scope, key, singleton, effectWitness, checkStorageEffects)
+function rating:ReadBadge(scope, key, singleton, effectWitness, checkStorageEffects, subject)
     local cache = self:PrepareBadgeCache()
     scope = cache and storage.scope(cache.root, scope, true) or scope
     local entry = cache and cache.comparisons[scope] and cache.comparisons[scope][key]
@@ -3200,6 +3385,10 @@ function rating:ReadBadge(scope, key, singleton, effectWitness, checkStorageEffe
     if entry then
         local reason = usesOldEffects(cache, entry) and encounterEffectReason()
         if reason then checkEffectEntry(cache, entry, reason, nil, scope, key); return end
+        if subject and entry.record.ringOrder ~= 1 then
+            if not self:LegacyAdviceSafe(self.snapshot, subject) or cache.root ~= addon:GetCharacterDB().guideComparisons
+                or entry.store[entry.key] ~= entry.record then return end
+        end
         local mark = badgeMark(entry.record)
         -- Older conditional storage marks did not record the action's effect uncertainty.
         if checkStorageEffects and mark and mark.result and mark.result.conditional and entry.record.storageEffectsChecked ~= true then
@@ -3222,11 +3411,11 @@ function rating:InvalidateMigratedBadge(scope, key, reason, replacementScope, re
     if entry then checkEffectEntry(cache, entry, reason, nil, replacementScope, replacementKey) end
 end
 
-function rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer, checkStorageEffects)
+function rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer, checkStorageEffects, subject)
     local oldScope = inputs.restorableEffectScopes and inputs.restorableEffectScopes[group]
     if not oldScope then return end
     if oldOffer then self:InvalidateMigratedBadge(oldScope, oldOffer, "candidate effect", scope, key); return end
-    local mark, witness = self:ReadBadge(oldScope, key, singleton, "ordinary worn Hand of Justice", checkStorageEffects)
+    local mark, witness = self:ReadBadge(oldScope, key, singleton, "ordinary worn Hand of Justice", checkStorageEffects, subject)
     if mark == nil then return end
     local cache = self.savedResults
     oldScope = storage.scope(cache.root, oldScope, true)
@@ -3239,21 +3428,21 @@ function rating:ReadMigratedBadge(inputs, group, scope, key, singleton, oldOffer
     return mark, witness
 end
 
-function rating:ReadPreviousBadge(inputs, group, key, singleton, checkStorageEffects)
+function rating:ReadPreviousBadge(inputs, group, key, singleton, checkStorageEffects, subject)
     local cache = self:PrepareBadgeCache()
     if not cache or not cache.oldBadgeScopes then return end
     inputs.oldScopes = inputs.oldScopes or {}
     if not inputs.oldScopes[group] then
         inputs.oldScopes[group] = "badge/1/" .. self:SavedInputKey(inputs.legacyCommon, group, inputs.groups[group], inputs.waiting[group])
     end
-    return self:ReadBadge(inputs.oldScopes[group], key, singleton, nil, checkStorageEffects)
+    return self:ReadBadge(inputs.oldScopes[group], key, singleton, nil, checkStorageEffects, subject)
 end
 
 function rating:SaveBadge(scope, key, mark, storage)
     if not bundle or bundle.data ~= BigBiSListData.stat_rank then return end
     local cache = savedCache()
     if not cache then return end
-    local record = {badgeVersion = 1, nodes = {}, mark = mark, storageEffectsChecked = storage and true or nil,
+    local record = {badgeVersion = 1, ringOrder = 1, nodes = {}, mark = mark, storageEffectsChecked = storage and true or nil,
         bytes = 256 + 4 * (#key + #self:SavedInputKey(mark))}
     if badgeMark(record) ~= nil then
         storeRecord(cache, "badges", key, record, scope)
@@ -3479,6 +3668,10 @@ function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)
                 return
             end
         end
+        if entry.record.ringOrder ~= 1 and not self:LegacyPageSafe(owned, dependencies, page, checkpoint) then
+            leave(false)
+            return
+        end
         restoreObservations(dependencies)
         borrowNative(dependencies)
         if entry.record.copies then self:ResolveOwnedInventory(owned) end
@@ -3490,8 +3683,13 @@ function rating:GetSavedPreparedPage(owned, key, checkpoint, options, page)
                 return
             end
             if job then job.restoringView = nil end
-            if options and not options.current() then return end
+            if options and not options.current() or cache.views[key] ~= entry
+                or cache.root ~= addon:GetCharacterDB().guideComparisons then return end
             checkEffectEntry(cache, entry)
+            if entry.record.browseProjection and entry.record.ringOrder ~= 1 then
+                self.validatedProjections = self.validatedProjections or setmetatable({}, {__mode = "kv"})
+                self.validatedProjections[entry.record] = owned
+            end
             return result, dependencies, entry.record
         end
         leave(true)
@@ -3506,6 +3704,7 @@ function rating:SavePreparedPage(owned, key, value, inputs, current, checkpoint)
     local compact = value.workspaceKey == "endgame/By Slot" and type(value.rows) == "table"
     local record = cache and encodeRecord(value, owned, key, inputs, checkpoint, false, compact)
     if record and cache == savedCache("views") and current() then
+        record.ringOrder = 1
         storeRecord(cache, "views", key, record)
         return record
     end
@@ -3528,6 +3727,7 @@ end
 -- One display projection is attached to the prepared page whose dependencies
 -- were validated. The projection cannot outlive a replacement of that page.
 function rating:GetSavedBrowseProjection(record, key, owned, checkpoint)
+    if record and record.ringOrder ~= 1 and not (self.validatedProjections and self.validatedProjections[record] == owned) then return end
     local saved = record and record.browseProjection
     if type(saved) ~= "table" or saved.key ~= key or type(saved.nodes) ~= "table" or type(saved.rows) ~= "number" then return end
     local decode, valid = decodeRecord(saved, owned, nil, nil, nil, true)
@@ -3705,7 +3905,7 @@ function rating:HasSavedRewardSet(scope, id)
     end
 end
 
-function rating:ReadAdvice(owned, scope, key, current, checkpoint)
+function rating:ReadAdvice(owned, scope, key, current, checkpoint, subject)
     local direct = type(scope) == "string" and scope:sub(1, 7) == "advice/"
     local cache = scope and savedCache(direct and "header" or nil)
     scope = cache and storage.scope(cache.root, scope, true) or scope
@@ -3729,7 +3929,8 @@ function rating:ReadAdvice(owned, scope, key, current, checkpoint)
         end}
         if type(inputs) == "table" and (inputs.slots == nil or type(inputs.slots) == "table") and valid()
             and addon.UI:ValidatePreparedPageDependencies(inputs, checkpoint, options)
-            and not next(inputs.borrowed or {}) and current() then
+            and not next(inputs.borrowed or {}) and current()
+            and (entry.record.ringOrder == 1 or self:LegacyAdviceSafe(owned, subject)) then
             local result = decode(entry.record.root, checkpoint)
             if type(result) == "table" and valid() and current() and entry.store[entry.key] == entry.record
                 and cache.root == addon:GetCharacterDB().guideComparisons then
@@ -3754,6 +3955,7 @@ function rating:SaveAdvice(owned, scope, key, value, inputs, current, checkpoint
         quests = inputs.quests, recipes = inputs.recipes, standings = inputs.standings}
     local record = cache and encodeRecord(value, owned, key, dependencies, checkpoint, true)
     if record and current() and cache == savedCache() then
+        record.ringOrder = 1
         record.questId = value.questId
         storeRecord(cache, "comparisons", key, record, scope)
         addon.UI:CountPerformance("adviceSaved")
@@ -3802,11 +4004,14 @@ local function comparisonIdentity(item, key)
     end
 end
 
-function rating:ReadSavedOpportunity(context, item, key, missing, shared)
+function rating:ReadSavedOpportunity(context, item, key, missing, shared, link)
     if shared then
         local cache, scope = shared.cache, shared.scope
         local entry = cache.comparisons[scope] and cache.comparisons[scope][key]
         if not entry then return end
+        if entry.record.ringOrder ~= 1 and not self:LegacyRingSafe(context.owned, item, link) then
+            return nil, "ringOrder"
+        end
         local reason = usesOldEffects(cache, entry) and not previouslyCheckedEffects(cache, entry, context.owned)
             and encounterEffectReason()
         if reason then checkEffectEntry(cache, entry, reason); return nil, true end
@@ -3827,6 +4032,7 @@ function rating:ReadSavedOpportunity(context, item, key, missing, shared)
     local index = identity and scope and cache.comparisons[scope]
     local entry = index and index[identity]
     if not entry then return end
+    if entry.record.ringOrder ~= 1 and not self:LegacyRingSafe(context.owned, item, link) then return end
     if usesOldEffects(cache, entry) and not previouslyCheckedEffects(cache, entry, context.owned) then
         local reason = encounterEffectReason() or (self:SavedEffectKey(item) or ownedEffectKey(context.owned, checkpoint)) and "gear effect"
         if reason then checkEffectEntry(cache, entry, reason); return end
@@ -3864,6 +4070,7 @@ function rating:SaveOpportunity(context, item, key, result, missing)
     local cache = identity and scope and savedCache()
     local record = cache and encodeRecord(result, context.owned, identity, nil, checkpoint)
     if record then
+        record.ringOrder = 1
         cache.legacyComparisons = true
         storeRecord(cache, "comparisons", identity, record, scope)
     end
@@ -4064,7 +4271,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
     local request = cache.requests[recordKey]
     local state = {cache = cache, context = context, scope = scope, inventory = inventory}
     local function restore()
-        local saved, damage = self:ReadSavedOpportunity(context, item, key, nil, state)
+        local saved, damage = self:ReadSavedOpportunity(context, item, key, nil, state, link)
         if not saved then return nil, damage end
         addon.UI:CountPerformance("comparisonRestored")
         if saved.comparisonEmpty then return false end
@@ -4076,7 +4283,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         local previous = cache.root.comparisonHistory
         if type(previous) ~= "table" then previous = {}; cache.root.comparisonHistory = previous end
         local witness = previous[family]
-        if rechecking then
+        if rechecking and damage ~= "ringOrder" then
             local oldNative = native and nativeValue(plan24Facts(item))
             local oldKey = self:SavedInputKey(profile, exact, question, heldId, oldNative)
             if stamp.priorEffects == nil then
@@ -4092,7 +4299,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
                 if not itemEffect and stamp.equivalentJustice and self:GetComparisonGroup(item) ~= "Trinket" then
                     local prior = {cache = cache, context = context, scope = stamp.priorEffects, inventory = inventory,
                         effectWitness = "ordinary worn Hand of Justice"}
-                    local equivalent = self:ReadSavedOpportunity(context, item, oldKey, nil, prior)
+                    local equivalent = self:ReadSavedOpportunity(context, item, oldKey, nil, prior, link)
                     if equivalent then
                         removeEntry(cache, oldEntry, true)
                         storeRecord(cache, "comparisons", key, oldEntry.record, scope, true)
@@ -4123,7 +4330,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
                 end
             end
         end
-        local reason = damage and "damaged" or "new"
+        local reason = damage == "ringOrder" and damage or damage and "damaged" or "new"
         if not damage and type(witness) == "table" then
             if stamp.witness ~= witness[1] then
                 stamp.witness, stamp.previous = witness[1], readInputs(cache, witness[1])
@@ -4136,7 +4343,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
                 if reason == "new" then reason = witness[2] ~= exact and "variant" or "itemFacts" end
             end
         end
-        local result = migrate and migrate()
+        local result = damage ~= "ringOrder" and migrate and migrate()
         local fresh = not result
         if result then addon.UI:CountPerformance("comparisonMigrated")
         else
@@ -4155,6 +4362,7 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
                 if addon:GetCharacterDB().guideComparisons ~= cache.root then return end
                 local record = encodeRecord(result or {comparisonEmpty = true}, owned, key, nil, step, false, true, state)
                 if record and addon:GetCharacterDB().guideComparisons == cache.root then
+                    record.ringOrder = 1
                     storeRecord(cache, "comparisons", key, record, scope)
                     previous[family] = {tonumber(scope:match("%d+$")), exact}
                     addon.UI:CountPerformance("comparisonSaved")

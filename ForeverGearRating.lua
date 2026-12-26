@@ -4388,6 +4388,45 @@ end
 local EMPTY_CHOICE = { score = 0, order = math.huge }
 local EMPTY_CHOICES = { EMPTY_CHOICE }
 
+-- betterLoadout compares unrounded scores. An exchange can change the
+-- last bit of (worn + left) + right even on stat-only rings. At most 22
+-- pieces contribute. With 42 bits per scaled term every partial sum fits
+-- in the 53-bit significand. The test never quantizes a player's stats.
+local function exactRingTerm(value)
+    return math.abs(value) <= 4294967296 and value * 1024 % 1 == 0
+end
+
+function rating:RingOrderRestrictions(loadout)
+    local unsafe = {}
+    for position, item in pairs(loadout) do
+        if position ~= 11 and position ~= 12 then
+            if not item.normalizedStats or item.procs or item.temporaryEnchant then return false end
+            for _, rule in ipairs(item.effect_rules or {}) do
+                if rule.temporary_weapon or rule.extra_weapon_slot == 11 or rule.extra_weapon_slot == 12 then return false end
+            end
+            for stat, value in pairs(item.normalizedStats) do
+                if not exactRingTerm(value) then unsafe[stat] = true end
+            end
+        end
+    end
+    return unsafe
+end
+
+function rating:CanMirrorRing(instance, item, unsafe, eligible)
+    if instance == EMPTY_CHOICE then return true end
+    if not item or not instance.referenceItem or instance.referenceItem.item ~= item then return false end
+    if eligible[item] ~= nil then return eligible[item] end
+    eligible[item] = false
+    if not item.normalizedStats or item.procs or item.shield or item.temporaryEnchant
+        or item.effect_rules and next(item.effect_rules) or item.set_id or item.effect_set
+        or item.set_bonuses and next(item.set_bonuses) or item.unreadable_effects or item.missing_effects then return false end
+    for stat, value in pairs(item.normalizedStats) do
+        if unsafe[stat] or not exactRingTerm(value) then return false end
+    end
+    eligible[item] = true
+    return true
+end
+
 -- One copy in a higher priority wins a tie against two lower-priority copies.
 local OWNED_PREFERENCE = { equipped = 9, bag = 3, bank = 1 }
 
@@ -4771,23 +4810,30 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
     elseif not peer and scorer and scorer.ReferenceItem
         and (context.activeBuild or scenario.sets or scenario.caps or scenario.conversions or scenario.effect_expectations
             or scenario.effect_benchmark) then
-        -- Physical placements and their preferences stay distinct. Plain
-        -- rings contribute identical stats in either order, so share only
-        -- the total and the combined uncertainty inside this loadout.
-        local function plain(instance)
-            if instance == EMPTY_CHOICE then return true end
-            local ref = instance.referenceItem
-            local item = ref and ref.item
-            return item and not (item.effect_rules and next(item.effect_rules) or item.set_id or item.effect_set
-                or item.set_bonuses and next(item.set_bonuses) or item.unreadable_effects or item.missing_effects)
-        end
+        -- Keep the two preferences separate even when the score is shared.
         -- A tooltip and a badge can resume different proposals against one
         -- owned baseline. Each search needs its own gear across yields.
         makeEvaluator = function()
             local gear = copy(outside)
-            local mirrored = group.key == "Ring" and {}
+            local mirrored = group.key == "Ring" and not (scenario and scenario.effect_expectations) and {}
+            local unsafe, eligible, sameOrder
+            -- A vacant finger changes sparse keys. Check the traversal of
+            -- unchanged pieces once before reusing a one-ring result.
+            local function emptyOrder(loadout)
+                local alternate = copy(gear)
+                alternate.Finger0, alternate.Finger1 = gear.Finger1, gear.Finger0
+                local other = scoringLoadout(scorer, alternate)
+                local previous
+                for slot in pairs(loadout) do
+                    if slot ~= 11 and slot ~= 12 then
+                        repeat previous = next(other, previous) until previous ~= 11 and previous ~= 12
+                        if slot ~= previous then return false end
+                    end
+                end
+                return true
+            end
             local prefix
-            if (mirrored or group.key == "Trinket") and #options[1] > 2 then
+            if (group.key == "Ring" or group.key == "Trinket") and #options[1] > 2 then
                 prefix = {[group.definitions[1].inventorySlotId] = true, [group.definitions[2].inventorySlotId] = true}
             end
             return function(first, second)
@@ -4805,9 +4851,18 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
                     for _, definition in ipairs(group.definitions) do
                         conditional = conditional or uncertain[definition.inventorySlotId]
                     end
-                    if mirrored and plain(left) and plain(right) then
-                        mirrored[right] = mirrored[right] or {}
-                        mirrored[right][left] = {total, conditional}
+                    if mirrored and evaluated then
+                        if unsafe == nil then
+                            unsafe = rating:RingOrderRestrictions(evaluated)
+                            eligible = {}
+                        end
+                        local empty = left == EMPTY_CHOICE or right == EMPTY_CHOICE
+                        if empty and sameOrder == nil then sameOrder = emptyOrder(evaluated) end
+                        if unsafe and (not empty or sameOrder) and rating:CanMirrorRing(left, evaluated[11], unsafe, eligible)
+                            and rating:CanMirrorRing(right, evaluated[12], unsafe, eligible) then
+                            mirrored[right] = mirrored[right] or {}
+                            mirrored[right][left] = {total, uncertain[12] or uncertain[11]}
+                        end
                     end
                 end
                 -- A mirrored hit has no ordered loadout for this placement.
@@ -5606,7 +5661,16 @@ local function assessTooltipItem(context, candidate, useWorn, wornSlot, extraCop
     if outside then
         result.placement = outside
     elseif scope.skipPlacement then
-        result.placement = resultFor(context, item, nil, result.slot)
+        -- The request only needs a swap. Do not price an ordinary item
+        -- again after restoring its result. Retain real blockers and effects.
+        if next(item.stats or {}) and not item.stats_unavailable and not hasUnscoredEffect(item)
+            and not item.unreadable_effects and not item.missing_effects and not item.effect_rules
+            and not item.stats.spell_penetration and not item.stats.armor_penetration then
+            result.placement = {item = item, slot = result.slot, spec = context.spec, level = context.level,
+                phase = context.phase, conditional = false}
+        else
+            result.placement = resultFor(context, item, nil, result.slot)
+        end
     else
         result.placement, result.rankScope = referencePlacement(context, item, result.slot)
     end
@@ -5654,7 +5718,7 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
         key = self:SavedInputKey(held and "tooltip-withheld" or "tooltip", candidate.item_link, candidate.key, useWorn, wornSlot, extraCopy,
             scope.live, scope.physical, scope.slot, scope.lookahead, scope.skipPlacement, scope.quantity, scope.quest,
             held and held.state, held and held.entry and held.entry.sourceId)
-        result = self:ReadSavedOpportunity(savedContext, candidate.facts, key, missing)
+        result = self:ReadSavedOpportunity(savedContext, candidate.facts, key, missing, nil, candidate.item_link)
     end
     if not result then
         result = assessTooltipItem(context, candidate, useWorn, wornSlot, extraCopy, scope)
@@ -6225,7 +6289,7 @@ function rating:GetOwnedOpportunity(context, item, link, live)
     if not result then
         local candidate = {facts = item, key = item.key, entry = {item_id = item.id}, item_link = link}
         result = ownedSwap(build, group, candidate, nil, nil, function()
-            return self:ReadSavedOpportunity(build, item, key, missing)
+            return self:ReadSavedOpportunity(build, item, key, missing, nil, link)
         end) or {status = "blocked"}
         applyMissingBuild(result, missing)
         build.opportunities[key] = {facts = item, result = result}

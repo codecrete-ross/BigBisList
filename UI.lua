@@ -7192,7 +7192,7 @@ function UI:QueueGearAdvisory(data, mode, swap, expanded, isCurrent, onReady, to
                     data.slotKey, trace.context.spec, trace.context.phase, trace.context.level, compared.delta,
                     compared.roleDelta, compared.status, compared.ownership, compared.slot, trace.reference, baseline,
                     rating:SavedItemEffectKey(data.item_id, data.item_link))
-                local saved = not preparedKey and rating:ReadAdvice(owned, scope, key, current, checkpoint)
+                local saved = not preparedKey and rating:ReadAdvice(owned, scope, key, current, checkpoint, data)
                 if saved and type(saved.normal) == "table" and type(saved.expanded) == "table" then
                     return {display = saved}
                 end
@@ -9960,7 +9960,7 @@ function UI:PrepareRowTooltip(data, mode, current, background, target)
         local key = rating:SavedInputKey("reference row", selection.class, selection.spec, selection.phase, data.purposeLabel, data.slot,
             data.item_id, data.item_link, data.variant_id or data.stat_rank and data.stat_rank.item and data.stat_rank.item.key
                 or tostring(data.item_id), rating:SavedItemEffectKey(data.item_id, data.item_link))
-        local saved = rating:ReadAdvice(owned, scope, key, state.current, step)
+        local saved = rating:ReadAdvice(owned, scope, key, state.current, step, data)
         if saved and saved.normal and saved.expanded then state.display = saved; return end
         if readOnly then return end
         local inputs = rating:BeginSavedInputCollection()

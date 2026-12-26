@@ -1,0 +1,198 @@
+"""Old-writer compatibility for physical ring placement and dependent surfaces."""
+
+import subprocess
+import unittest
+
+from tests.test_addon_runtime_lua import find_lua51
+from tests.test_forever_preparation import SERIALIZE
+from tests.test_forever_tooltips import FIXTURE
+from tools.project import ADDON_DIR
+
+
+# Keep the synthetic one-stat fixture but load the real persistence codec.
+PROFILE = FIXTURE.replace('H.load("forever", fullCatalog)', 'H.load("forever", true)') + r'''
+GetBuildInfo = function() return "1.60.1", "71619" end
+gear(900014, "Fixed", "Head", 0)
+weights.stamina, weights.haste_percent = nil, 1
+for id, amount in pairs({[900014]=1, [900001]=1, [900002]=2, [900003]=4}) do
+    if mode == "rating" then rows[tostring(id)][5] = {haste_rating = amount}
+    else rows[tostring(id)][5] = {haste_percent = mode == "fixed" and id == 900014 and .1 or amount} end
+end
+H.equipped[1], H.equipped[11], H.equipped[12] = 900014, 900001, 900002
+if vacant then H.equipped[12] = nil end
+if heldCopy then
+    C_Container = {GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
+        GetContainerItemID = function() return 900003 end, GetContainerItemLink = function() return "item:900003" end}
+end
+local owned = ui:GetOwnedSnapshot()
+local context = rating:GetContext("Paladin", "Protection", "LEVELING", level, owned)
+local item = rating:GetTooltipItem(900003, "item:900003")
+local scorer = addon.ForeverScoring
+local original, calls, reason = scorer.ScoreLoadout, 0
+function scorer.ScoreLoadout(...)
+    calls = calls + 1
+    return original(...)
+end
+function rating.onComparisonMiss(_, why) reason = why end
+local function compare()
+    return rating:CompareTooltipItem(context, item, false, nil, true, {skipPlacement=true})
+end
+local function current() return true end
+local offer = {itemId=900003, link="item:900003", kind="merchant"}
+local other = {itemId=900012, link="item:900012"}
+local quest = {other, offer}
+local function inputs(id)
+    return {quests={}, recipes={}, standings={}, native={}, observed={}, comparisonItems={[id]=true},
+        progression=ui:GetProgressionCacheKey()}
+end
+local function stripVersion()
+    local root = addon:GetCharacterDB().guideComparisons
+    for _, bucket in pairs(root.comparisons) do
+        for _, record in pairs(bucket) do record.ringOrder = nil end
+    end
+    for _, record in pairs(root.views) do record.ringOrder = nil end
+end
+'''
+
+WRITE = r'''
+local result = compare()
+rating:FlushCompletedComparisons()
+assert(result.definition.key == "Finger0" and calls > 0)
+stripVersion()
+'''
+
+CORRECT = r'''
+local result = compare()
+assert(result.definition.key == "Finger1")
+assert(string.format("%.17g", result.delta) == "0.30000000000000004")
+assert(#result.replacements == 1 and result.replacements[1].facts.id == 900001)
+rating:FlushCompletedComparisons()
+'''
+
+DERIVED = r'''
+BigBiSListData.guide_index.data = BigBiSListData.stat_rank
+for _, key in ipairs({"offer", "quest", "other"}) do
+    assert(rating:SaveAdvice(owned, "advice/test", key, {normal={"old slot"}}, inputs(900003), current))
+    rating:SaveBadge("badge/2/test", key, false, true)
+    rating:SaveBadge("badge/2/test", key .. "-positive", {spec={name="Protection", icon=135873, role="active"},
+        appearance={r=0, g=.4, b=.8}, result={status="best_owned", delta=2, placement={}}}, true)
+end
+local record = assert(rating:SavePreparedPage(owned, "rings", {slot="Finger0"}, inputs(900003), current))
+assert(rating:SavePreparedPage(owned, "other", {slot="Trinket"}, inputs(900012), current))
+local queue = rating.QueueWork
+function rating:QueueWork(_, build) build(function() end); return {} end
+rating:QueueSavedBrowseProjection(record, "rings", "display", owned, {{slot="Finger0"}}, current)
+rating.QueueWork = queue
+assert(record.browseProjection)
+stripVersion()
+'''
+
+READ = r'''
+BigBiSListData.guide_index.data = BigBiSListData.stat_rank
+local root = addon:GetCharacterDB().guideComparisons
+local old = root.views.rings
+local function read(subject, key, allow)
+    local advice = rating:ReadAdvice(owned, "advice/test", key, current, nil, subject)
+    local badge = rating:ReadBadge("badge/2/test", key, nil, nil, nil, subject)
+    local direct = rating:ReadBadgeFromStore(root, "badge/2/test", key, nil, nil, subject)
+    assert((advice ~= nil) == allow and (badge == false) == allow and (direct == false) == allow, key)
+    local positive = rating:ReadBadge("badge/2/test", key .. "-positive", nil, nil, nil, subject)
+    local early = rating:ReadBadgeFromStore(root, "badge/2/test", key .. "-positive", nil, nil, subject)
+    assert((positive ~= nil) == allow and (early ~= nil) == allow, key)
+end
+read(other, "other", true)
+read(offer, "offer", mode ~= "rating")
+read(quest, "quest", mode ~= "rating")
+other.group, offer.group = "reward", "choice"
+read(quest, "quest", false)
+read(other, "other", true)
+local held = {itemId=900001, link="item:900001", owned=true}
+-- Without the offer, the two equipped rings have identical sums in either order.
+assert(rating:LegacyAdviceSafe(owned, held) == (not heldCopy or mode ~= "rating"))
+assert(rating:GetSavedPreparedPage(owned, "other", nil, nil, "bis-list-rows"))
+local page = rating:GetSavedPreparedPage(owned, "rings", nil, nil, "bis-list-rows")
+local projection = rating:GetSavedBrowseProjection(old, "display", owned)
+assert((page ~= nil) == (mode ~= "rating") and (projection ~= nil) == (mode ~= "rating"))
+assert(old == root.views.rings and calls == 0)
+'''
+
+
+class OrderedRingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lua = find_lua51()
+        if not cls.lua:
+            raise RuntimeError("Lua 5.1 is required")
+
+    def session(self, mode, body, save=None, held=False, vacant=False):
+        restore = 'addon:GetCharacterDB().guideComparisons=' + save + '\n' if save else ''
+        flags = f'local heldCopy, vacant = {str(held).lower()}, {str(vacant).lower()}\n'
+        script = flags + f'local mode="{mode}"\n' + PROFILE + restore + body + '\nassert(#H.errors == 0)\n' + SERIALIZE
+        process = subprocess.run([self.lua, '-'], cwd=ADDON_DIR, input=script, text=True,
+                                 capture_output=True, timeout=90)
+        self.assertEqual(process.returncode, 0, process.stderr or process.stdout)
+        return process.stdout
+
+    def test_old_result_is_repaired_before_first_return_and_reused_after_relog(self):
+        old = 'dofile("tests/fixtures/forever_ordered_ring_writer.lua")'
+        self.session('rating', CORRECT + 'assert(calls > 0 and reason == "new")')
+        interrupted = self.session('rating', r'''
+local originalProof = rating.LegacyRingSafe
+local worker = coroutine.create(function() compare() end)
+function rating:GetWorkCheckpoint()
+    return function(step) if step == "checking" then coroutine.yield(step) end end
+end
+function rating:LegacyRingSafe(...) coroutine.yield("checking"); return originalProof(self, ...) end
+local ok, state = coroutine.resume(worker)
+assert(ok and state == "checking" and calls == 0, tostring(state))
+''', old)
+        repaired = self.session('rating', CORRECT + 'assert(calls > 0 and reason == "ringOrder")', interrupted)
+        self.session('rating', CORRECT + 'assert(calls == 0 and not reason)', repaired)
+
+    def test_unaffected_numeric_histories_retain_their_original_answer(self):
+        for mode in ('integer', 'fixed'):
+            with self.subTest(mode=mode):
+                old = self.session(mode, WRITE)
+                for _ in range(2):
+                    old = self.session(mode, r'''
+local result = compare()
+assert(result.definition.key == "Finger0" and calls == 0 and not reason)
+''', old)
+
+    def test_old_swap_is_rejected_before_first_native_paint(self):
+        self.session('rating', r'''
+addon:SetContentMode("leveling")
+addon:SetSelection("Paladin", "Protection", "LEVELING", "By Slot")
+addon:RefreshTooltipPlayerContext()
+local compareItem, widgets = rating.CompareTooltipItem, addon.Widgets
+local paint, selected, count = widgets.SetTooltipSection, nil, 0
+function rating:CompareTooltipItem(profile, ...)
+    local result = compareItem(self, profile, ...)
+    if profile.spec == "Protection" then
+        assert(result.definition.key == "Finger1" and result.replacements[1].facts.id == 900001)
+        selected = result.definition.key
+    end
+    return result
+end
+function widgets:SetTooltipSection(tooltip, ...)
+    local result = paint(self, tooltip, ...)
+    if tooltip == GameTooltip and text(tooltip):find("Damage upgrade", 1, true) then
+        if count == 0 then assert(reason == "ringOrder") end
+        assert(selected == "Finger1")
+        includes(tooltip, "Native enchant")
+        includes(tooltip, "+0.3 points")
+        count = count + 1
+    end
+    return result
+end
+showNative(GameTooltip, "item:900003")
+H.settle()
+assert(count > 0)
+''', 'dofile("tests/fixtures/forever_ordered_ring_writer.lua")')
+
+    def test_derived_pages_advice_and_confirmed_absences(self):
+        for mode, held, vacant in (('rating', False, False), ('rating', True, False),
+                                   ('rating', False, True), ('fixed', True, False)):
+            with self.subTest(mode=mode, held=held, vacant=vacant):
+                old = self.session(mode, DERIVED, held=held, vacant=vacant)
+                self.session(mode, READ, old, held=held, vacant=vacant)
