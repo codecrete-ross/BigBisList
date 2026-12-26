@@ -1660,6 +1660,72 @@ local function activeBadgeScope(scope)
     return decisions[scope] and next(decisions[scope]) or heldDecisions[scope] and next(heldDecisions[scope])
 end
 
+-- A missing storage fact prevents a durable badge write for its group. Keep
+-- only finished icons for one round trip between equipment sets. Never reuse
+-- a tooltip, comparison, pending decision or verdict from another loadout.
+function highlights:ReconcileSwitchBadges(before, after, held, step, current)
+    if not before or not after.owned.fromSetSwitch or before.owned == after.owned then return end
+    local function witness(inputs)
+        if inputs.stale or not inputs.owned.gearSnapshotKey or inputs.owned.inventoryIncomplete
+            or inputs.owned.bagsIncomplete or inputs.waiting.all or not next(inputs.waiting)
+            or next(inputs.inventory.pending) or next(inputs.owned.unreadableEquipmentSlots or {})
+            or #inputs.inventory.unresolvedCopies == 0 then return end
+        local missing = {}
+        for index, copy in ipairs(inputs.inventory.unresolvedCopies) do
+            step(.12)
+            if not current() or copy.status ~= "unavailable" or not copy.entry.item_link then return end
+            local entry = copy.entry
+            missing[index] = rating:SavedInputKey(entry.item_id, entry.item_link, entry.guid, entry.sourceId, copy.state)
+        end
+        return {gear = inputs.owned.gearSnapshotKey, bank = inputs.owned.bankRecordsKey, unavailable = missing,
+            data = inputs.data, observed = inputs.observed, common = inputs.legacyCommon,
+            character = inputs.characterKey, groups = inputs.groups, waiting = inputs.waiting}
+    end
+    local function same(a, b)
+        for key, value in pairs(a) do
+            step()
+            if not current() or b[key] ~= value then return false end
+        end
+        for key in pairs(b) do
+            step()
+            if not current() or a[key] == nil then return false end
+        end
+        return true
+    end
+    local outgoing = witness(before)
+    if not outgoing then return end
+    local incoming = witness(after)
+    if not incoming then return end
+    local old, returned = before.previousSwitch
+    if old and old.gear == incoming.gear and old.bank == incoming.bank and old.data == incoming.data
+        and old.observed == incoming.observed and old.common == incoming.common and old.character == incoming.character
+        and same(old.groups, incoming.groups) and same(old.waiting, incoming.waiting)
+        and same(old.unavailable, incoming.unavailable) then
+        returned = old.marks
+    end
+    if not current() then return end
+    for group in pairs(before.waiting) do
+        local scope = before.scopes[group]
+        for key, record in pairs(held[scope] or {}) do
+            step(.12)
+            if not current() then return end
+            if record.inputs == before and record.mark and not record.defenseUnconfirmed
+                and not record.pending and not record.dispatched then
+                local mark = portableMark(record.mark)
+                if mark then
+                    outgoing.marks = outgoing.marks or {}
+                    outgoing.marks[scope] = outgoing.marks[scope] or {}
+                    outgoing.marks[scope][key] = mark
+                end
+            end
+        end
+    end
+    if current() then
+        after.previousSwitch = outgoing.marks and outgoing or nil
+        after.returnedMarks = returned
+    end
+end
+
 local function prepareInputs(firstSavedDraw)
     local step = rating:GetWorkCheckpoint()
     local owned, inputs, current
@@ -1691,6 +1757,14 @@ local function prepareInputs(firstSavedDraw)
         if step then step() end
         -- Inventory or saved cache work can suspend before the binding commit.
         current = inputsCurrent(inputs)
+        if current and owned.fromSetSwitch and badgeInputs and step and not firstSavedDraw then
+            local before, revision = badgeInputs, highlights.switchRevision
+            local function unchanged()
+                return before == badgeInputs and owned == ui.currentOwned and revision == highlights.switchRevision
+            end
+            highlights:ReconcileSwitchBadges(before, inputs, heldDecisions, step, unchanged)
+            current = unchanged() and inputsCurrent(inputs)
+        end
     until not inputs or current or not step
     if current and owned == ui.currentOwned then
         local currentScopes = {}
@@ -1801,7 +1875,10 @@ local function decisionFor(entry, previousInputs)
         end
         record = {scope = scope, key = key, bindings = {}, inputs = inputs, group = group, itemId = entry.itemId}
         entries[key] = record
-        if not waiting then
+        local returned = waiting and entry.owned and inputs.returnedMarks and inputs.returnedMarks[scope]
+        if returned and returned[key] then
+            record.mark, record.origin = returned[key], "retained"
+        elseif not waiting then
             if oldOffer then rating:InvalidateMigratedBadge(scope, oldOffer, "candidate effect", scope, key) end
             record.mark, record.witnessGUID = rating:ReadBadge(scope, key, singleton, nil, checkStorageEffects)
             if record.mark == nil and inputs.restorableEffectScopes then
@@ -3776,6 +3853,8 @@ function highlights:ScheduleRefresh(restart, skipQuest, trigger)
 end
 
 function highlights:SettingsChanged(key)
+    self.switchRevision = (self.switchRevision or 0) + 1
+    if badgeInputs then badgeInputs.previousSwitch, badgeInputs.returnedMarks = nil, nil end
     if collectors[key] then bindOffers(key) end
     if (key == "bags" or key == "bank") and self.eventFrame and self:HasRefreshConsumer() then
         refreshDecisionBindings(true)
@@ -3856,6 +3935,8 @@ function highlights:DefenseChanged()
 end
 
 function highlights:InvalidateStorage(itemId, statsChanged, observed)
+    self.switchRevision = (self.switchRevision or 0) + 1
+    if badgeInputs then badgeInputs.previousSwitch, badgeInputs.returnedMarks = nil, nil end
     if (not itemId or statsChanged) and badgeInputs then badgeInputs.stale = true end
     if itemId then
         for _, cache in ipairs({heldDecisions, decisions}) do

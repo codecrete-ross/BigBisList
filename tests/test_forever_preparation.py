@@ -1019,6 +1019,77 @@ end
                     capture_output=True, encoding='utf-8', timeout=120)
                 self.assertEqual(changed.returncode, 0, changed.stderr or changed.stdout)
 
+    def test_equipment_return_reuses_only_an_identical_session_badge(self):
+        self.lua_run(r'''
+local highlights = addon.AcquisitionHighlights
+local data = {}
+local function inputs(gear)
+    return {
+        owned={gearSnapshotKey=gear, bankRecordsKey="bank", fromSetSwitch=true},
+        data=data, observed=1, legacyCommon=gear, characterKey="Retribution",
+        scopes={Weapons="scope/"..gear}, groups={Weapons="exact", Ring="pair"}, waiting={Weapons=true},
+        inventory={pending={}, unresolvedCopies={{status="unavailable",entry={item_id=2901,item_link="item:2901"}}}},
+    }
+end
+local first, other = inputs("original"), inputs("changed")
+local mark = {spec={name="Retribution"}, appearance={r=1,g=0,b=0}, result={delta=3}, entry={}}
+local prior = {inputs=first,mark=mark}
+local held = {["scope/original"]={
+    copy=prior, pending={inputs=first,mark=mark,pending={}}, partial={inputs=first,mark=mark,dispatched=true},
+    defense={inputs=first,mark=mark,defenseUnconfirmed=true}, stale={inputs=other,mark=mark},
+    negative={inputs=first,mark=false},
+}}
+rating.SaveBadge=function() error("Unresolved equipment was persisted") end
+local function step() end
+local function current() return true end
+highlights:ReconcileSwitchBadges(first,other,held,step,current)
+assert(not other.returnedMarks and other.previousSwitch)
+local function returned(change)
+    local back=inputs("original")
+    if change then change(back) end
+    highlights:ReconcileSwitchBadges(other,back,{},step,current)
+    return back.returnedMarks
+end
+local batch=assert(returned())["scope/original"]
+assert(batch.copy and batch.copy.result.delta==3 and not batch.copy.entry and not batch.copy.assessments)
+assert(not batch.partial and not batch.defense and not batch.negative and not batch.pending and not batch.stale)
+for _, mutate in ipairs({
+    function(i) i.owned.fromSetSwitch=false end, function(i) i.stale=true end,
+    function(i) i.owned.gearSnapshotKey="different copy" end, function(i) i.owned.bankRecordsKey="new" end,
+    function(i) i.data={} end, function(i) i.observed=2 end, function(i) i.characterKey="Holy" end,
+    function(i) i.legacyCommon="other" end, function(i) i.groups.Weapons="new" end,
+    function(i) i.groups.Ring=nil end, function(i) i.groups.Trinket="new" end,
+    function(i) i.inventory.pending[2901]=true end, function(i) i.inventory.unresolvedCopies={} end,
+    function(i) i.inventory.unresolvedCopies[1].status="loading" end,
+    function(i) i.inventory.unresolvedCopies[1].entry.item_link="item:2901:1" end,
+    function(i) i.waiting.all=true end, function(i) i.waiting={} end, function(i) i.waiting.Ring=true end,
+    function(i) i.owned.unreadableEquipmentSlots={[1]=true} end, function(i) i.owned.bagsIncomplete=true end,
+}) do assert(not returned(mutate),"A changed or incomplete set reused a prior icon") end
+local large, destination = inputs("first"), inputs("next")
+local batch = {}
+for index=1,160 do
+    batch[index]={inputs=large,mark=mark}
+    large.inventory.unresolvedCopies[index]={status="unavailable",entry={item_id=index,item_link="item:"..index}}
+end
+local function interrupted(at)
+    local checks, current = 0, true
+    local thread=coroutine.create(function()
+        highlights:ReconcileSwitchBadges(large,destination,{["scope/first"]=batch},
+            function()
+                checks=checks+1
+                if checks==at then coroutine.yield() end
+            end,function() return current end)
+    end)
+    assert(coroutine.resume(thread) and coroutine.status(thread)=="suspended")
+    assert(not destination.previousSwitch and not destination.returnedMarks)
+    current=false
+    assert(coroutine.resume(thread) and coroutine.status(thread)=="dead")
+    assert(not destination.previousSwitch and not destination.returnedMarks)
+end
+interrupted(80)
+interrupted(240)
+''')
+
     def test_code_revision_expires_confirmed_positive_and_negative_badges(self):
         self.lua_run(r'''
 local scope = "badge/2/articles"
