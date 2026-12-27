@@ -20,6 +20,14 @@ def opening(mode="candidate"):
 
 
 class OpeningTests(unittest.TestCase):
+    def test_filter_slots_and_find_enchants_from_either_tier(self):
+        runtime = os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or str(ADDON_DIR)
+        for spec in ("Retribution", "Protection"):
+            with self.subTest(spec=spec):
+                run = subprocess.run([find_lua51(), "tests/replay_forever_player_tasks.lua", runtime, spec, "71619"],
+                                     cwd=ADDON_DIR, text=True, capture_output=True, timeout=120)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
     def test_default_protection_list_and_worn_grades(self):
         result = opening()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

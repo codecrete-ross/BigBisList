@@ -59,7 +59,7 @@ class RaidReplay(unittest.TestCase):
 
     def test_stale_phase_and_raid_restore(self):
         setup = guide.SETUP.split('local ui = H.load("forever", true)')[0]
-        for phase, expected, tab in (("retired", "PR", "Enhance"), ("raid-1", "raid-1", "By Slot")):
+        for phase, expected, tab in (("retired", "PR", "Enhance"), ("raid-1", "raid-1", "Enhance")):
             with self.subTest(phase=phase):
                 self.lua_run("""
 BigBiSListCharDB = {forever = {defaultsVersion = 20, foreverLevelingMigrated = true,
@@ -70,7 +70,7 @@ local ui = H.load("forever", true)
 local selection = ui:GetSelection()
 assert(selection.phase == "%s" and selection.tab == "%s", selection.phase .. "/" .. selection.tab)
 if ui:IsRaidTier() then
-    assert(ui:GetViewState().newOnly and ui:GetViewState().groupBy == "raids")
+    assert(ui:GetViewState("By Slot").newOnly and ui:GetViewState("By Slot").groupBy == "raids")
 end
 """ % (phase, expected, tab), setup)
 

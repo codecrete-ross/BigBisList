@@ -400,9 +400,6 @@ local function normalizeContentModeState(char)
     end
 
     selection.phase = recoverEndgamePhase(char)
-    if BigBiSList.isForever and selection.phase ~= "PR" and endgameTab == "Enhance" then
-        endgameTab = "By Slot"
-    end
     selection.endgamePhase = nil
     selection.mode = mode
     selection.lastTabs.endgame = endgameTab
@@ -1362,7 +1359,7 @@ function BigBiSList:SetSelection(className, specName, phaseKey, tabName)
                 selection.phaseTabs = tabs
                 tabs[selection.phase] = selection.lastTabs.endgame
                 local restored = tabs[phaseKey]
-                if not tabIsValidForMode(restored, "endgame") or restored == "Enhance" and phaseKey ~= "PR" then
+                if not tabIsValidForMode(restored, "endgame") then
                     restored = "By Slot"
                 end
                 selection.lastTabs.endgame = restored
@@ -1373,8 +1370,7 @@ function BigBiSList:SetSelection(className, specName, phaseKey, tabName)
     end
     if tabName then
         local normalizedTab = self:NormalizeWorkspaceTab(tabName, selection.mode)
-        if tabIsValidForMode(normalizedTab, selection.mode)
-            and not (self.isForever and normalizedTab == "Enhance" and selection.phase ~= "PR") then
+        if tabIsValidForMode(normalizedTab, selection.mode) then
             selection.tab = normalizedTab
             selection.lastTabs[selection.mode] = normalizedTab
             if self.isForever and selection.mode == "endgame" and normalizeTabName(tabName) == "Upgrades" then

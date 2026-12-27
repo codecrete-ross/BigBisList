@@ -104,7 +104,7 @@ return function(H, ui, addon, rating, selection, fault)
     end
     geometry("open")
     if fault=="missing" then ui.collapseSections:Hide() end
-    expect(ui.collapseSections:IsVisible() and ui.expandSections:IsVisible(), "missing")
+    expect(ui.collapseSections:IsVisible() and not ui.expandSections:IsVisible(), "missing")
     local initialKey=first.sectionKey
     local before=ui:GetViewState().collapsedGroups and ui:GetViewState().collapsedGroups[initialKey]
     local open, activated=ui.OpenSlotComparison, nil
@@ -126,7 +126,7 @@ return function(H, ui, addon, rating, selection, fault)
     ui:SelectGrouping("jump:"..key)
     settle()
     expect(not ui.renderModel.hiddenSections[key] and ui.renderModel.disclosures.visible>0,"jump")
-    if ui.expandSections:IsEnabled() then press(ui.expandSections) end
+    if ui.expandSections:IsEnabled() then ui:SelectGrouping("expand"); settle() end
     expect(not ui.expandSections:IsEnabled() and ui.renderModel.disclosures.closed==0, "expand")
     ui:SelectSort("__asc"); settle()
     ui:SelectSort("__asc"); settle()
@@ -167,7 +167,7 @@ return function(H, ui, addon, rating, selection, fault)
     expect(reveal, "reveal")
     ui:SelectGrouping(reveal); settle()
     expect(ui.selectedItemId==id and ui.renderModel.disclosures.visible>0,"reveal")
-    if ui.expandSections:IsEnabled() then press(ui.expandSections) end
+    if ui.expandSections:IsEnabled() then ui:SelectGrouping("expand"); settle() end
     ui:SetFilter("search","zzzznosuchitemzzzz")
     settle()
     if fault=="filter" then ui.renderModel.rowCount=1 end

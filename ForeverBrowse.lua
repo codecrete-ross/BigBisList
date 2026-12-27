@@ -2416,10 +2416,15 @@ function UI:UpdateUpgradeCheck()
         self.adviceHint:SetShown(button:IsShown() and not self.raidAvailable:IsShown())
         self.adviceHint:SetText(running and ("Checking " .. check.done .. "/" .. #check.rows .. " items") or scope and scope.hasPurposes and "Separate scores"
             or scope and scope.completed and not scope.unchecked and "No estimates"
-            or "For you · Not checked")
+            or scope and #scope.rows > 0 and (#scope.rows.." candidates") or "No candidates")
     end
     button:SetEnabled(running or scope and #scope.rows > 0 and scope.revision == self.browseDisplayRevision or false)
     local separate = self.adviceHint and self.adviceHint:IsShown()
+    local count = scope and #scope.rows or 0
+    addon.Widgets:BindTooltip(button, running and "Stop comparing items. Completed results stay available."
+        or count == 0 and "No candidates to compare in this list."
+        or ("Compare "..count.." candidates with your best owned gear for the selected spec and purpose. "
+            .."This includes candidates before Top 3 and Available now. Nothing is equipped."))
     button.label:SetText(running and (separate and "Cancel" or "Cancel " .. check.done .. "/" .. #check.rows) or "Check upgrades")
 end
 

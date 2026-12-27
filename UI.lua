@@ -1535,7 +1535,6 @@ function UI:IsRaidTier()
 end
 
 function UI:GetActiveTabNames()
-    if self:IsRaidTier() then return { "By Slot", "Equipped", "Wishlist" } end
     return self:IsLevelingMode() and LEVELING_TAB_NAMES or ENDGAME_TAB_NAMES
 end
 
@@ -4501,6 +4500,10 @@ function UI:GetGroupingDropdownItems()
     if self:IsLevelingActivityView() and not self.levelingActivity then return items end
     local model = self.renderModel
     local source = model and (model.sourceModel or model)
+    if BigBiSList.isForever and model and model.disclosures and model.disclosures.total > 0 then
+        items[#items+1] = {text="Expand all",value="expand",notCheckable=true}
+        items[#items+1] = {text="Collapse all",value="collapse",notCheckable=true}
+    end
     local labels = {}
     local selected
     for _, entry in ipairs(source and source.entries or {}) do
@@ -4545,8 +4548,9 @@ function UI:UpdateDisclosureControls(layoutOnly)
     local active = model and model.viewKey == self:GetViewKey() and model.disclosures
     local visible = active and active.total > 0 and self.groupDropdown:IsShown() and not self.slotComparison
         and self:GetListGrouping(self:GetSelection().tab, self:GetViewState(), model.referenceOnly) ~= "none"
-    self.expandSections:SetShown(not not visible)
-    self.collapseSections:SetShown(not not visible)
+    local canCollapse = visible and active.closed < active.total
+    self.expandSections:SetShown(visible and (not BigBiSList.isForever or not canCollapse) or false)
+    self.collapseSections:SetShown(visible and (not BigBiSList.isForever or canCollapse) or false)
     if visible then
         self.expandSections:SetEnabled(active.closed > 0)
         self.collapseSections:SetEnabled(active.closed < active.total)
@@ -4556,7 +4560,7 @@ function UI:UpdateDisclosureControls(layoutOnly)
         local text = visible and active.visible < count and (active.visible .. " of " .. count)
             or count .. (count == 1 and " result" or " results")
         if model.raid and self.raidInline and visible and active.visible<count then
-            text=active.visible.." shown · "..count.." total"
+            text=active.visible.." of "..count.." shown"
         end
         self.resultTotal:SetText(text)
         self.resultCountText:SetText(model.resultText or text)
@@ -4984,7 +4988,8 @@ function UI:StartBrowseFocus()
                     end
                 end
                 add(UI.tabButtons.Equipped,"full",UI.tabButtons.Equipped.label:GetText())
-                for _, name in ipairs({"filterToggleButton","checkUpgradesButton","raidAvailable","showAlternatives",
+                add(UI.tabButtons.Enhance,"enhancements","Enhancements · Enchants and consumables")
+                for _, name in ipairs({"slotPickerButton","filterToggleButton","checkUpgradesButton","raidAvailable","showAlternatives",
                     "expandSections","collapseSections","topThreeButton","upgradesViewButton"}) do
                     local control=UI[name]
                     add(control,name,control and (control.pauseReason or control.label:GetText()))
@@ -4999,6 +5004,13 @@ function UI:StartBrowseFocus()
                     end
                     add(bar.overflow,"overflow","Show all filters")
                     add(bar.clearButton,"clearFilters","Clear all filters")
+                end
+            elseif group=="slots" then
+                local popup = UI.slotPickerOverlay.popup
+                add(popup.allButton,"allSlots","All slots")
+                for _,slot in ipairs(BigBiSList:GetEquipmentSlotDefinitions()) do
+                    local button=popup.slots[slot.key]
+                    if button then add(button,slot.key,button.filterKey .. (button.selected and " · Selected" or "")) end
                 end
             elseif group=="filters" then
                 for _, button in ipairs(UI.filterMatches or {}) do
@@ -5087,6 +5099,9 @@ function UI:StartBrowseFocus()
         function focus:Resolve(move)
             if not self:HasFocus() or not self.group then return end
             if self.context~=UI:GetNavigationContextKey() or UI.settingsSelection then self:Leave(); return end
+            if self.group=="slots" and not UI.slotPickerOverlay:IsVisible() then
+                self.group,self.key="gear","slotPickerButton"
+            end
             if UI.slotComparison and not UI.slotComparison.detailsOpen then
                 if self.group~="compare" then self.key=self.compareKey end
                 self.group="compare"
@@ -5170,6 +5185,9 @@ function UI:StartBrowseFocus()
                     focus.group,focus.key="gear","filterToggleButton"
                     if not focus:HasFocus() then focus:SetFocus() end
                 end
+            elseif key=="slotPickerButton" then
+                UI:SetSlotPickerOpen(true)
+                if UI.slotPickerOverlay and UI.slotPickerOverlay:IsVisible() then focus.group,focus.key="slots","allSlots" end
             elseif key=="filterToggleButton" or key=="overflow" or focus.group=="filters" and key=="close" then
                 local open=key=="overflow" or not UI.filterDrawerOpen
                 UI:SetFilterDrawerOpen(open)
@@ -5203,7 +5221,10 @@ function UI:StartBrowseFocus()
         end)
         focus:SetScript("OnTabPressed",function()
             local reverse=IsShiftKeyDown and IsShiftKeyDown()
-            if focus.group=="filters" then
+            if focus.group=="slots" then
+                UI:SetSlotPickerOpen(false)
+                focus:Resolve()
+            elseif focus.group=="filters" then
                 focus:Leave()
                 if UI.filterSearch:IsVisible() then UI.filterSearch:SetFocus() end
             elseif focus.group=="gear" and not reverse then
@@ -5220,7 +5241,9 @@ function UI:StartBrowseFocus()
             end
         end)
         focus:SetScript("OnEscapePressed",function()
-            if focus.group=="filters" then
+            if focus.group=="slots" then
+                UI:SetSlotPickerOpen(false)
+            elseif focus.group=="filters" then
                 UI:SetFilterDrawerOpen(false)
                 focus.group,focus.key="gear","filterToggleButton"
             elseif UI.slotComparison and UI.slotComparison.detailsOpen then UI:BackToSlotComparison()
@@ -5365,7 +5388,6 @@ function UI:SetLevelingLevel(level)
 end
 
 function UI:SetTab(tabName, reason)
-    if self:IsRaidTier() and BigBiSList:NormalizeWorkspaceTab(tabName, "endgame") == "Enhance" then return end
     if BigBiSList.isForever and tabName == "Settings" then self:OpenSettings(); return end
     if self.settingsSelection then self:ReturnFromSettings() end
     local requested = tabName
@@ -7949,9 +7971,11 @@ function UI:CreateVirtualSectionHeader(parent, yOffset, text, header, entry)
     header.label:ClearAllPoints()
     header.label:SetPoint("LEFT", header, "LEFT", 28, 0)
     local raid=entry and entry.compareSlot and self:IsRaidTier()
-    header.compareButton.label:SetText(raid and "Compare" or "Compare slot")
-    header.compareButton:SetWidth(raid and 78 or 98)
-    local controlsWidth = header.compareSlot and (raid and 88 or 110) or 8
+    if BigBiSList.isForever then
+        widgets:BindTooltip(header.compareButton,header.compareSlot and
+            ("Compare "..header.compareSlot.." choices side by side. Choose the item to compare against."))
+    end
+    local controlsWidth = header.compareSlot and 110 or 8
     local sourceSlot = entry and entry.alternativeSlot
     if sourceSlot and not header.alternativeButton then
         header.alternativeButton = widgets:CreateTextButton(header, "Addon picks", 104, 26, function(button)
@@ -13645,7 +13669,7 @@ function UI:LayoutDestinations(gear)
             local parent=dock and gear or self.tabBar
             if button:GetParent()~=parent then button:SetParent(parent) end
             button:ClearAllPoints()
-            if name=="Equipped" and BigBiSList.isForever then button.label:SetText(self:GetViewKey()=="bisList" and "Assess gear" or "My Gear") end
+            if name=="Equipped" and BigBiSList.isForever then button.label:SetText("My Gear") end
             if dock then
                 button:SetPoint("TOPRIGHT",gear,"TOPRIGHT",-5,-3)
                 button:SetWidth(88)
@@ -13661,7 +13685,7 @@ function UI:LayoutDestinations(gear)
     end
     if self.outfitTitle then
         self.outfitTitle:ClearAllPoints()
-        self.outfitTitle:SetPoint("LEFT",self.tabBar,"LEFT",gear and 228 or 340,0)
+        self.outfitTitle:SetPoint("LEFT",previous or self.tabBar,previous and "RIGHT" or "LEFT",10,0)
         self.outfitTitle:SetPoint("RIGHT",self.tabBar,"RIGHT",self.raidInline and -146 or -4,0)
     end
 end
@@ -14261,7 +14285,7 @@ function UI:LayoutContextControls()
         local tab=self:GetSelection().tab
         if purpose then
             local show=not self.slotComparison and (tab=="By Slot" or tab=="Gear Guide" and self:IsPreparedBisList()
-                or tab=="Enhance" and self:GetEffectivePhaseKey()=="PR")
+                or tab=="Enhance" and not leveling)
             purpose:SetParent(bar)
             purpose:SetShown(show)
             if show then
@@ -14344,6 +14368,11 @@ function UI:CreateTabBar(frame)
                 function() self:SetTab(label == "BiS List" and label or name) end, name=="Equipped")
             if BigBiSList.isForever then widgets:UseSelectionUnderline(button)
             else button.tabUnderline = widgets:CreateSelectionUnderline(button) end
+            if BigBiSList.isForever and name=="Enhance" then
+                widgets:BindTooltip(button,"Find enchants and consumables, see what is missing and check how to get them.")
+            elseif BigBiSList.isForever and name=="Equipped" then
+                widgets:BindTooltip(button,"Inspect your equipped items and review each slot.")
+            end
             self.tabButtons[name] = button
         end
     end
@@ -14541,7 +14570,7 @@ function UI:CreateListToolbar(parent)
         function()
             local tab = self:GetSelection().tab
             local value = self:GetListGrouping(tab, self:GetViewState(), self.renderModel and self.renderModel.referenceOnly)
-            return ({ slot = "By slot", outfit = "Outfit", source = "By activity", activity = "By activity", priority = "By priority",
+            return ({ slot = BigBiSList.isForever and "Group by slot" or "By slot", outfit = "Outfit", source = "By activity", activity = "By activity", priority = "By priority",
                 dungeons = "Dungeons", raids = "Raids", sets = "Tier Sets", none = "Ungrouped" })[value]
         end,
         function() return self:GetGroupingDropdownItems() end,
@@ -14561,6 +14590,11 @@ function UI:CreateListToolbar(parent)
         self:SetSlotPickerOpen(not (self.slotPickerOverlay and self.slotPickerOverlay:IsShown()))
     end)
     self.slotPickerButton:Hide()
+    if BigBiSList.isForever then
+        widgets:BindTooltip(self.raidAvailable,"Show verified upgrades with a confirmed acquisition route.")
+        widgets:BindTooltip(self.slotPickerButton,"Filter by equipment slot. Select any combination on the paper doll. All slots clears only this filter.")
+        widgets:BindTooltip(self.groupDropdown.clickCover or self.groupDropdown,"Group the list without changing which slots are included.")
+    end
     self.upgradesViewButton = widgets:CreateTextButton(toolbar, "Browse items", 116, 28, function()
         if self:IsRaidTier() then
             self:SetViewStateValue(nil, "newOnly", not self:GetViewState().newOnly)
@@ -14674,7 +14708,7 @@ function UI:LayoutPrimaryControls()
         place(control, x, row)
         x = x + controlWidth + gap
     end
-    local browseSlots = not tierFilter and (tab == "By Slot" or tab == "Gear Guide")
+    local browseSlots = tab == "By Slot" or tab == "Gear Guide"
     self.slotPickerButton:SetShown(browseSlots)
     if browseSlots then
         local focused = self:GetFocusedBrowseSlot()
@@ -14729,14 +14763,12 @@ function UI:LayoutPrimaryControls()
             self.raidPublisher:Refresh()
             self.raidOutfit:Refresh()
             fit(self.searchFrame)
+            fit(self.slotPickerButton)
             fit(self.filterToggleButton)
             if not inline then
                 fit(self.raidPublisher)
                 fit(self.raidOutfit)
                 fit(self.upgradesViewButton)
-                if checkVisible then fit(self.checkUpgradesButton) end
-                fit(self.raidAvailable)
-                if row==0 then x,row=4,1 end
             end
         end
         if checkVisible or tierFilter then self:UpdateUpgradeCheck() end
@@ -14747,8 +14779,14 @@ function UI:LayoutPrimaryControls()
         self.groupDropdown:Show(); self.groupDropdown:Refresh()
         fit(self.groupDropdown)
         if self:GetListGrouping(tab, self:GetViewState()) ~= "none" then
-            fit(self.expandSections)
-            fit(self.collapseSections)
+            if BigBiSList.isForever then
+                fit(self.collapseSections)
+                self.expandSections:ClearAllPoints()
+                self.expandSections:SetPoint("CENTER",self.collapseSections,"CENTER")
+            else
+                fit(self.expandSections)
+                fit(self.collapseSections)
+            end
         end
     end
     if primary then
@@ -14811,13 +14849,19 @@ function UI:LayoutPrimaryControls()
         checkpoint()
         fit(control)
     end
-    if inline and checkVisible then fit(self.checkUpgradesButton) end
-    self.raidInline=inline
-    self.resultTotal:SetWidth(inline and 134 or tight and 74 or compact and 100 or 120)
-    if inline then
+    if tierFilter then
+        -- Keep the hint and cancel action together even when context
+        -- controls move onto the first toolbar line at a smaller width.
+        local pairWidth = self.raidAvailable:GetWidth() + (checkVisible and self.checkUpgradesButton:GetWidth()+gap or 0)
+        if x+pairWidth > width-4 then x,row=4,row+1 end
+        if checkVisible then fit(self.checkUpgradesButton) end
+        fit(self.raidAvailable)
+    end
+    self.raidInline=tierFilter
+    self.resultTotal:SetWidth(tierFilter and 134 or tight and 74 or compact and 100 or 120)
+    if tierFilter then
         self.resultTotal:ClearAllPoints()
         self.resultTotal:SetPoint("RIGHT",self.tabBar,"RIGHT",-6,0)
-        fit(self.raidAvailable)
     else fit(self.resultTotal) end
     self:LayoutResultStatus()
     self.listToolbar:SetHeight(rowHeight * (row + 1) + rowGap * row)

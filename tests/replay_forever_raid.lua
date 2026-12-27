@@ -7,15 +7,17 @@ return function(H, ui, addon, rating)
     local pre = ui:GetFilters("By Slot")
     ui.phaseButtons["raid-1"]:Click(); H.settle()
     assert(selection.tab == "By Slot" and selection.phase == "raid-1")
-    assert(table.concat(ui:GetActiveTabNames(), "/") == "By Slot/Equipped/Wishlist")
-    assert(not ui.tabButtons.Enhance:IsShown())
+    assert(table.concat(ui:GetActiveTabNames(), "/") == "By Slot/Equipped/Enhance/Wishlist")
+    assert(ui.tabButtons.Enhance:IsVisible())
     assert(ui.statPriority:IsShown(), "Missing endgame stat panel")
     assert(BigBiSListData.runtime_indexes.raid.restrictions["18422"].starts_quest == 7490)
     assert(BigBiSListData.runtime_indexes.raid.restrictions["18423"].starts_quest == 7495)
     assert(not BigBiSListData.runtime_indexes.raid.routes["228166"])
     assert(ui:GetFilters() ~= pre)
-    addon:SetSelection(nil, nil, nil, "Enhance")
-    assert(selection.tab == "By Slot")
+    ui.tabButtons.Enhance:Click(); H.settle()
+    assert(selection.tab == "Enhance" and ui.renderModel.rowCount>0)
+    ui.tabButtons["By Slot"]:Click(); H.settle()
+    assert(selection.tab == "By Slot" and selection.phase == "raid-1")
     ui:SetFilter("search", "279035"); H.settle()
     assert(ui.renderModel.rowCount == 1, "All-tier search lost the selected token")
     ui:SetFilter("search", ""); H.settle()
@@ -159,7 +161,7 @@ return function(H, ui, addon, rating)
     end
     local function checkTokens(expected, newOnly)
         assert(ui:GetViewState().newOnly == newOnly)
-        if ui.expandSections:IsEnabled() then ui.expandSections:Click(); H.settle() end
+        if ui.expandSections:IsEnabled() then ui:SelectGrouping("expand"); H.settle() end
         local seen = {}
         for _, entry in ipairs(ui.renderModel.entries) do
             local row = entry.data

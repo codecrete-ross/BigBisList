@@ -28,7 +28,7 @@ local states = {"00","01","10","11"}
 local buttons = {new=ui.upgradesViewButton, top=ui.topThreeButton}
 local function read()
     assert(ui:GetSelection().phase=="raid-1" and ui:GetSelection().tab=="By Slot")
-    assert(not ui.tabButtons.Enhance:IsVisible() and ui.statPriority:IsVisible())
+    assert(ui.tabButtons.Enhance:IsVisible() and ui.slotPickerButton:IsVisible() and ui.statPriority:IsVisible())
     assert(buttons.new:IsVisible() and buttons.new.label:GetText()=="New this tier")
     assert(buttons.top:IsVisible() and buttons.top:IsEnabled() and buttons.top.label:GetText()=="Top 3")
     return (buttons.new.selected and "1" or "0") .. (buttons.top.selected and "1" or "0")

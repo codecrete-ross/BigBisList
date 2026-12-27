@@ -282,6 +282,11 @@ local function enchantRows(profile, owned, purpose, build, sections, checkpoint)
             for _, row in ipairs(rows) do
                 row.applicationText = current or (applied == 0 and "None" or "Unconfirmed")
                 row.statusText = row.eligible and (accepted or applied == 0 and "Missing") or "Unconfirmed"
+                if not worn and not (owned.unreadableEquipmentSlots or {})[key] and not owned.inventoryIncomplete then
+                    row.applicationText, row.statusText = "Empty slot", "Equip an item"
+                elseif item and item.location and not row.eligible then
+                    row.statusText = "Does not fit"
+                end
                 row.flags.missingEnchant = row.statusText == "Missing"
                 row.flags.alternative = accepted == "Alternative" and row.eligible
                 row.flags.unknown = row.statusText == "Unconfirmed"
@@ -432,7 +437,7 @@ end
 function UI:PrepareEnchantScores(sections, owned, selection, purpose, build)
     if not visible() or not GetBuildInfo or next(owned.unreadableEquipmentSlots or {})
         or selection.class ~= addon:DetectPlayerClass() or selection.spec ~= addon:DetectPlayerSpec(selection.class)
-        or selection.phase ~= "PR" or not UnitLevel then return end
+        or (selection.phase ~= "PR" and selection.phase ~= "raid-1") or not UnitLevel then return end
     local ok, level = pcall(UnitLevel,"player")
     if not ok or not readable(level) or level ~= 60 then return end
     local _, client = GetBuildInfo()
@@ -560,6 +565,9 @@ function UI:RenderForeverEnhancements()
     local query = (self:GetFilters().search or ""):lower()
     local counts, seen = {missingEnchant=0,upgrade=0,missingSupply=0}, {}
     local model = self:NewListRenderModel()
+    -- The recommendations are the reviewed Pre-Raid guide in either endgame
+    -- view. Personal deltas use the same exact worn gear and level-60 model.
+    if self:IsRaidTier() then model.resultText = "Pre-Raid enchants and supplies" end
     model.packed = true
     for _, section in ipairs(sections) do
         local shown
