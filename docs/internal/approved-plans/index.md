@@ -62,7 +62,7 @@ Approval dates use Pacific time. The two gear-advice versions share a chat at th
 | 2026-12-22 | [Plan 38 — Forever raid BiS recommendations](38-forever-raid-bis-recommendations.md) | [Implementation chat](thread://01a2a089-0d33-7d62-bf69-21ff248fedcc?hostId=local) |
 | 2026-12-23 | [Plan 39 — Big BiS List Forever redesign and public release](39-forever-redesign-and-public-release.md) | [Implementation chat](thread://01a2a22c-5727-7872-bf39-07455e563ec6?hostId=local) |
 | 2026-12-26 | [Plan 40 — Fast, accurate gear comparisons in Big BiS List](40-fast-accurate-gear-comparisons.md) | [Implementation chat](thread://01a2b177-ea52-7cc1-b23b-168b4671cd18?hostId=local) |
-| 2026-12-27 | [Plan 41 — Rebuild gear advice and guide updates for Big BiS List](41-rebuild-gear-advice-and-guide-updates.md) | [Implementation chat](thread://01a2b96b-8627-7811-8303-442fd53d43bc?hostId=local) |
+| 2026-12-27 | [Plan 41 — Rebuild gear advice and guide updates for Big BiS List](41-rebuild-gear-advice-and-guide-updates.md) · [December 27 revision — One gear window for every phase](41-one-gear-window-for-every-phase.md) | [Implementation chat](thread://01a2b96b-8627-7811-8303-442fd53d43bc?hostId=local) |
 
 ### Approvals found during the November 29 reconciliation
 
