@@ -4998,6 +4998,15 @@ local function withSetNote(text, note)
     return note and (text .. "\n" .. note) or text
 end
 
+-- Keep the stored reason stable for restored pages. A raid rank and a
+-- personal score have different sources. RaidSwap uses the level-60 PR model.
+local function raidConcern(why)
+    if why=="Pre-Raid stat weights uncertain" then
+        return "Pre-Raid model · Gains may not outweigh losses"
+    end
+    return why
+end
+
 function UI:RaidPurposeText(swap, detailed)
     local values = swap.purposes
     local tank = values.survival ~= nil or values.threat ~= nil
@@ -5006,9 +5015,11 @@ function UI:RaidPurposeText(swap, detailed)
         local value = values[id]
         local points = value and rating:EstimateSwapPoints(value)
         if not points then
-            if not detailed then return label .. " pending" end
             local why=swap.holds and swap.holds[id]
-            return withSetNote(label .. " · "..(why or "No reliable estimate"), swap.setsByPurpose and swap.setsByPurpose[id])
+            if not detailed then
+                return label .. (isTradeoff(why) and " varies" or " on hold")
+            end
+            return withSetNote(label .. " · "..(raidConcern(why) or "No reliable estimate"), swap.setsByPurpose and swap.setsByPurpose[id])
         end
         if not detailed then return label .. " " .. points:gsub(" points$", "") end
         local old = swap.replacementsByPurpose and swap.replacementsByPurpose[id]
@@ -5099,10 +5110,16 @@ function UI:RaidSwapText(row)
             local facts=rating:GetPublishedFacts(row.stat_identity)
             local missing=facts and facts.missing_effects
             if missing and #missing>0 then return "Cannot compare yet · "..table.concat(missing," · ") end
-            if row.slot then
-                return withTradeoff(self,row,row.raidReason,row.slot)
+            local reason=raidConcern(row.raidReason)
+            if reason~=row.raidReason and row.class and row.spec then
+                local purpose=self:GetRaidBrowsePurpose(row)
+                if purpose~="both" then
+                    local _, label=rating:GetEndgamePurpose(row.class,row.spec,purpose)
+                    reason=label.." · "..reason
+                end
             end
-            return row.raidReason
+            if row.slot then return withTradeoff(self,row,reason,row.slot) end
+            return reason
         elseif not addon.ForeverItemDisplays:ReviewedComparisonFacts(row.item_id, row.item_link) then
             return "Personal comparison unavailable · Exact stats or effects unverified"
         end
@@ -5270,7 +5287,8 @@ end
 
 function UI:RaidCheckScope(selection, filters)
     local target = self.currentWorkspaceTarget
-    if not target or target.phase ~= "raid-1" or target.tab ~= "By Slot" then return end
+    if not target or target.phase ~= "raid-1" or target.tab ~= "By Slot"
+        or target.selection.class~=selection.class or target.selection.spec~=selection.spec then return end
     self.browseDisplayRevision = self.browseDisplayRevision or 0
     local revision = BigBiSListData.runtime_indexes.discovery_revision
     local request = target.request or {state="ready"}
@@ -5785,7 +5803,7 @@ function UI:RenderRaidTier(selection, filters)
                         or grouping ~= "dungeons" and row and row.slot
                     if row and name and (grouping ~= "raids" or groups[name]) and matches(row)
                         and self:ProjectRaidCheck(row, filters, check, state) and (not top or row.published_pick)
-                        and self:IncludeRaidItem(row,filters,state,check) then
+                        and (outfit or self:IncludeRaidItem(row,filters,state,check)) then
                         if top then
                             local pool = row.slot .. "/" .. (row.published_pick.build or "")
                             eligible[pool] = eligible[pool] or {}

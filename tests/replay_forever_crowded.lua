@@ -6,6 +6,12 @@ return function(H, ui, addon, rating, mode)
     GetInventoryItemLink = function(_, id) if ids[id] then return "item:"..ids[id] end end
     addon:SetContentMode("endgame")
     addon:SetSelection("Paladin","Holy","raid-1","By Slot")
+    -- Park the worker at the request boundary for the keyboard cancel test.
+    if mode~="phase" and not baseline then
+        addon.DetectPlayerSpec=function() return "Holy" end
+        addon:RefreshTooltipPlayerContext()
+    end
+    function ui:ScheduleRemainingGear(check) check.paused=true end
     ui:Open(); H.settle()
     if mode=="phase" then
         local raid, pr = ui.phaseButtons["raid-1"], ui.phaseButtons.PR
@@ -76,7 +82,7 @@ return function(H, ui, addon, rating, mode)
             if not baseline then
                 assert(ui.compactGear and ui.compactGear:IsVisible(),"no equipment beside results")
                 assert(row.cells.personal and row.cells.personal:IsVisible(),"missing separate personal column")
-                assert(row.cells.personal:GetText()=="" or row.cells.personal:GetText()=="Equipped",
+                assert(row.cells.personal:GetText()~="" and not row.cells.personal:GetText():find("points",1,true),
                     "passive display looked like a personal verdict")
                 assert(row.cells.acquisition:IsVisible() and row.cells.stat_rank:IsVisible())
                 local headings = {}

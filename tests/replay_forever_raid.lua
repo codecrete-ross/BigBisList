@@ -95,7 +95,8 @@ return function(H, ui, addon, rating)
     assert(ui.detailsWidgetPools.text[1].title:GetText() == "Acquisition")
     assert(ui.detailsWidgetPools.text[1].body:GetText():find("Onyxia",1,true))
     assert(ui.detailsWidgetPools.text[2].title:GetText()=="For you")
-    assert(ui.detailsWidgetPools.text[2].body:GetText():find("Exact stats or effects unverified",1,true))
+    local personal=ui.detailsWidgetPools.text[2].body:GetText()
+    assert(personal:find("Cannot compare yet",1,true) and personal:find("Dragonkin",1,true),personal)
     assert(ui:OpenSlotComparison(ring, "phase")); H.settle()
     assert(ui.slotComparison.phase == "raid-1" and #ui.slotComparison.rows == 1)
     for _, row in ipairs(ui.slotComparison.rows) do assert(not row.rank and not row.history) end
@@ -116,7 +117,7 @@ return function(H, ui, addon, rating)
         expectedRaids[entry.title] = nil
     end
     assert(not next(expectedRaids), "missing raid group")
-    assert(ui.outfitTitle:IsVisible() and ui.outfitTitle:GetText():find("Incomplete loot coverage"),
+    assert(ui.outfitTitle:IsVisible() and ui.outfitTitle:GetText():find("Partial loot list",1,true),
         "missing raid coverage warning")
     local nested
     for _, entry in ipairs(ui.renderModel.sourceModel.entries) do

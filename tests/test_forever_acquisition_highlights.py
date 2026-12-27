@@ -151,6 +151,33 @@ local function bestSwap(row, item)
     local advice = mark(row, item)
     return advice and advice.result.equipSwap
 end
+-- Pin a complete second outfit for positive tests. Each otherwise
+-- irrelevant position has one neutral, distinguishable owned copy.
+local function associate(spec)
+    local present={}
+    for _,slot in ipairs(slots) do present[slot]=true end
+    local equipment=BigBiSListData.stat_rank.equipment.Paladin
+    equipment.special_slots={"Libram"}
+    for _,def in ipairs(addon:GetEquipmentSlotDefinitions()) do
+        local i=def.inventorySlotId
+        local slot=i==18 and "Libram" or def.slots[1]
+        if not present[slot] then slots[#slots+1]=slot; present[slot]=true end
+        if not H.equipped[i] then
+            local id=902000+i
+            item(id,slot,0,0)
+            if slot=="Back" then items[tostring(id)][5].armor=25 end
+            H.equipped[i]=id
+        end
+    end
+    ItemLocation={CreateFromEquipmentSlot=function(_,slot) return {slot=slot} end}
+    C_Item.GetItemGUID=function(loc) return loc.slot and "copy-"..H.equipped[loc.slot] end
+    GetServerTime=function() return 1800000000 end
+    addon:RefreshTooltipPlayerContext()
+    local player=addon:GetTooltipPlayerContext()
+    local record=assert(ui:CaptureGearReference(ui:BuildOwnedItems(),player,spec))
+    player.character.gearReferences={[spec]={explicit=record}}
+    addon:RefreshTooltipPlayerContext()
+end
 local function startTip(row, item)
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     GameTooltip:SetHyperlink(item)
@@ -181,20 +208,20 @@ class AcquisitionHighlightTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
 
-    def test_unverified_client_keeps_a_qualified_bag_upgrade_visible(self):
+    def test_unverified_client_keeps_the_estimate_without_a_personal_arrow(self):
         self.run_lua(r'''
 GetBuildInfo = function() return "Forever", "99999" end
 local panel, rows = bagView({link(901002), link(901006)})
 highlights:Initialize(); H.settle()
-local advice = assert(mark(rows[1], 901002), "Qualified upgrade disappeared from bags")
-assert(advice.result.buildUnavailable == "build" and advice.result.conditional)
-assert(not advice.result.equipNow and not advice.result.equipSwap)
-assert(advice.result.equippedComparison and advice.result.equippedComparison.delta > 0)
-assert(not mark(rows[2], 901006), "A worse bag item gained a badge")
-local badge
-for _, child in ipairs(rows[1].children) do if child.background then badge = child end end
-assert(badge)
-H.expectBadgeArt(badge, badge.icon, 135893, {.65, .68, .72})
+local offer,advice=highlights:GetTooltipOffer(rows[1],901002,link(901002))
+assert(not advice and not mark(rows[2], 901006))
+for _,child in ipairs(rows[1].children) do assert(not child.background or not child:IsVisible()) end
+local context=rating:GetContext("Paladin","Protection","LEVELING",level,ui:GetOwnedSnapshot())
+local candidate=assert(rating:GetTooltipItem(901002,link(901002)))
+local estimate=assert(rating:GetStorageComparison(context,candidate,"0:1"))
+assert(estimate.buildUnavailable=="build" and estimate.conditional)
+assert(not estimate.equipNow and not estimate.equipSwap)
+assert(estimate.equippedComparison and estimate.equippedComparison.delta>0)
 local text = showTip(rows[1], link(901002))
 assert(text:find("Damage best owned\n    Fixture gear 901002 replaces Fixture gear 901001\n    +4 estimated points", 1, true)
     and text:find("Client model unverified", 1, true), text)
@@ -264,9 +291,11 @@ assert(upgradeWidget.icon.iconKey == "upgradeArrow" and not upgradeWidget.situat
 assert(#H.errors == 0, table.concat(H.errors, "\n"))
 ''')
 
-    def test_baganator_redraw_retains_the_qualified_upgrade_corner(self):
-        self.run_lua(r'''
-GetBuildInfo = function() return "Forever", "99999" end
+    def test_baganator_redraw_distinguishes_verified_and_unverified_gains(self):
+        for verified in (False, True):
+            with self.subTest(verified=verified):
+                self.run_lua("local verified=" + str(verified).lower() + r'''
+if not verified then GetBuildInfo = function() return "Forever", "99999" end end
 local button = row(UIParent, 1); button:SetSize(36,36)
 local plugin, widget
 local details = {itemLink=link(901002), itemLocation={bagID=0,slotIndex=1}}
@@ -285,11 +314,17 @@ widget=plugin.init(button)
 local container=CreateFrame("Frame",nil,button); container:SetAllPoints(button)
 widget:SetParent(container); widget:SetPoint("TOPRIGHT",button,"TOPRIGHT",-2,-2)
 redraw(); H.settle()
-assert(widget:IsVisible(), "Baganator hid a qualified upgrade")
-local advice=assert(mark(button,901002))
-assert(advice.result.conditional and not advice.result.equipNow)
-H.expectBadgeArt(widget, widget.icon, 135893, {.65, .68, .72})
-for i=1,10 do redraw(); H.settle(); assert(widget:IsVisible()) end
+for i=1,10 do
+    redraw(); H.settle()
+    assert((not not widget:IsVisible())==verified)
+    local advice=mark(button,901002)
+    if verified then
+        assert(advice and advice.personalGain and not advice.result.conditional)
+        H.expectBadgeArt(widget, widget.icon, 135893, {0,112/255,221/255})
+    else
+        assert(not advice)
+    end
+end
 assert(not highlights.queued)
 H.expectBounded(widget,button,"qualified Baganator corner")
 ''')
@@ -491,6 +526,7 @@ panel.EnumerateValidItems = function() return next, {[bankItem] = true} end
 panel.GenerateItemSlotsForSelectedTab, panel.RefreshAllItemsForSelectedTab = function() end, function() end
 ui.personalBankOpen = true
 assert(ui:ScanBankItems())
+associate("Holy")
 highlights:Initialize(); H.settle()
 assert(not mark(first, 901002))
 local offered = assert(mark(bankItem, 901004))
@@ -583,14 +619,15 @@ item(901034, "Waist", 13, 0)
 H.equipped[1], H.equipped[6] = nil, 901031
 local panel, rows = bagView({link(901032), link(901033), link(901034)})
 
+associate("Protection")
 highlights:Initialize(); H.settle()
 local best = assert(mark(rows[1], 901032))
 assert(best.spec.name == "Protection" and best.result.status == "best_owned" and best.result.equipSwap.delta == 8)
 assert(not mark(rows[2], 901033) and not mark(rows[3], 901034))
 local inferior = showTip(rows[2], link(901033))
-assert(inferior:find("Protection\n  Damage downgrade\n    vs Best owned\n    Fixture gear 901032 (bags)\n    -3 points", 1, true), inferior)
+assert(inferior:find("Protection\n  Saved set · just now · Reference talents\n  Damage downgrade\n    vs Best owned\n    Fixture gear 901032 (bags)\n    -3 points", 1, true), inferior)
 local near = showTip(rows[3], link(901034))
-assert(near:find("Protection\n  Damage downgrade\n    vs Best owned\n    Fixture gear 901032 (bags)\n    -1 points", 1, true), near)
+assert(near:find("Protection\n  Saved set · just now · Reference talents\n  Damage downgrade\n    vs Best owned\n    Fixture gear 901032 (bags)\n    -1 points", 1, true), near)
 assert(not inferior:find("vs Equipped", 1, true) and not near:find("vs Equipped", 1, true), near)
 local context = rating:GetContext("Paladin", "Protection", "LEVELING", level, ui:GetOwnedSnapshot())
 for _, expected in ipairs({{901033, 5}, {901034, 7}}) do
@@ -637,6 +674,7 @@ GetLootSlotType = function() return Enum.LootSlotType.Item end
 GetLootSlotInfo = function() return 0, "Belt", 1, nil, 2, false, false, nil, false end
 
 addon:InitUIEvents()
+associate("Holy")
 highlights:Initialize(); H.settle()
 assert(not mark(drop.Item, 901034))
 assert(mark(stronger.Item, 901035).result.delta == 5)
@@ -710,8 +748,9 @@ assert(refreshed:find("Fixture gear 901032 (bank)\n    -5 points", 1, true) and 
         self.run_lua(r'''
 BigBiSListData.stat_rank = publishedRanks
 level = 49
+local active="Retribution"
 addon.DetectPlayerSpec = function()
-    return "Retribution", {{displayName = "Retribution", icon = 10101}, {displayName = "Protection", icon = 20202}}
+    return active, {{displayName = "Retribution", icon = 10101}, {displayName = "Protection", icon = 20202}}
 end
 addon:GetCharacterDB().tooltipTalentSpecs[2] = "Protection"
 local champion = "|cnIQ2:|Hitem:10128::::::::49:1486::1:1:12753:1:28:5238:::::|h[Revenant Chestplate of the Champion]|h|r"
@@ -768,6 +807,13 @@ bank.scanned, bank.links, bank.locations = true, {mail}, {"20:1"}
 local contents = {champion, golem}
 local panel, rows = bagView(contents)
 highlights:Initialize(); H.settle()
+assert(not mark(rows[1],champion),"no Protection outfit was verified")
+local preview=showTip(rows[1],champion)
+assert(preview:find("No verified Protection gear set",1,true) and not preview:find("Stats unavailable",1,true),preview)
+active="Protection"
+addon:GetCharacterDB().tooltipTalentSpecs[2]="Retribution"
+addon:RefreshTooltipPlayerContext()
+highlights:InvalidateStorage(); H.settle()
 local function checkChampion()
     local winner = assert(mark(rows[1], champion))
     assert(winner.spec.name == "Protection" and not winner.result.conditional)
@@ -816,10 +862,9 @@ assert(tip:find("Survivability possible downgrade\n    vs Best owned\n    Bank u
 bank.links[1] = mail
 fixtures[10128].lines[2] = "Use: Unleash a burst of Holy damage. (5 Min Cooldown)"
 refresh(10128)
-local uncertain = assert(mark(rows[1], champion))
-assert(uncertain.storageAction.conditional and not uncertain.result.equipNow)
+assert(not mark(rows[1], champion),"unresolved use effect granted a personal arrow")
 local conditional = showTip(rows[1], plain)
-assert(conditional:find("Survivability best owned", 1, true) and conditional:find("Effect unmodeled", 1, true), conditional)
+assert(conditional:find("Survivability best owned", 1, true) and conditional:find("Unmodeled effect", 1, true), conditional)
 
 contents[1], contents[2] = defenseOnly, nil
 refresh()
@@ -827,7 +872,9 @@ refresh()
 local winner = assert(mark(rows[1], defenseOnly))
 assert(winner.spec.name == "Protection" and math.abs(winner.result.equipSwap.delta - 6.25) < 0.001)
 local offer = assert(highlights:GetTooltipOffer(rows[1], 901061, defenseOnly))
-assert(offer.assessments[1].spec.name == "Retribution" and not offer.assessments[1].result.equipSwap)
+assert(offer.assessments[1].spec.name=="Protection")
+local details=showTip(rows[1],defenseOnly)
+assert(details:find("No verified Retribution gear set",1,true),details)
 bank.links[1] = bankUpgrade; refresh()
 assert(not mark(rows[1], defenseOnly), "A better banked Plate chest must suppress the badge")
 ''')
@@ -854,6 +901,7 @@ item(901051, "Two Hand", 8, 0)
 item(901052, "One Hand", 12, 0)
 item(901053, "Off Hand", 10, 0)
 items["901051"][7], items["901052"][7], items["901053"][8] = "Sword", "Sword", "Shield"
+items["901053"][5].armor, items["901053"][5].block_value = 45, 1
 H.equipped[11], H.equipped[12], H.equipped[16] = 901041, 901042, 901051
 local links = {link(901043), link(901043), link(901043), link(901045), link(901046), link(901052), link(901053), link(901001)}
 local panel, rows = bagView(links)
@@ -1171,6 +1219,7 @@ QuestInfoItem_OnClick = function(selected)
     for _, reward in ipairs(rewards.RewardButtons) do reward.selected = reward == selected end
 end
 QuestInfoItem_IsSelected = function(reward) return reward.selected end
+associate("Holy")
 highlights:Initialize()
 H.settle()
 assert(not ui.frame)
@@ -1437,11 +1486,12 @@ end
 GetQuestItemLink = function(kind, index) return link(rewardId(kind, index)) end
 GetQuestItemInfo = function(kind, index) return "Item", 0, 1, 2, true, rewardId(kind, index) end
 QuestInfo_Display = function() end
+associate("Holy")
 highlights:Initialize(); H.settle()
 assert(mark(first, 901004).spec.name == "Protection" and mark(first, 901004).result.delta == 2)
 assert(mark(second, 901005).spec.name == "Holy" and mark(second, 901005).result.delta == 20)
 do local reward=showTip(first, link(901004)); assert(reward:find("Protection\n  Damage upgrade",1,true) and reward:find("Best for Damage",1,true),reward) end
-do local reward=showTip(second, link(901005)); assert(reward:find("Holy\n  Damage upgrade",1,true) and reward:find("Best for Damage",1,true),reward) end
+do local reward=showTip(second, link(901005)); assert(reward:find("Holy\n  Saved set · just now · Reference talents\n  Damage upgrade",1,true) and reward:find("Best for Damage",1,true),reward) end
 QuestFrameRewardPanel = CreateFrame("Frame", nil, UIParent)
 QuestFrameRewardPanel:Show()
 QuestInfo_Display(); H.settle()

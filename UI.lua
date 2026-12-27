@@ -5372,6 +5372,7 @@ function UI:ShowInspectorFor(entityId, data, mode)
     end
     self.deferredEndgameSelection = nil
     local rowKey = self:GetRowKey(data or { item_id = entityId }, mode)
+    self.routeFirstKey = self.detailsDestination=="route" and rowKey or nil
     if rowKey ~= self.selectedRowKey and self.detailsScroll and self.detailsScroll.SetVerticalScroll then
         self.detailsScroll:SetVerticalScroll(0)
     end
@@ -13248,8 +13249,9 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
             raidAdvice = self:RaidSwapText(detailData)
         end
     end
+    local routeFirst = self.routeFirstKey and self.routeFirstKey==self.selectedRowKey
     local signature = table.concat({
-        raidAdvice or "",
+        raidAdvice or "", routeFirst and "route" or "",
         tostring(itemId or "none"),
         tostring(detailMode or ""),
         tostring(detailData or ""),
@@ -13370,7 +13372,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
     end
     -- Lead with a real swap. With no comparison yet, put the route before
     -- the explanation of which item facts are still missing.
-    local compared = raidAdvice and (detailData.raidDelta or detailData.raidPurposes or detailData.raidSetNote or detailData.comparison)
+    local compared = raidAdvice and not routeFirst and (detailData.raidDelta or detailData.raidPurposes or detailData.raidSetNote or detailData.comparison)
     if compared then showAdvice() end
     local routeText = detailData and detailData.discoveryRoute
     -- A named route already carries its requirements. Keep extra source

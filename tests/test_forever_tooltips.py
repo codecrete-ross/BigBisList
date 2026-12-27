@@ -206,7 +206,7 @@ local page = addon:GetRaidPage("Paladin", "Protection", "Wowhead")
 local exact = assert(addon:RaidGuideClaims("Paladin","Protection","Wowhead")["272409"])[1]
 assert(exact.grade == "BIS" and exact.kind == "ranked")
 -- Keep the raw publisher grade above and verify its normalized player-facing spelling separately.
-local publishedLabel = "Wowhead · BiS · Acquisition unconfirmed"
+local publishedLabel = "Wowhead · #"..exact.order.." · BiS · Acquisition unconfirmed"
 includes(ItemRefTooltip, "75 Tarnished Undermine Real")
 includes(ItemRefTooltip, "Vendor unconfirmed")
 excludes(ItemRefTooltip, "Wowhead · BIS ·")
@@ -759,8 +759,10 @@ local function check(armor)
     local survivalVerdict = "Survivability best owned"
     includes(tip, "Protection\n  " .. survivalVerdict); includes(tip, "Threat possible downgrade")
     excludes(tip, "Vice Grips of the Defender")
-    includes(tip, "Retribution\n  Damage possible downgrade")
-    includes(tip, "Holy\n  Sustain possible downgrade")
+    includes(tip, "Retribution\n  Preview · No verified Retribution gear set")
+    includes(tip, "Holy\n  Preview · No verified Holy gear set")
+    excludes(tip,"Retribution\n  Damage possible downgrade")
+    excludes(tip,"Holy\n  Sustain possible downgrade")
     excludes(tip, "points")
     local _, count = text(tip):gsub("\nProtection\n", ""); assert(count == 1, text(tip))
     assert(text(tip):find("Protection",1,true) < text(tip):find("Retribution",1,true))
@@ -1064,7 +1066,9 @@ addon:GetAccountDB().profile.tooltips.compact = true
 addon:RefreshTooltipPlayerContext()
 showNative(GameTooltip, "item:900071", "GetBagItem", {0,1}); H.settle()
 includes(GameTooltip, "Protection\n  Damage downgrade")
-includes(GameTooltip, "Retribution\n  Damage best owned")
+includes(GameTooltip, "Retribution\n  Preview · No verified Retribution gear set")
+includes(GameTooltip, "Off-spec gloves (bags)")
+excludes(GameTooltip, "Retribution\n  Damage best owned")
 excludes(GameTooltip, "Worn gloves")
 excludes(GameTooltip, "Equip now")
 showNative(GameTooltip, "item:900072", "GetMerchantItem", {1}); H.settle()
@@ -1360,11 +1364,13 @@ addon.GetGroupedLevelingTooltipMatches = addon.GetLevelingTooltipMatches
 showNative(tip, "item:900003", "GetQuestItem", {"reward", 1})
 if not addon:GetAccountDB().profile.tooltips.compact then H.settle() end
 includes(tip, "Spec previews")
-includes(tip, "Blood Ritual Ring\n    +5 points")
+includes(tip, "No verified Protection gear set")
+excludes(tip, "+5 points")
 excludes(tip, "Equip now")
 detected = "Protection"
 onEvent(core, "PLAYER_TALENT_UPDATE"); H.settle()
 excludes(tip, "Spec previews")
+includes(tip, "Blood Ritual Ring\n    +5 points")
 local protection = "Lv 47 Weaker"
 includes(tip, "Damage upgrade")
 includes(tip, protection)

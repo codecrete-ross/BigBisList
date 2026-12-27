@@ -54,6 +54,15 @@ return function(H, ui, addon, rating, selection, fault)
         inventory(label)
         local bar = ui.listToolbar
         if not bar:IsVisible() then return end
+        local menu,header=ui.sortDropdown,ui.stickyColumnHeader
+        if header and menu:IsVisible() and menu:GetParent()==header then
+            for _,button in ipairs(header.columnButtons) do
+                if button:IsVisible() then
+                    expect(menu:GetLeft()>=button:GetRight()-.5 or menu:GetRight()<=button:GetLeft()+.5,
+                        "overlap",label.."/sort/"..button.label:GetText())
+                end
+            end
+        end
         local names, rects = {}, {}
         for key, value in pairs(ui) do
             if type(value) == "table" and value.parent == bar then names[value] = key end
@@ -95,12 +104,19 @@ return function(H, ui, addon, rating, selection, fault)
     rating.CompareOnce = function(...) requests=requests+1; return compare(...) end
     selection.mode,selection.phase,selection.tab="endgame","PR","By Slot"
     addon:RefreshTooltipPlayerContext()
+    -- Measure passive rendering separately from the automatic job.
+    local scheduled=0
+    function ui:ScheduleRemainingGear(check)
+        if check.totals.remaining>0 then scheduled=scheduled+1 end
+    end
     ui:Open()
     settle()
     local first=assert(heading(), "missing initial heading")
     if fault=="overlap" then
-        ui.sortDropdown:ClearAllPoints()
-        ui.sortDropdown:SetPoint("CENTER",ui.filterToggleButton,"CENTER")
+        local button=ui.slotPickerButton
+        assert(button:IsVisible() and ui.filterToggleButton:IsVisible())
+        button:ClearAllPoints()
+        button:SetPoint("CENTER",ui.filterToggleButton,"CENTER")
     end
     geometry("open")
     if fault=="missing" then ui.collapseSections:Hide() end
@@ -131,7 +147,7 @@ return function(H, ui, addon, rating, selection, fault)
     ui:SelectSort("__asc"); settle()
     ui:SelectSort("__asc"); settle()
     expect(ui:GetViewState().sortDirection=="asc","direction")
-    expect(scores==0 and requests==0,"passive",scores.."/"..requests)
+    expect(scheduled>0 and scores==0 and requests==0,"passive",scores.."/"..requests)
     local row=assert(item())
     local data, id=row.boundData,row.boundEntityId
     local history=ui:GetRowRecommendationHistory(data)

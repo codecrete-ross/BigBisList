@@ -946,6 +946,9 @@ local function considerStorage(verdict, spec, result, verdictOnly, entry, contex
             if piece.state ~= "bag" then personal = false; break end
         end
     end
+    -- Even with a known route an uncertain action cannot earn a bag
+    -- arrow. Keep the assessment for the tooltip and separate guide cues.
+    if entry.kind=="bags" and not personal then gain=nil end
     local assessment = {spec = spec, result = result, badgeOnly = verdictOnly, storageAction = gain,
         personalGain = personal or nil,
         currentOwnedComparison = verdictOnly and gain ~= nil and not result.preview and not result.forecast

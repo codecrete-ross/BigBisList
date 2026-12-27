@@ -349,7 +349,7 @@ local function locatedPieces(pieces)
     return table.concat(names, " + ")
 end
 
-function Widgets:PreviewLines(result)
+function Widgets:PreviewLines(result, compact)
     local lines = {"Preview · No verified " .. result.referenceMissing .. " gear set", "Reference talents"}
     for _, choice in ipairs(result.choices) do
         local setup = locatedPieces(choice.pieces)
@@ -357,7 +357,9 @@ function Widgets:PreviewLines(result)
         if choice.needs then setup = setup .. " · " .. choice.needs .. " missing" end
         lines[#lines+1] = choice.purpose .. " · " .. setup
         local alternative = locatedPieces(choice.alternative)
-        if alternative ~= "" and not choice.incomplete then lines[#lines+1] = "Owned alternative · " .. alternative end
+        if not compact and alternative ~= "" and not choice.incomplete then
+            lines[#lines+1] = "Owned alternative · " .. alternative
+        end
         if choice.incomplete then
             lines[#lines+1] = "Missing facts · " .. (choice.missing and choice.missing.name or "Inventory")
         end
@@ -374,7 +376,7 @@ end
 
 function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory, step, shared)
     if result and result.referenceMissing then
-        for _, line in ipairs(self:PreviewLines(result)) do tooltip:AddLine("  " .. line, .86, .89, .95, true) end
+        for _, line in ipairs(self:PreviewLines(result,not expanded)) do tooltip:AddLine("  " .. line, .86, .89, .95, true) end
         return
     end
     local rows, qualification, _, effectTrace = self:PurposeRows(result, view, advisory, expanded, true)

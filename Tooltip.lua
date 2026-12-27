@@ -410,6 +410,12 @@ local function tooltipLevelingView(addon, context, candidate, assessment, spec, 
     local viewed = placement.level or context.level
     local sourceLevel, sourceType
     local first = record and record.ranked[1]
+    -- A guide can identify a future level for a second spec even when
+    -- there is no equipment for a personal forecast.
+    local previewLevel = result.placement.status=="level" and first and first.firstLevel
+    if previewLevel and previewLevel>context.level and previewLevel>=item.level then
+        viewed=previewLevel
+    else previewLevel=nil end
     local routeLevel = first and first.firstLevel or placement.level
     if routeLevel and context.leveling and routeLevel > context.level then
         if checkpoint then checkpoint() end
@@ -427,6 +433,7 @@ local function tooltipLevelingView(addon, context, candidate, assessment, spec, 
         comparisonBasis = "owned", ownership = offer and (offer.owned and result.ownership or "offered"),
         activeSpec = spec.role == "active", spec = spec.name, chooseReward = assessment.bestChoice and spec.role == "active"
             and offer and offer.turnIn, nativeRequirement = nativeRequirement })
+    view.previewLevel=previewLevel
     return view, summary, slot
 end
 
@@ -665,7 +672,7 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
                 end
             end
             if row.result.gearReference then
-                tooltip:AddLine("  "..addon:GetGearReferenceLabel(row.result.gearReference).." · Reference talents",.86,.89,.95,true)
+                tooltip:AddLine("  "..BigBiSList:GetGearReferenceLabel(row.result.gearReference).." · Reference talents",.86,.89,.95,true)
             elseif not row.result.referenceMissing and (guideRank or statBlock.extraCopy) then
                 tooltip:AddLine(statBlock.extraCopy and "  Additional copy" or "  Your gear", .86, .89, .95, false)
             end
@@ -680,9 +687,8 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
             elseif savedLabel then
                 tooltip:AddLine("Best for " .. savedLabel, 0.86, 0.88, 0.91, true)
             end
-            if row.result.forecast and row.result.forecast.level then
-                tooltip:AddLine("At level " .. row.result.forecast.level, 0.76, 0.8, 0.86, false)
-            end
+            local future=row.result.forecast and row.result.forecast.level or row.view and row.view.previewLevel
+            if future then tooltip:AddLine("At level " .. future, 0.76, 0.8, 0.86, false) end
             if choice.guaranteed then tooltip:AddLine("Includes guaranteed reward", 0.76, 0.8, 0.86, false) end
             if expanded then
                 local placement = row.result.placement
@@ -697,7 +703,8 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
                     if placement and placement.rank then
                         tooltip:AddDoubleLine("Guide rank", "#" .. placement.rank .. " / " .. placement.total,
                             0.76, 0.8, 0.86, 0.76, 0.8, 0.86)
-                    elseif placement and not placement.score and not (row.view and row.view.compact) then
+                    elseif placement and not placement.score and not row.result.referenceMissing
+                        and not (row.view and row.view.compact) then
                         tooltip:AddLine(rating:Label(placement, "compact"), 0.76, 0.8, 0.86, false)
                     end
                     if row.view and row.view.compactRange and row.view.compactRange ~= row.view.compact then

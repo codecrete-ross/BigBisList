@@ -269,6 +269,32 @@ return function(H,ui,addon,rating,mode)
             UIDropDownMenu_AddButton=old
             assert(call)(); H.settle()
         end
+        -- Independent budget from the reviewed level-60 Paladin model and
+        -- this fixed equipment. The raid guide supplies neither score.
+        local observe,seen=rating.CompareTooltipItem,{}
+        function rating:CompareTooltipItem(context, candidate, ...)
+            local result=observe(self,context,candidate,...)
+            if candidate.key=="272409" and context.purpose and result then
+                local purpose=context.purpose.id
+                assert(context.phase=="PR" and context.purpose.scope=="pre_raid" and context.level==60)
+                local w=context.weights
+                if purpose=="survival" then
+                    assert(w.stamina==2 and w.defense==1.25)
+                    assert(math.abs(result.delta-(4*2+9*1.25))<1e-8 and not result.conditional)
+                elseif purpose=="threat" then
+                    -- 5.3 worn Hit plus 3 from talents. Removing 1 loses
+                    -- 0.7 melee below cap and a full spell point.
+                    local melee=math.min(8,5.3+3)-math.min(8,4.3+3)
+                    local hit=(0.7*melee+0.3)*5
+                    local expected=8*0.469043-20*0.196998-hit
+                    assert(w.hit_percent==5 and w.strength==0.469043 and w.attack_power==0.196998)
+                    assert(expected<0 and math.abs(result.delta-expected)<1e-8)
+                    assert(result.conditional and result.attackUncertainty=="Pre-Raid stat weights uncertain")
+                else error("Unexpected Protection purpose") end
+                seen[purpose]=true
+            end
+            return result
+        end
         selectPurpose("threat")
         assert(ui.currentWorkspaceTarget.filters.purpose=="threat" and ui:GetBisPurpose(ui:GetSelection())=="threat")
         assert(gear.buttons.Chest.gradeText=="Unranked")
@@ -276,8 +302,10 @@ return function(H,ui,addon,rating,mode)
         assert(ui.currentWorkspaceTarget.filters.purpose=="both")
         gear.buttons.Finger1:Click(); H.settle()
         ui.checkUpgradesButton:Click(); H.settle()
+        rating.CompareTooltipItem=observe
+        assert(seen.survival and seen.threat,"Missing independent purpose comparison")
         local both=row(272409).cells.personal:GetText()
-        assert(both:find("Survival ") and both:find("Threat ") and not row(272409).boundData.raidDelta)
+        assert(both:find("Survival ") and both:find("Threat varies",1,true) and not row(272409).boundData.raidDelta)
         local selection = ui:GetSelection()
         -- Hold access constant to exercise the two independent estimates. A
         -- positive Threat result must not override a disputed route or a lock.
@@ -323,7 +351,7 @@ return function(H,ui,addon,rating,mode)
         end
         local hover=checkHover()
         assert(hover:find("Survival +19.3 points vs Ring 1 · Blackstone Ring",1,true),hover)
-        assert(hover:find("Threat · Pre-Raid stat weights uncertain",1,true) and hover:find("75 Tarnished",1,true))
+        assert(hover:find("Threat · Pre-Raid model · Gains may not outweigh losses",1,true) and hover:find("75 Tarnished",1,true))
         assert(hover:find("Wowhead price · 75 Tarnished Undermine Real",1,true))
         assert(hover:find("Check with Pix Xizzix (reported seller)",1,true) and hover:find("Stock and unlock requirements unconfirmed",1,true))
         assert(not hover:find("Vendor unconfirmed",1,true))
@@ -342,7 +370,7 @@ return function(H,ui,addon,rating,mode)
         ring.identity:GetScript("OnMouseUp")(ring.identity,"LeftButton"); H.settle()
         local blocks=ui.detailsWidgetPools.text
         assert(blocks[1].title:GetText()=="For you" and blocks[1].body:GetText():find("Survival +19.3 points vs Ring 1",1,true))
-        assert(blocks[1].body:GetText():find("Threat · Pre-Raid stat weights uncertain",1,true))
+        assert(blocks[1].body:GetText():find("Threat · Pre-Raid model · Gains may not outweigh losses",1,true))
         assert(blocks[2].title:GetText()=="Acquisition" and blocks[2].body:GetText():find("75 Tarnished",1,true))
         assert(blocks[1].body:GetText():find("Ring 1 · Blackstone Ring",1,true))
         assert(blocks[1].body:GetText():find("+9 Defense",1,true) and blocks[1].body:GetText():find("-20 Attack Power",1,true))

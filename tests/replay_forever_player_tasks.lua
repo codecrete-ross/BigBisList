@@ -119,7 +119,7 @@ for _,phase in ipairs({"raid-1","PR"}) do
     if ui:GetSelection().phase~=phase then press(ui.phaseButtons[phase]) end
     local slots,enhance=ui.slotPickerButton,ui.tabButtons.Enhance
     print("start",spec,phase,displayed().boundData.name,"slot picker",slots:IsVisible(),"enhancements",enhance:IsVisible())
-    visibleText(slots,"slots")
+    visibleText(slots,"Slots")
     visibleText(enhance,"Enchants")
     local initialSlot=displayed().boundData.slot
     local grouping=ui:GetViewState().groupBy
