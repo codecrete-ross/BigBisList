@@ -2284,10 +2284,12 @@ end
 comparisonScore = function(trace, scenario)
     local context, active, scorer = trace.context, trace.active or trace.context.activeBuild, addon.ForeverScoring
     local weights = trace.active and trace.active.weights or rating:ReferenceWeights(context)
+    -- Comparison explanations use the final stat breakdown, caps, sets
+    -- and effects. No caller reads the marginal points for each talent.
     return function(gear, breakdown, evidence)
         return scorer.ScoreLoadout(gear, weights, active and active.profile.operations or {}, active and active.ranks or {},
             scenario or (active and active.scenario or context.referenceScenario), active and active.race or context.raceId,
-            context.level, breakdown, evidence)
+            context.level, breakdown, evidence, true)
     end
 end
 

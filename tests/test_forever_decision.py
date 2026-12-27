@@ -315,6 +315,31 @@ for _, pos in ipairs({11, 13}) do
     loadout[pos], loadout[pos+1] = timed, plain
     check()
     assert(before == calls, "recomputed identical ordered permanent contributions")
+    -- Reuse only the exact amount in the same slot, including fractional
+    -- fixed gear. A timed effect has no permanent contribution.
+    local fixed = {stats={defense=.1}}
+    local x = {stats={defense_rating=5}, normalizedStats={defense=5}}
+    local y = {stats={defense=5, defense_rating=9}, normalizedStats={defense=5},
+        effect_rules={{kind="timed_stats", stats={defense=100}}}}
+    local c = {[pos]=true, [pos+1]=true}
+    local gear = {[1]=fixed, [9]=b}
+    local function ordered(left, right, reuse)
+        gear[pos], gear[pos+1] = left, right
+        local initial = calls
+        local total = scorer:PairDefense(gear, scenario, 60, c)
+        assert(total == full(scorer, gear, scenario, 60))
+        assert(calls == initial + (reuse and 0 or 1), "unexpected ordered Defense evaluation")
+    end
+    ordered(x, plain, false)
+    ordered(y, timed, true)
+    ordered(plain, x, false)
+    ordered(timed, y, true)
+    ordered(y, x, false)
+    ordered({stats={}, normalizedStats={defense=5.0000001}}, timed, false)
+    ordered({stats={}, normalizedStats={defense=5}, effect_rules={{kind="passive_stats",stats={defense=2}}}}, plain, false)
+    gear[1] = {stats={defense=.2}}
+    ordered(y, timed, false)
+
     for _, other in ipairs({
         {stats={defense=1, defense_rating=8}},
         {stats={defense_rating=7}, normalizedStats={defense=7}},
@@ -343,6 +368,41 @@ for _, pos in ipairs({11, 13}) do
     rating.sharedComparisonDefense = nil
 end
 ''')
+
+    def test_comparison_explanation_needs_final_evidence_without_intermediate_talent_totals(self):
+        from tests.test_forever_guide_performance import SETUP
+        self.replay(r'''
+local old = rating:GetPublishedFacts("17713")
+local new = rating:GetPublishedFacts("13098")
+local hunter = rating:GetContext("Hunter", "Marksmanship", "PR", 60,
+    {equippedSlots={Finger1={item_id=old.id,item_link="item:17713"}}})
+hunter.equipmentFacts.Head = {entry={item_id=90001},facts={id=90001,stats={hit_percent=8}}}
+local result = assert(rating:GetGuideSwap(hunter, new, "Finger1", "Ring", "item:13098"))
+local scorer, checked = addon.ForeverScoring, 0
+local full = scorer.ScoreLoadout
+local function equal(a, b)
+    if type(a) ~= "table" then assert(a == b); return end
+    assert(type(b) == "table")
+    for k, v in pairs(a) do equal(v, b[k]) end
+    for k in pairs(b) do assert(a[k] ~= nil) end
+end
+function scorer.ScoreLoadout(gear, weights, ops, ranks, scenario, race, level, breakdown, evidence, skip, ...)
+    if breakdown and evidence and evidence.derived then
+        assert(skip, "computed unused per-talent points")
+        local expected = {sets={}, caps={}, derived={}}
+        local a = {full(gear, weights, ops, ranks, scenario, race, level, true, expected)}
+        local b = {full(gear, weights, ops, ranks, scenario, race, level, true, evidence, skip, ...)}
+        equal(expected, evidence)
+        for _, index in ipairs({1, 3, 4, 5}) do equal(a[index], b[index]) end
+        checked = checked + 1
+        return unpack(b, 1, 5)
+    end
+    return full(gear, weights, ops, ranks, scenario, race, level, breakdown, evidence, skip, ...)
+end
+local why = assert(rating:GetSwapExplanation(result))
+assert(checked >= 2 and why.raw.hit_percent == -1 and math.abs(why.points.hit_percent) < .000001)
+assert(addon.Widgets:DecisionReason(new, result):find("ranged Hit cap", 1, true))
+''', setup=SETUP)
 
     def test_role_totals_keep_the_full_loadout_calculation(self):
         self.replay(r'''
@@ -655,6 +715,78 @@ prefix={[11]=true,[12]=true}
 compare(60)
 assert(prefix.effects==false)
 assert(n==110)
+''')
+
+    def test_ordered_ring_prices_match_full_timed_scores_and_reject_couplings(self):
+        self.replay(r'''
+local scorer = addon.ForeverScoring
+local function item(id, stats)
+    return {id=id, stats=stats, normalizedStats=scorer.NormalizeStats(stats)}
+end
+local function same(a, b)
+    if type(a) ~= "table" then assert(a == b, tostring(a).." vs "..tostring(b)); return end
+    assert(type(b) == "table")
+    for k, v in pairs(a) do same(v, b[k]) end
+    for k in pairs(b) do assert(a[k] ~= nil) end
+end
+local weights = {stamina=2, defense=1.25, spell_damage=.71, agility=.65, crit_percent=11,
+    strength=.41, intellect=.05, block_percent=5, block_value=.69, hit_percent=5}
+local operations = {
+    {entry=1, kind="scale", stats={"strength"}, factors={.1}},
+    {entry=2, kind="scale", stats={"intellect"}, factors={.1}},
+    {entry=3, kind="add", stats={"hit_percent"}, factors={1}, condition="shield"},
+}
+local ranks = {[1]=1, [2]=1, [3]=1}
+local scenario = {shield_block=true, crit_shares={physical=.7, spell=.3}, intellect_crit={[60]=104},
+    reference_ranks=ranks, reference_bonuses={defense=3}, caps={hit_percent=6, defense=9.5},
+    agility_conversion={crit={[60]=540}, armor=2, attack_power=0, ranged_attack_power=0},
+    sets={{set_id=10, pieces=2, stats={stamina=1.7, defense=.3, intellect=2.1}}},
+    effect_benchmark={index=1, magic=1, physical=1, role="tank"}}
+local gear, rings = {}, {}
+for i=1,18 do
+    gear[i] = item(i, {hit_rating=i, stamina=i/7, crit_percent=1/i, agility=i/10, block_value=2*i})
+end
+gear[1].set_id, gear[4].set_id, gear[17].shield = 10, 10, true
+gear[13].effect_rules = {{kind="timed_stats", key="special", label="temporary", trigger="struck",
+    rates={1}, uptimes={.23}, stats={stamina=.1, defense=2.9, crit_percent=.3, agility=1.2}}}
+for i=1,6 do
+    rings[i] = item(100+i, {stamina=1/i, strength=i/3, intellect=i/9, crit_percent=i/7, defense_rating=i})
+end
+rings[5] = item(105, {stamina=1e16, defense=5})
+rings[6] = item(106, {agility=3.1, spell_damage=5.2})
+local prefix = {[11]=true, [12]=true}
+local function check(a, b, model, build, evidence)
+    gear[11], gear[12] = a, b
+    local function calculate(shared)
+        local proof = evidence and {derived={}, sets={}, caps={}} or nil
+        local result = {scorer.ScoreLoadout(gear, weights, build or operations, ranks, model or scenario,
+            1, 60, evidence, proof, not evidence, shared)}
+        return {result, proof}
+    end
+    same(calculate(prefix), calculate(nil))
+end
+for _, a in ipairs(rings) do
+    for _, b in ipairs(rings) do check(a, b) end
+end
+local record = assert(prefix.effects.left[false])
+local prices = assert(record.prices)
+assert(#prices == 2 and prices[1].later.stamina and prices[2].later.crit_percent)
+-- Unsupported changes and requests for explanation evidence must bypass
+-- these stored contributions even when the effect cache still matches.
+record.prices = setmetatable({}, {__index=function() error("reused an ineligible ring price") end})
+check(rings[1], rings[2], nil, nil, true)
+check(item(107, {hit_percent=1}), rings[2])
+check(nil, rings[2])
+check(rings[1], nil)
+local coupled = item(108, {strength=4})
+coupled.set_id = 10
+check(coupled, rings[4])
+gear[4] = item(24, {stamina=8})
+check(rings[1], rings[2])
+prefix = {[11]=true, [12]=true}
+local convert = {{entry=1, kind="convert", from_stat="strength", stats={"defense"}, factors={.1}}}
+check(rings[1], rings[2], nil, convert)
+assert(not prefix.effects.left[false].prices)
 ''')
 
     def test_simultaneous_consumers_and_distinct_questions(self):

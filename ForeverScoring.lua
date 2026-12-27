@@ -138,8 +138,21 @@ local function operationApplies(operation, rank, level, shield, twoHand)
             or (operation.condition == "two_hand" and twoHand))
 end
 
-local function addSetBonus(stats, bonus, key, name, evidence, values)
-    if not evidence then addStats(stats, values or bonus.stats); return end
+local function rememberAddition(later, stat, amount)
+    local steps = later[stat]
+    if not steps then steps = {}; later[stat] = steps end
+    steps[#steps + 1] = amount
+end
+
+local function addGearStats(stats, values, multiplier, later)
+    addStats(stats, values, multiplier)
+    if later and values then
+        for key, value in pairs(values) do rememberAddition(later, key, value * (multiplier or 1)) end
+    end
+end
+
+local function addSetBonus(stats, bonus, key, name, evidence, values, later)
+    if not evidence then addGearStats(stats, values or bonus.stats, nil, later); return end
     local identity = key .. ":" .. bonus.pieces
     if evidence.ignoreSets and evidence.ignoreSets[identity] then return end
     if evidence.sets then evidence.sets[identity] = {name = name, pieces = bonus.pieces} end
@@ -413,7 +426,118 @@ local function pairPricing(prefix, weights, operations, ranks, scenario, level, 
     return plan
 end
 
-local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence, step, skipTalentDeltas, permanent, prefix)
+-- An independent ring pair changes a limited set of raw stats. Record the
+-- other contributions during the first full score for each effect state.
+-- Reapply the two pieces, later additions and final prices in their original
+-- order. Even a fractional change in addition order can change a tie.
+local RING_INPUTS = {
+    stamina = true, defense = true, dodge_percent = true, agility = true, intellect = true, strength = true,
+    crit_percent = true, spell_damage = true, healing_power = true, spirit = true,
+    fire_resistance = true, frost_resistance = true, nature_resistance = true,
+}
+
+local function ringPlan(prefix, loadout, weights, operations, ranks, scenario, raceId, level)
+    if not scenario.crit_shares or scenario.conversions or scenario.reference_operations then return false end
+    local conversion = scenario.agility_conversion
+    if conversion and (conversion.cat_level or conversion.attack_power ~= 0 or conversion.ranged_attack_power ~= 0) then
+        return false
+    end
+    for _, racial in ipairs(scenario.racial_scaling or EMPTY) do
+        if racial.race_id == raceId and RING_INPUTS[racial.stat] and racial.stat ~= "spirit" then return false end
+    end
+    local shield, setKey, order = false, nil, {}
+    for position, item in pairs(loadout) do
+        if not item.normalizedStats then return false end
+        if item.effect_set then
+            if setKey and setKey ~= item.effect_set.key then return false end
+            setKey = item.effect_set.key
+        end
+        order[#order + 1] = position
+        shield = shield or item.shield
+    end
+    if next(loadout, 11) ~= 12 then return false end
+    local twoHand = loadout[16] and loadout[16].slot == "Two Hand"
+    local pricing = pairPricing(prefix, weights, operations, ranks, scenario, level, shield, twoHand)
+    if not pricing or (pricing.coefficients.spirit or 0) ~= 0
+        or conversion and (pricing.coefficients.armor or 0) ~= 0 then return false end
+
+    -- Additive talent bonuses are already present at final pricing. Only
+    -- independent Intellect and Strength multipliers can vary with the pair.
+    local plan = {order = order, raceId = raceId, agilityScale = pricing.agilityScale}
+    for _, entry in ipairs(pricing.entries) do
+        local operation = entry.operation
+        if operation.kind == "convert" then return false end
+        for _, stat in ipairs(operation.stats) do
+            if RING_INPUTS[stat] and operation.kind ~= "add" then
+                if (stat ~= "strength" and stat ~= "intellect") or operation.kind ~= "scale" or plan[stat] then
+                    return false
+                end
+                plan[stat] = 1 + entry.factor
+            end
+        end
+    end
+    return plan
+end
+
+local function independentRings(prefix, loadout, weights, operations, ranks, scenario, raceId, level)
+    -- ringEffects already checked the fixed items, build, rules and scenario.
+    local left, right = loadout[11], loadout[12]
+    if not left or not right or left.procs or right.procs or not left.normalizedStats or not right.normalizedStats then return end
+    if prefix.ringPlan == nil then
+        prefix.ringPlan = ringPlan(prefix, loadout, weights, operations, ranks, scenario, raceId, level)
+    end
+    local plan = prefix.ringPlan
+    if not plan or plan.raceId ~= raceId then return end
+    local previous
+    for index = 1, #plan.order do
+        local position = next(loadout, previous)
+        if position ~= plan.order[index] then return end
+        previous = position
+    end
+    if next(loadout, previous) then return end
+    for key in pairs(left.normalizedStats) do if not RING_INPUTS[key] then return end end
+    for key in pairs(right.normalizedStats) do if not RING_INPUTS[key] then return end end
+    return plan
+end
+
+local function ringStat(state, left, right, stat)
+    local amount = state.before[stat] or 0
+    if left[stat] then amount = amount + left[stat] end
+    if right[stat] then amount = amount + right[stat] end
+    local additions = state.later[stat]
+    if additions then
+        for i = 1, #additions do amount = amount + additions[i] end
+    end
+    return amount
+end
+
+local function priceRingState(state, plan, left, right)
+    local total = 0
+    for _, term in ipairs(state.terms) do
+        local stat, points = term.stat, term.points
+        if stat then
+            local value = ringStat(state, left, right, stat)
+            if plan[stat] then value = value * plan[stat] end
+            if stat == "crit_percent" then
+                if state.agilityCrit then
+                    local agility = ringStat(state, left, right, "agility") * plan.agilityScale
+                    value = value + agility * state.agilityCrit / 10000 * state.physicalShare
+                end
+                if state.intellectCrit ~= 0 then
+                    local intellect = ringStat(state, left, right, "intellect")
+                    if plan.intellect then intellect = intellect * plan.intellect end
+                    value = value + intellect * state.intellectCrit * state.spellShare
+                end
+            end
+            points = (math.min(value + term.bonus, term.cap) - term.initial) * term.weight
+        end
+        total = total + points
+    end
+    return total
+end
+
+local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, bonusStats, breakdown, evidence, step, skipTalentDeltas, permanent, prefix, capture)
+    local later
     local stats, sets, explanations = {}, {}, {}
     local derived = evidence and evidence.derived and {}
     local tooltipSets
@@ -450,6 +574,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                 prefix.items[#prefix.items+1] = item
             end
         end
+        if capture and position == 11 then capture.before = copy(stats) end
         if permanent then
             local values = item.normalizedStats or item.stats or EMPTY
             local points = values.defense
@@ -457,8 +582,12 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                 points = values.defense_rating / RATING_UNITS.defense_rating[2]
             end
             stats.defense = (stats.defense or 0) + (points or 0)
-        elseif item.normalizedStats then addStats(stats, item.normalizedStats)
+        elseif item.normalizedStats then addGearStats(stats, item.normalizedStats, nil, later)
         else addNormalizedStats(stats, item.stats) end
+        if capture and position == 12 then
+            later = {}
+            capture.later = later
+        end
         shield = shield or item.shield
         if item.set_id then sets[item.set_id] = (sets[item.set_id] or 0) + 1 end
         if item.effect_set then
@@ -470,17 +599,17 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
         for _, proc in ipairs(not permanent and item.procs or EMPTY) do
             local events = (scenario.events_per_minute or EMPTY)[proc.trigger] or 0
             local rate = math.min(events * proc.chance, proc.max_per_minute or events)
-            addStats(stats, proc.stats, math.min(1, rate * proc.duration / 60))
+            addGearStats(stats, proc.stats, math.min(1, rate * proc.duration / 60), later)
         end
     end
     if step then step(.08) end
     stats.dps = (stats.dps or 0) - offhandDps * (1 - offhandFactor)
     stats.weapon_speed = mainHand and mainHand.stats.weapon_speed or 0
-    addStats(stats, bonusStats)
+    addGearStats(stats, bonusStats, nil, later)
     for _, bonus in ipairs(scenario.sets or EMPTY) do
         if (sets[bonus.set_id] or 0) >= bonus.pieces then
             local model = evidence and BigBiSListData and BigBiSListData.character_scoring
-            addSetBonus(stats, bonus, bonus.set_id, model and byId(model.set_names, bonus.set_id), evidence)
+            addSetBonus(stats, bonus, bonus.set_id, model and byId(model.set_names, bonus.set_id), evidence, nil, later)
         end
     end
     if tooltipSets then
@@ -496,7 +625,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                     if not credited then
                         local values = bonus.resource_rule and Scoring:ResourceSetStats(bonus.resource_rule, scenario, level, loadout)
                             or bonus.timed_rule and setBuffStats(bonus.timed_rule, scenario, mainHand)
-                        if bonus.stats or values then addSetBonus(stats, bonus, key, item.effect_set.name, evidence, values) end
+                        if bonus.stats or values then addSetBonus(stats, bonus, key, item.effect_set.name, evidence, values, later) end
                     end
                 end
             end
@@ -544,7 +673,9 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     end
     if scenario.crit_shares then
         for channel, share in pairs(scenario.crit_shares) do
-            stats.crit_percent = (stats.crit_percent or 0) + (stats[channel .. "_crit_percent"] or 0) * share
+            local crit = (stats[channel .. "_crit_percent"] or 0) * share
+            if later then rememberAddition(later, "crit_percent", crit) end
+            stats.crit_percent = (stats.crit_percent or 0) + crit
             stats.haste_percent = (stats.haste_percent or 0) + (stats[channel .. "_haste_percent"] or 0) * share
         end
     elseif specificCrit and not weights[specificCrit] then
@@ -563,6 +694,12 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
     else coefficients, agilityScale = referencePricing(weights, operations, scenario, level) end
     if convertsAgility then
         if stats.agility then addAgility(stats, scenario, level, stats.agility * agilityScale, derived) end
+    end
+    if capture then
+        capture.terms = {}
+        capture.intellectCrit, capture.spellShare = intellectCritRate, spellShare
+        capture.agilityCrit = convertsAgility and scenario.agility_conversion.crit[level]
+        capture.physicalShare = scenario.crit_shares.physical or 0
     end
     local function value(points)
         local total, caps = 0, points and evidence and evidence.caps and evidence
@@ -586,6 +723,16 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                 end
                 contribution = amount * weight
             end
+            if capture and weight ~= 0 then
+                local term = {points = contribution}
+                if RING_INPUTS[stat] then
+                    term.stat, term.weight = stat, weight
+                    term.cap = (scenario.caps or EMPTY)[stat] or math.huge
+                    term.bonus = talents[stat] or 0
+                    term.initial = math.min(term.bonus, term.cap)
+                end
+                capture.terms[#capture.terms + 1] = term
+            end
             total = total + contribution
             if points then points[stat] = contribution end
         end
@@ -599,6 +746,7 @@ local function baseLoadout(loadout, weights, operations, ranks, scenario, raceId
                 contribution = chance * blockValue / 55 * (coefficients.block_percent or 5)
             end
             total = total + contribution
+            if capture then capture.terms[#capture.terms + 1] = {points = contribution} end
             if points then points.block_percent = contribution end
         end
         return total
@@ -685,18 +833,24 @@ function Scoring:PermanentDefense(loadout, scenario, level)
     return baseLoadout(permanent, EMPTY, EMPTY, EMPTY, {sets = scenario.sets}, nil, level, flat, nil, nil, nil, nil, true)
 end
 
--- Reuse an exact permanent total only for an identical ordered projection.
--- Two changing slots can have different procs and stats, but neither can
--- contribute a set, a passive bonus or any permanent Defense. Fixed gear is
--- represented by the very same immutable reference items in the same order.
--- The live skill, threshold, and unreadable-skill behavior stay in the caller.
+-- One nonzero permanent contribution can be reused in the same position
+-- against zero. Keep the ordered fixed gear and the exact amount as inputs.
+-- Two nonzero items, sets and passive bonuses use the complete calculation.
+-- The live skill, threshold and unreadable-skill behavior stay in the caller.
 function Scoring:PairDefense(loadout, scenario, level, prefix)
     local left = prefix[11] and 11 or 13
+    local varying, value = left, 0
     for position = left, left + 1 do
         local item = loadout[position]
-        if not item or item.set_id or item.effect_set or not item.normalizedStats
-            or (item.normalizedStats.defense or 0) ~= 0 then
+        if not item or item.set_id or item.effect_set or not item.normalizedStats then
             return self:PermanentDefense(loadout, scenario, level)
+        end
+        local points = item.normalizedStats.defense or 0
+        if points ~= 0 then
+            if value ~= 0 or type(points) ~= "number" or not (points > 0 and points < math.huge) then
+                return self:PermanentDefense(loadout, scenario, level)
+            end
+            varying, value = position, points
         end
         for _, rule in ipairs(item.effect_rules or EMPTY) do
             if rule.kind == "passive_stats" then return self:PermanentDefense(loadout, scenario, level) end
@@ -712,12 +866,17 @@ function Scoring:PairDefense(loadout, scenario, level, prefix)
                 return self:PermanentDefense(loadout, scenario, level)
             end
         end
-        if index == #cache.order then return cache.total end
+        if index ~= #cache.order then return self:PermanentDefense(loadout, scenario, level) end
+        local total = cache[varying][value]
+        if total ~= nil then return total end
+    else
+        local order, items = {}, {}
+        for position, piece in pairs(loadout) do order[#order+1], items[#items+1] = position, piece end
+        cache = {scenario = scenario, level = level, order = order, items = items, [left]={}, [left+1]={}}
+        prefix.defense = cache
     end
-    local order, items = {}, {}
-    for position, piece in pairs(loadout) do order[#order+1], items[#items+1] = position, piece end
     local total = self:PermanentDefense(loadout, scenario, level)
-    prefix.defense = {scenario = scenario, level = level, order = order, items = items, total = total}
+    cache[varying][value] = total
     return total
 end
 
@@ -1592,9 +1751,32 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
             records[key] = {applied = applied, flat = flat, timed = timed, states = states}
         end
     end
+    -- Keep one ordered price per effect state, never a table of pairs.
+    -- Requests for talent explanations, cap evidence or a full breakdown
+    -- continue through the ordinary loadout calculation.
+    local record = records and records[key]
+    local plan = record and independentRings(prefix, loadout, weights, operations, ranks, scenario, raceId, level)
+    local capture
+    if plan then
+        local prices = record.prices
+        if prices then
+            local left, right = loadout[11].normalizedStats, loadout[12].normalizedStats
+            if step then step(.09) end
+            local baseline = priceRingState(prices[1], plan, left, right)
+            local total = baseline
+            for i, state in ipairs(states or EMPTY) do
+                if checkpoint then checkpoint() end
+                local active = priceRingState(prices[i + 1], plan, left, right)
+                total = total + (active - baseline) * state.fraction
+            end
+            if step then step(.09) end
+            return total, {}, applied, copy(prices.sets), nil
+        end
+        capture = {{}}
+    end
     local breakdown = includeBreakdown and {} or nil
     local total, explanations, sets, derived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level,
-        flat, breakdown, evidence, step, skipTalentDeltas, nil, prefix)
+        flat, breakdown, evidence, step, skipTalentDeltas, nil, prefix, capture and capture[1])
     if derived then
         if timed then blendDerived(evidence.derived, derived, 1)
         else evidence.derived = derived end
@@ -1607,8 +1789,9 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
             local stats = copy(flat)
             for _, key in ipairs(state.active) do addStats(stats, timed[key].stats) end
             local activeBreakdown = breakdown and {}
+            if capture then capture[#capture + 1] = {} end
             local active, activeExplanations, _, activeDerived = baseLoadout(loadout, weights, operations, ranks, scenario, raceId, level, stats,
-                activeBreakdown, evidence, step, skipTalentDeltas, nil, prefix)
+                activeBreakdown, evidence, step, skipTalentDeltas, nil, prefix, capture and capture[#capture])
             total = total + (active - baseline) * state.fraction
             for id, value in pairs(activeExplanations) do
                 explanations[id] = (explanations[id] or 0) + (value - (baselineExplanations[id] or 0)) * state.fraction
@@ -1625,6 +1808,10 @@ function Scoring.ScoreLoadout(loadout, weights, operations, ranks, scenario, rac
         end
     end
     if step then step(.09) end
+    if capture then
+        capture.sets = copy(sets)
+        record.prices = capture
+    end
     return total, explanations, applied, sets, breakdown
 end
 
