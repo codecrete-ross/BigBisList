@@ -73,7 +73,16 @@ return function(H, ui, addon, rating)
     ui.checkUpgradesButton:Click(); H.settle()
     assert(not ui.upgradeCheck.job)
     ui.checkUpgradesButton:Click(); H.settle()
-    assert(not ui.upgradeCheck.job and ui.upgradeCheck.done == #ui.upgradeCheck.rows)
+    local scope=ui.upgradeCheck
+    assert(not scope.job and scope.totals.remaining==0)
+    local compared=0
+    for key,state in pairs(scope.states) do
+        if state=="compared" then
+            assert(type(scope.results[key].delta)=="number")
+            compared=compared+1
+        end
+    end
+    assert(compared==scope.done and compared>0 and scope.done<#scope.rows)
     assert(calls > 0, "No exact comparison executed")
     local finished = calls
     ui:ChooseRaidGuide("Method"); H.settle()

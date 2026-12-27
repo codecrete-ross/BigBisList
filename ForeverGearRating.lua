@@ -273,6 +273,7 @@ function rating:GetGearSnapshotKey(owned)
     for slot in pairs(owned.unreadableEquipmentSlots or {}) do equipment[#equipment + 1] = slot .. "\031?" end
     table.sort(equipment)
     local parts = { tostring(owned.equippedTwoHand), tostring(owned.bagsIncomplete), table.concat(equipment, "\030") }
+    if owned.gearReference then parts[#parts + 1] = "reference/" .. owned.gearReference.spec end
     if owned.rangedContainerSignature and owned.rangedContainerSignature ~= "" then
         parts[#parts + 1] = owned.rangedContainerSignature
     end
@@ -1330,6 +1331,20 @@ local function resolveLink(self, context, entry)
     if statLink and (checkRoll or not facts or facts.stats_unavailable or not facts.level or partialEquipment or readEffects) then
         local native
         native, unavailable = self:ReadNative(id, key, statLink, base)
+        if native and partialEquipment and facts and not checkRoll then
+            -- A late read can supply a missing total, but it must describe
+            -- the same base copy and cannot change an existing declaration.
+            local conflict = native.name ~= facts.name or native.slot ~= facts.slot
+                or facts.level and native.level ~= facts.level
+                or facts.armor_type and facts.armor_type ~= native.armor_type
+                or facts.weapon_subtype and facts.weapon_subtype ~= native.weapon_subtype
+                or facts.max_equipped and native.max_equipped and facts.max_equipped ~= native.max_equipped
+                or facts.unique_group and native.unique_group and facts.unique_group ~= native.unique_group
+            for stat, value in pairs(stats or {}) do
+                if native.stats[stat] ~= nil and native.stats[stat] ~= value then conflict = true end
+            end
+            if conflict then return nil, "unavailable" end
+        end
         if self.TrackSavedNative then self:TrackSavedNative(context, statLink, native, unavailable) end
         if native and (checkRoll or not facts or facts.stats_unavailable or partialEquipment or readEffects)
             and (next(native.stats or {}) or readEffects and not native.unreadable_effects) then
@@ -5104,12 +5119,13 @@ local function equipSwap(context, group, state, worn, proposal, index)
     local oldValue, oldUncertain, oldLoadout = rating:ReferenceLoadout(context, previous)
     local newValue, newUncertain, newLoadout = rating:ReferenceLoadout(context, proposed)
     if oldValue == nil or newValue == nil or newValue <= oldValue then return nil end
-    local result = { delta = newValue - oldValue, definition = group.definitions[index], incoming = {}, replacements = {},
+    local result = { delta = newValue - oldValue, definition = group.definitions[index], incoming = {}, replacements = {}, retained = {},
         basis = context.activeBuild and "active" or "reference" }
     for position, definition in ipairs(group.definitions) do
         local old, new = worn[position].instance, proposal[position].instance
-        if new and not groupHas(worn, new) then
-            result.incoming[#result.incoming + 1] = referenceItem(new, definition.label)
+        if new then
+            local target = groupHas(worn, new) and result.retained or result.incoming
+            target[#target + 1] = referenceItem(new, definition.label)
         end
         if old and not groupHas(proposal, old) then
             result.replacements[#result.replacements + 1] = referenceItem(old, definition.label)
@@ -5161,11 +5177,12 @@ local function getEquipActions(context, group, state)
     end
     local first, second = { best[1], worn[2] }, { worn[1], best[2] }
     local independent = #changes == 2 and compatiblePair(first[1], first[2]) and compatiblePair(second[1], second[2])
+    local combined
     for _, index in ipairs(changes) do
         local action = independent and equipSwap(context, group, state, worn, index == 1 and first or second, index)
         if not rating:ReliableGain(action) then
-            local combined = equipSwap(context, group, state, worn, best, index)
-            if rating:ReliableGain(combined) or not action then action = combined end
+            if combined == nil then combined = equipSwap(context, group, state, worn, best, index) or false end
+            if rating:ReliableGain(combined) or not action then action = combined or nil end
         end
         actions[best[index].instance] = action
     end
@@ -5756,8 +5773,124 @@ local function approvedBiS(context, candidate, slot)
     return addon:IsConfirmedGearBiS(history, context.phase, id, candidate.key)
 end
 
+-- A reference describes exact owned copies. Resolve it again against each
+-- inventory revision. Equipment sets can overlap, but one copy cannot fill two slots.
+function rating:ResolveGearReference(context, record)
+    if type(record) ~= "table" or type(record.slots) ~= "table" or record.spec ~= context.spec
+        or record.class ~= context.class or type(record.observed) ~= "number" then return end
+    local owned = context.owned
+    if not owned or owned.inventoryIncomplete or owned.bagsIncomplete or owned.equippedOnly
+        or next(owned.unreadableEquipmentSlots or {}) then return end
+    local byGUID, used, equipment, slots = {}, {}, {}, {}
+    for _, instance in ipairs(context.ownedCopies or {}) do
+        local guid = instance.entry.guid
+        if guid and guid ~= "" and instance.state ~= "bank" then
+            if byGUID[guid] ~= nil then byGUID[guid] = false else byGUID[guid] = instance end
+        end
+    end
+    for _, definition in ipairs(addon:GetEquipmentSlotDefinitions()) do
+        local key = definition.key
+        local entry = record.slots[key]
+        local instance = type(entry) == "table" and byGUID[entry.guid]
+        local item = instance and instance.facts
+        if key == "OffHand" and equipment.MainHand and equipment.MainHand.facts.slot == "Two Hand" then
+            if entry then return end
+        else
+            local slot = item and targetSlot(item, definition)
+            if not slot or used[instance] or instance.status or instance.entry.item_id ~= entry.id
+                or type(entry.link) ~= "string" or entry.link ~= self:GetOwnedCopyKey(entry.id, instance.item_link)
+                or item.stats_unavailable or self:IsArmorMissing(item) or missingShieldValue(item)
+                or not usable(context, item, slot) or not legalSwap(context, item, key, slot, equipment) then return end
+            used[instance], equipment[key], slots[key] = true, instance, instance.entry
+        end
+    end
+    local reference = copy(owned)
+    reference.equippedSlots, reference.equippedTwoHand = slots, equipment.MainHand.facts.slot == "Two Hand"
+    reference.gearSnapshotKey, reference.sessionGearKey = nil, nil
+    reference.gearReference = record
+    local derived = scoringProjection(context, context.weights, context.referenceScenario,
+        context.isolatedScenario, "reference", context.activeBuild)
+    derived.equipmentFacts, derived.wornDefenseFacts, derived.owned = equipment, equipment, reference
+    derived.gearReference, derived.previewContext, derived.referenceContext = record, nil, nil
+    derived.displayComparisons, derived.endgameBase = nil, nil
+    return derived
+end
+
+function rating:GearReferenceContext(context, player)
+    if not player or player.class ~= context.class or player.spec == context.spec then return context end
+    if context.gearReference then return context end
+    local references = player.character and player.character.gearReferences
+    local records = type(references) == "table" and references[context.spec]
+    if type(records) ~= "table" then return end
+    local saved = context.referenceContext
+    if saved and saved.explicit == records.explicit and saved.lastWorn == records.lastWorn then return saved.value end
+    local value = self:ResolveGearReference(context, records.explicit)
+        or self:ResolveGearReference(context, records.lastWorn)
+    context.referenceContext = {explicit = records.explicit, lastWorn = records.lastWorn, value = value}
+    return value
+end
+
+-- A known talent group establishes the spec, not the items worn with it.
+-- An off-spec preview uses owned options and reference weights in isolation.
+-- Never let the active outfit supply a delta, threshold or empty slot.
+function rating:PreviewOwnedChoices(context, candidate, scope)
+    local item = candidate.facts
+    local group = item and groupFor(item)
+    if not item or not item.level or item.level > context.level or not firstUsableSlot(context, group, item) then
+        return {placement = {status = item and item.level and (item.level > context.level and "level" or "incompatible")
+            or candidate.status or "unavailable"}}
+    end
+    local preview = {status = "preview", placement = {status = "preview"}, referenceMissing = context.spec,
+        choices = {}, ownership = scope.ownedCopy and scope.ownedCopy.state}
+    if scope.badgeOnly then return preview end
+    local base = context.previewContext
+    if not base or base.revision ~= addon.ForeverScoring.revision then
+        base = copy(context)
+        base.revision = addon.ForeverScoring.revision
+        base.equipmentFacts, base.wornDefenseFacts, base.ownedLoadouts = {}, {}, {}
+        base.owned = copy(context.owned)
+        base.owned.equippedTwoHand = false
+        base.purposeContexts, base.activeBuild, base.loadoutMemo, base.wornReference = nil, nil, nil, nil
+        base.referenceScores, base.unblockedBaselines, base.previewContext = nil, nil, nil
+        context.previewContext = base
+    end
+    local function pieces(layout)
+        local list = {}
+        for position, definition in ipairs(group.definitions) do
+            local piece = layout and layout[position] and layout[position].instance
+            if piece then list[#list+1] = referenceItem(piece, definition.label) end
+        end
+        return list
+    end
+    local purposes = self:GetPurposeContexts(base)
+    for _, purpose in ipairs(#purposes > 0 and purposes or {base}) do
+        local state = ownedLoadout(purpose, group)
+        local held = scope.ownedCopy or candidate
+        local selected = state.baseline and groupHas(state.baseline, held)
+        local option = selected and state.baseline or ownedProposal(purpose, group, state, held, scope.quantity)
+        local choice = {purpose = purpose.purpose and endgamePurposes[purpose.purpose.id] or "Gear",
+            pieces = pieces(option), alternative = not selected and pieces(state.baseline) or nil,
+            incomplete = state.unresolved, missing = state.blocker}
+        if group.weapons and option and #choice.pieces == 1 and choice.pieces[1].facts.slot ~= "Two Hand" then
+            choice.needs = option[1].instance and "Off hand" or "Main hand"
+        end
+        if state.unresolved then
+            preview.pending = state.pending
+            if state.unresolved == "loading" then preview.status = "loading" end
+        end
+        preview.choices[#preview.choices+1] = choice
+    end
+    return preview
+end
+
 function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraCopy, scope)
     scope = scope or {}
+    local player = scope.live and addon:GetTooltipPlayerContext()
+    if player and player.class == context.class and player.spec ~= context.spec and not context.comparisonBase then
+        local verified = self:GearReferenceContext(context, player)
+        if not verified then return self:PreviewOwnedChoices(context, candidate, scope) end
+        context = verified
+    end
     local scorer = addon.ForeverScoring
     local revision = scorer and scorer.revision
     local last = context.lastTooltip
@@ -5793,6 +5926,10 @@ function rating:CompareTooltipItem(context, candidate, useWorn, wornSlot, extraC
         result = copy(result)
         result.ownership = nil
     end
+    if context.gearReference then
+        result = copy(result)
+        result.gearReference = context.gearReference
+    end
     context.lastTooltip = { candidate = candidate, useWorn = useWorn, wornSlot = wornSlot, extraCopy = extraCopy,
         result = result, revision = revision, live = scope.live, physical = scope.physical, slot = scope.slot,
         lookahead = scope.lookahead, skipPlacement = scope.skipPlacement, quantity = scope.quantity, ownedCopy = scope.ownedCopy,
@@ -5809,17 +5946,20 @@ end
 
 function rating:GetHeldComparison(context, instance, badgeOnly)
     local revision = addon.ForeverScoring and addon.ForeverScoring.revision
-    if not context.heldComparisons or context.heldRevision ~= revision then
-        context.heldComparisons, context.heldRevision = {}, revision
+    local player = addon:GetTooltipPlayerContext()
+    local reference = addon:GetGearReferenceKey(player,context.spec)
+    if not context.heldComparisons or context.heldRevision ~= revision or context.heldReference ~= reference then
+        context.heldComparisons, context.heldRevision, context.heldReference = {}, revision, reference
     end
-    local result = not badgeOnly and context.heldComparisons[instance]
+    local cache = context.heldComparisons
+    local result = not badgeOnly and cache[instance]
     if not result then
         -- The badge uses the held and worn swaps. A current-level slot rank
         -- is only needed by the full tooltip, and the forecast still ranks
         -- items above the character's level.
         result = self:CompareTooltipItem(context, instance, false, nil, false,
             { live = true, lookahead = true, ownedCopy = instance, badgeOnly = badgeOnly, skipPlacement = badgeOnly })
-        if not badgeOnly and not result.pending then context.heldComparisons[instance] = result end
+        if not badgeOnly and not result.pending then cache[instance] = result end
     end
     return result
 end
@@ -5835,8 +5975,10 @@ function rating:GetPublishedSituations(class, spec, phase, itemId, link, result,
         local claim = addon:RaidGuidePick(class, spec, key, nil, outfit and outfit.number, purpose, addon:GetPlayerFactionName(), position)
         if not claim or slot and claim.slot ~= slot or recommendation and claim ~= recommendation then return end
         local confirmed = addon:RaidConfirmed(key)
+        local standings = not outfit and addon:RaidStandings(class,spec,key,nil,purpose,addon:GetPlayerFactionName(),position)
         return {rows={}, recommendation=claim, raidLabel=addon:RaidGuideLabel(claim, confirmed),
-            plausible=confirmed and claim.kind=="ranked" or false, identity=key}
+            standings=standings, sourceConfirmed=confirmed,
+            plausible=confirmed and claim.kind=="ranked" and not claim.conditional or false, identity=key}
     end
     local published = BigBiSListData.published_gear
     local slots = published and addon:GetPublishedGear(class, spec, phase == "LEVELING" and "PR" or phase)
@@ -6425,6 +6567,15 @@ function rating:GetGuideTargetVerdict(row, guide, player, owned)
         return {kind = pick and (note and "utility" or "reference") or "hidden", reference = true, note = note, purpose = purpose}
     end
     local personal = owned and self:GetContext(guide.class, guide.spec, evaluated >= 60 and "PR" or "LEVELING", evaluated, owned)
+    if personal and guide.spec ~= player.spec then
+        local verified = self:GearReferenceContext(personal, player)
+        if not verified then
+            local candidate = item and self:GetTooltipItem(row.item_id, row.item_link)
+            return {kind="reference", reference=true, level=evaluated, note=note, purpose=purpose,
+                detail="Need "..guide.spec.." gear", swap=candidate and self:PreviewOwnedChoices(personal,candidate,{})}
+        end
+        personal = verified
+    end
     local swap, status
     if personal and item then
         local instance = findOwnedCopy(personal, { key = item.key, entry = {item_id = item.id},
@@ -6459,9 +6610,11 @@ function rating:GetGuideTargetVerdict(row, guide, player, owned)
     if evaluated > player.level then
         if personal and item then
             local function atLevel(level)
-                return self:GetContext(guide.class, guide.spec, level == 60 and "PR" or "LEVELING", level, owned)
+                local at = self:GetContext(guide.class, guide.spec, level == 60 and "PR" or "LEVELING", level, owned)
+                return at and self:GearReferenceContext(at, player)
             end
-            proficiencyLevel = self:GetReferenceWindow(atLevel(player.level), personal, item, row.slot, atLevel)
+            local current = atLevel(player.level)
+            if current then proficiencyLevel = self:GetReferenceWindow(current, personal, item, row.slot, atLevel) end
         end
         result = copy(result)
         result.level = evaluated

@@ -1,4 +1,4 @@
-"""Tiny two-file producer runs. No Lua installation, private captures or network."""
+"""Isolated Guide pairs. The jump-limit regression also runs in Lua 5.1."""
 from contextlib import redirect_stdout
 from hashlib import sha256
 from io import StringIO
@@ -18,6 +18,44 @@ guide = reuse.producer
 
 
 class GuideLiteralTests(unittest.TestCase):
+    def test_long_rank_pack_compiles_and_only_loads_for_the_matching_generation(self):
+        from subprocess import run
+        lua = guide.find_lua51(None)
+        if not lua:
+            self.skipTest("Lua 5.1 required for the executable jump limit test")
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            first = root / guide.OUTPUT.name
+            second = root / guide.CONTINUATION
+            signature = "d" * 64
+            # This fixed, ordinary series of assignments previously exceeded
+            # Lua 5.1's signed jump range for the enclosing conditional.
+            payload = b"BigBiSListData.seen=true\n" * 70000
+            def compile_part(args, **kwargs):
+                if args[1] == "-e":
+                    return run(args, **kwargs)
+                Path(args[3]).write_bytes(payload if args[2]=="Mage" else b"BigBiSListData.guide_index={}\n")
+                return SimpleNamespace(returncode=0)
+            with patch.multiple(guide, ROOT=root, contents_digest=lambda:signature,
+                                dataset_json=lambda *_: {"spec_policies":["Mage/A"]},
+                                pack_archive=lambda a,b:b.write_bytes(a.read_bytes()),
+                                subprocess=SimpleNamespace(run=compile_part)), redirect_stdout(StringIO()):
+                guide.compile_index(lua, output=first)
+            code = f'''
+local load = assert(loadfile("{second.name}"))
+BigBiSListData={{}}
+load()
+assert(not BigBiSListData.seen)
+BigBiSListData.guide_index={{generation="other"}}
+load()
+assert(not BigBiSListData.seen)
+dofile("{first.name}")
+load()
+assert(BigBiSListData.seen)
+'''
+            result = run([lua, "-"], cwd=root, text=True, input=code, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_long_literal_boundaries(self):
         prefix = b"a" * 8192
         for chunk in (prefix, prefix + b'"\\', prefix + b"]=", prefix + b"==]"):
@@ -72,6 +110,12 @@ class GuideReuse(unittest.TestCase):
             self.addCleanup(mock.stop)
 
     def compile(self, args, **kwargs):
+        if args[1] == "-e":
+            member = Path(kwargs["env"]["BBL_GUIDE_CHUNK"])
+            self.assertTrue(member.is_file())
+            if member.name == getattr(self, "broken", None):
+                return SimpleNamespace(returncode=1, stderr=b"control structure too long")
+            return SimpleNamespace(returncode=0)
         name = args[2]
         self.calls.append(name)
         Path(args[3]).write_bytes(self.files[name])
@@ -80,8 +124,8 @@ class GuideReuse(unittest.TestCase):
     def write_indexes(self):
         first = (self.files["catalog"] + self.files["Druid"] +
                  f'BigBiSListData.guide_index.generation="{self.signature}"\n'.encode())
-        second = (f'if BigBiSListData.guide_index and BigBiSListData.guide_index.generation == '
-                  f'"{self.signature}" then\n'.encode() + self.files["Mage"] + b"end\n")
+        second = (f'if not BigBiSListData.guide_index or BigBiSListData.guide_index.generation ~= '
+                  f'"{self.signature}" then return end\n'.encode() + self.files["Mage"])
         for path, body in [(self.output, first), (self.root / guide.CONTINUATION, second)]:
             header = f"-- Generated Forever Guide {self.signature} {sha256(body).hexdigest()}\n"
             path.write_bytes(header.encode() + body)
@@ -105,6 +149,15 @@ class GuideReuse(unittest.TestCase):
         folder = self.root / "evidence" / self.commit
         path, = folder.rglob("guide-reuse.json")
         return json.loads(path.read_bytes()), json.loads(path.with_name("progress.json").read_bytes())
+
+    def test_compile_failure_preserves_both_previous_members(self):
+        paths = self.output, self.output.with_name(guide.CONTINUATION)
+        original = [path.read_bytes() for path in paths]
+        self.broken = guide.CONTINUATION
+        self.signature = "b" * 64
+        with self.assertRaisesRegex(ValueError, "control structure too long"), redirect_stdout(StringIO()):
+            guide.compile_index(str(self.lua), output=self.output)
+        self.assertEqual(original, [path.read_bytes() for path in paths])
 
     def test_cross_commit_then_exact_resume(self):
         self.seed()

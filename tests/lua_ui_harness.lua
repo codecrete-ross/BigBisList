@@ -340,6 +340,7 @@ CloseDropDownMenus = function() end
 hooksecurefunc = function() end
 GetTime = function() return H.now end
 GetServerTime = function() return 1788656400 end
+GetCurrentRegionName = function() return "US" end
 time = function() return 1788656400 end
 date = os.date
 debugprofilestop = function() return H.now * 1000 end
@@ -593,8 +594,13 @@ function H.load(flavor, fullGuide)
     if forever then assert(chunk("PublishedGearForever.lua"))() end
     if forever and fullGuide then
         assert(chunk("GuideDataForever.lua"))()
-        local continuation = chunk("GuideRanksForever.lua")
-        if continuation then continuation() end
+        -- Single-file historical writers predate the generation stamp.
+        -- Once the writer advertises a pair, a missing or unparseable
+        -- continuation is a broken package even for a first-file class.
+        local continuation, message = chunk("GuideRanksForever.lua")
+        if continuation or BigBiSListData.guide_index and BigBiSListData.guide_index.generation then
+            assert(continuation,message)()
+        end
     end
     assert(chunk("Config.lua"))("BigBiSList")
     if forever then

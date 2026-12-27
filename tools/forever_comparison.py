@@ -7,6 +7,7 @@ from tools.forever_armor import TANK_ARMOR
 from tools.forever import item_observations, numeric, scoring_profiles, snapshot_digest, valid_source
 from tools.forever_equipment_sources import publication_key
 from tools.forever_effect_benchmarks import compile_rule, missing_reason, preset
+from tools.forever_gear_effect_index import INDEX as EFFECT_INDEX
 from tools.forever_reviewed_gear_effects import reviewed_ranged_containers
 from tools.forever_item_effects import (FLAT_PASSIVE_STATS, attach_rules, effect_lines, recover_permanent_stats,
                                        resolve_spell_leads, set_catalog, tooltip_sets, unresolved_lines)
@@ -324,7 +325,109 @@ def comparison_document(snapshots: dict[str, dict], catalog: dict | None = None)
     return {"version": VERSION, "items": rows, "conflicts": conflicts, **({"effect_sets": effect_sets} if effect_sets else {})}
 
 
-def compile_comparison_data(item_stats: list[dict], *, data: dict | None = None, catalog: dict | None = None) -> dict:
+def supplement_armor(items: dict, review: dict, index: dict) -> None:
+    """Fill only absent totals on reviewed, exact base copies. No suffix inheritance."""
+    if review["build"] != index["source"]["build"] or review["push"] != index["source"]["highest_push"]:
+        raise ValueError("Recheck Forever armor against the current hotfix export")
+    slots = {1: "Head", 3: "Shoulder", 5: "Chest", 6: "Waist", 7: "Legs", 8: "Feet",
+             9: "Wrist", 10: "Hands", 14: "Off Hand", 16: "Back", 20: "Chest"}
+    materials = {1: "Cloth", 2: "Leather", 3: "Mail", 4: "Plate", 6: "Shield"}
+    seen = set()
+    for row in review["observations"]:
+        key = str(row["id"])
+        declaration = index["items"].get(key, {})
+        if (type(row["id"]) is not int or row["id"] < 1 or key in seen
+                or row["tooltip"] != "https://nether.wowhead.com/forever/tooltip/item/" + key
+                or not re.fullmatch("[0-9a-f]{64}", row["sha256"])
+                or type(row["armor"]) is not int or row["armor"] < 1
+                or declaration.get("class") != 4 or row["item_level"] != declaration.get("item_level")
+                or row["required_level"] != declaration.get("level")
+                or row["slot"] != slots.get(declaration.get("inventory_type"))
+                or row["slot"] != "Back" and row["armor_type"] != materials.get(declaration.get("subclass"))):
+            raise ValueError(f"Invalid Forever armor evidence for {key}")
+        seen.add(key)
+        item = items.get(key)
+        if not item:
+            continue
+        if (item["id"] != row["id"] or item["name"] != row["name"] or item["slot"] != row["slot"]
+                or item.get("level", row["required_level"]) != row["required_level"] or item.get("quality") != row["quality"]
+                or item.get("armor_type") != row["armor_type"] or item.get("has_random_stats")
+                or item.get("variant_id") or item.get("stats", {}).get("armor", row["armor"]) != row["armor"]):
+            raise ValueError(f"Conflicting Forever armor identity or total for {key}")
+        if not item.get("stats"):
+            # Restoring Armor alone must not make a metadata-only row scoreable.
+            item["stats_unavailable"] = True
+        item["stats"] = {**item.get("stats", {}), "armor": row["armor"]}
+
+
+def supplement_equipment(items: dict, review: dict, index: dict) -> None:
+    """Join reviewed base tooltips without inferring a roll, set effect or ownership."""
+    from tools.forever_raid_guides import INVENTORY_SLOTS
+
+    if (review["build"], review["push"]) != (index["source"]["build"], index["source"]["highest_push"]):
+        raise ValueError("Recheck Forever equipment against the current hotfix export")
+    seen = set()
+    classes = {1: "Warrior", 2: "Paladin", 4: "Hunter", 8: "Rogue", 16: "Priest", 64: "Shaman",
+               128: "Mage", 256: "Warlock", 1024: "Druid"}
+    for row in review["observations"]:
+        key = str(row["id"])
+        source = index["items"].get(key, {})
+        slot = INVENTORY_SLOTS.get(source.get("inventory_type"))
+        if source.get("inventory_type") == 28:
+            slot = {7: "Libram", 8: "Idol", 9: "Totem"}.get(source["subclass"])
+        elif source.get("inventory_type") == 25 and source["subclass"] == 16:
+            slot = "Ranged"
+        mask = source.get("classes")
+        allowed = sorted(name for bit, name in classes.items() if mask and mask & bit)
+        stats = row["stats"]
+        if (type(row["id"]) is not int or row["id"] < 1 or key in seen
+                or row["tooltip"] != "https://nether.wowhead.com/forever/tooltip/item/" + key
+                or not re.fullmatch("[0-9a-f]{64}", row["sha256"])
+                or source.get("class") not in (2, 4) or source.get("races") != "[-1,-1]"
+                or source.get("bonus_bindings") or not mask
+                or mask not in (-1, 32767) and allowed != row.get("classes")
+                or row["item_level"] != source.get("item_level") or row["level"] != source.get("level")
+                or row["slot"] != slot or not row["name"] or not all(map(numeric, stats.values()))
+                or row.get("set_id", 0) != source.get("set")
+                or bool(row.get("set_id")) != ("Set bonuses" in row.get("effects", []))
+                or source.get("effects") and not row.get("effects")
+                or not (stats or row.get("effects"))):
+            raise ValueError(f"Invalid Forever equipment evidence for {key}")
+        seen.add(key)
+        item = items.setdefault(key, {})
+        fields = ("id", "name", "level", "quality", "slot", "armor_type", "weapon_subtype",
+                  "classes", "max_equipped", "unique_group")
+        # Older guide placeholders use One Hand for daggers whose exact
+        # live inventory type permits only the main hand. Narrow that slot
+        # only with agreement from both the export and base tooltip.
+        if (not item.get("stats") and item.get("weapon_subtype") == "Dagger"
+                and item.get("slot") == "One Hand" and source.get("inventory_type") == 21
+                and row["slot"] == "Main Hand"):
+            item["slot"] = "Main Hand"
+        if (item.get("has_random_stats") or item.get("variant_id")
+                or any(item.get(field) is not None and item[field] != row.get(field) for field in fields)):
+            raise ValueError(f"Conflicting Forever equipment identity for {key}")
+        parts = row.get("block_parts", [])
+        if parts and (row.get("armor_type") != "Shield" or len(parts) != 2 or min(parts) <= 0
+                      or sum(parts) != stats.get("block_value")):
+            raise ValueError(f"Invalid shield block total for {key}")
+        for stat, value in item.get("stats", {}).items():
+            if value != stats.get(stat) and not (stat == "block_value" and value in parts):
+                raise ValueError(f"Conflicting Forever {stat} for {key}")
+        item.update({field: row[field] for field in fields if field in row})
+        item["stats"] = dict(stats)
+        if stats:
+            item.pop("stats_unavailable", None)
+        # Preserve existing rules. Display the exact unresolved input separately
+        # from known base stats and never silently flatten it to a passive bonus.
+        pending = [effect for effect in row.get("effects", []) if not (effect == "Set bonuses" and item.get("set_key"))]
+        if pending:
+            item["unreadable_effects"] = True
+            item["missing_effects"] = list(dict.fromkeys([*item.get("missing_effects", []), *pending]))
+
+
+def compile_comparison_data(item_stats: list[dict], *, data: dict | None = None, catalog: dict | None = None,
+                            guide_reviews: dict | None = None) -> dict:
     data = dataset_json("forever", "comparison_item_stats") if data is None else data
     if data["version"] != VERSION:
         raise ValueError("Unexpected Forever comparison catalog version")
@@ -437,7 +540,12 @@ def compile_comparison_data(item_stats: list[dict], *, data: dict | None = None,
     for key, facts in target_item_updates().items():
         if key in items:
             items[key].update(facts)
-    guide_reviews = dataset_json("forever", "guide_item_reviews")
+    if guide_reviews is None:
+        guide_reviews = dataset_json("forever", "guide_item_reviews")
+    if armor := guide_reviews.get("armor_review"):
+        supplement_armor(items, armor, load_json(EFFECT_INDEX))
+    if equipment := guide_reviews.get("equipment_review"):
+        supplement_equipment(items, equipment, load_json(EFFECT_INDEX))
     excluded = {identifier for review in guide_reviews.get("exclusions", []) for identifier in review["item_ids"]}
     packed = {}
     by_slot = {}

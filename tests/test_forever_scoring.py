@@ -123,6 +123,46 @@ for id, values in pairs(expected) do
 end
 ''')
 
+    def test_reviewed_equipment_preserves_all_ordinary_stats_and_holds_unpriced_effects(self):
+        # Frozen equipment examples, independent of publisher lists or order.
+        # These are permanent values from the Forever tooltips in the item review.
+        cases = {
+            17078: dict(armor=52, stamina=9, intellect=11, arcane_resistance=6,
+                        frost_resistance=6, crit_percent=0.5, spell_power=18),
+            18204: dict(armor=50, stamina=10, attack_power=16, crit_percent=1, hit_percent=1),
+            278426: dict(agility=13, stamina=13, hit_percent=1.5),
+            278615: dict(armor=81, stamina=19, intellect=18, hit_percent=1, spell_power=29),
+            278658: dict(armor=2645, block_value=48, stamina=11, intellect=11, hit_percent=1, spell_power=19),
+            18499: dict(armor=2121, block_percent=2, block_value=39 + 23),
+            278239: dict(armor=461, strength=26, stamina=-20, hp5=9, crit_percent=1.5),
+        }
+        self.lua_run("local cases=" + lua_value({str(k): v for k, v in cases.items()}) + r'''
+local H=dofile("tests/lua_ui_harness.lua")
+H.load("forever", false)
+local rating=BigBiSList.ForeverGearRating
+local function exact(item, expected)
+    for k,n in pairs(expected) do if (item.stats or {})[k]~=n then return false end end
+    for k in pairs(item.stats or {}) do if not expected[k] then return false end end
+    return true
+end
+for _,k in ipairs({"17078","18204","278426","278615","278658","18499","278239"}) do
+    local item=assert(rating:GetPublishedFacts(k), "missing item "..k)
+    assert(exact(item,cases[k]), "wrong or incomplete attributes for "..k)
+    if k=="17078" or k=="18204" then
+        assert(not exact({stats={armor=cases[k].armor}},cases[k]), "armor-only check ineffective")
+    end
+    if k=="18204" or k=="278615" then
+        local effects=table.concat(item.missing_effects or {}, " ")
+        assert(item.unreadable_effects and effects:find(k=="18204" and "Humanoids" or "Magical Resistance",1,true))
+        assert(not BigBiSList.ForeverItemDisplays:ReviewedComparisonFacts(tonumber(k),"item:"..k))
+    elseif k=="278426" then
+        assert(item.max_equipped==1 and not item.unreadable_effects)
+    end
+end
+assert(not rating:GetPublishedFacts("278250").stats.hp5, "Swamp-only regeneration counted everywhere")
+assert(not rating:GetPublishedFacts("278253").stats.mp5, "Wasteland-only regeneration counted everywhere")
+''')
+
     def test_current_rank_facts_and_reviewed_contexts(self):
         self.assertEqual(self.snapshot["client_build"], "1.60.1.70959")
         self.assertEqual(self.snapshot["ability_triggers"]["20425"]["activates"], ["melee_on_hit"])
@@ -797,7 +837,9 @@ end
         self.assertEqual(attach_rules(resolved["2"])["effect_rules"][0]["spell_id"], 123)
         self.assertEqual(resolved["3"]["missing_effects"], unknown["effect_leads"])
         self.assertNotIn("rates", attach_rules(charged)["effect_rules"][0])
-        compiled = compile_comparison_data([], data={"version": "forever-stat-ranks-1", "items": rows})
+        # These four synthetic rows have no supplemental tooltip reviews.
+        compiled = compile_comparison_data([], data={"version": "forever-stat-ranks-1", "items": rows},
+                                           guide_reviews={})
         result = catalog_coverage(compiled)
         self.assertEqual(result["counts"]["family_estimate"], 2)
         self.assertEqual(result["counts"]["missing_description"], 1)

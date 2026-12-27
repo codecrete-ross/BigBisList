@@ -290,8 +290,17 @@ end
 
 function Widgets:AddGuideRecommendation(tooltip, decision, expanded, showAlternative)
     if decision and decision.raidLabel then
-        tooltip:AddLine("  " .. decision.raidLabel, .86, .89, .95, true)
+        if decision.standings then
+            for _, claim in ipairs(decision.standings) do
+                local _, r, g, b = self:PublishedGuideRank(claim)
+                tooltip:AddLine("  " .. BigBiSList:RaidGuideLabel(claim, decision.sourceConfirmed), r, g, b, true)
+                if expanded and claim.reported then tooltip:AddLine("  Guide lists " .. claim.reported, .76, .8, .86, true) end
+            end
+            return
+        end
         local claim = decision.recommendation
+        local _, r, g, b = self:PublishedGuideRank(claim)
+        tooltip:AddLine("  " .. decision.raidLabel, r, g, b, true)
         if expanded and claim.reported then tooltip:AddLine("  Guide lists " .. claim.reported, .76, .8, .86, true) end
         return
     end
@@ -331,7 +340,43 @@ function Widgets:AddSituationRows(tooltip, decision, expanded)
     end
 end
 
+local function locatedPieces(pieces)
+    local names = {}
+    for _, item in ipairs(pieces or {}) do
+        local location = item.state == "bag" and "bags" or item.state
+        names[#names+1] = item.name .. (location and " (" .. location .. ")" or "")
+    end
+    return table.concat(names, " + ")
+end
+
+function Widgets:PreviewLines(result)
+    local lines = {"Preview · No verified " .. result.referenceMissing .. " gear set", "Reference talents"}
+    for _, choice in ipairs(result.choices) do
+        local setup = locatedPieces(choice.pieces)
+        if setup == "" then setup = "No verified combination" end
+        if choice.needs then setup = setup .. " · " .. choice.needs .. " missing" end
+        lines[#lines+1] = choice.purpose .. " · " .. setup
+        local alternative = locatedPieces(choice.alternative)
+        if alternative ~= "" and not choice.incomplete then lines[#lines+1] = "Owned alternative · " .. alternative end
+        if choice.incomplete then
+            lines[#lines+1] = "Missing facts · " .. (choice.missing and choice.missing.name or "Inventory")
+        end
+    end
+    return lines
+end
+
+local function partnerLine(action)
+    if not action then return end
+    local incoming, retained = locatedPieces(action.incoming), locatedPieces(action.retained)
+    if retained ~= "" then return "Keep " .. retained end
+    if #(action.incoming or {}) > 1 then return "Together · " .. incoming end
+end
+
 function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory, step, shared)
+    if result and result.referenceMissing then
+        for _, line in ipairs(self:PreviewLines(result)) do tooltip:AddLine("  " .. line, .86, .89, .95, true) end
+        return
+    end
     local rows, qualification, _, effectTrace = self:PurposeRows(result, view, advisory, expanded, true)
     for _, row in ipairs(rows) do
         if step then step() end
@@ -359,6 +404,8 @@ function Widgets:AddPurposeRows(tooltip, result, view, expanded, advisory, step,
             and not decision.comparisonTrace.context.leveling and not row.projection then
             local action = decision.equipSwap or decision.equippedComparison
             if action and action.delta and action.delta > 0 and not action.blocker then
+                local partner = partnerLine(action)
+                if partner then detail(partner, true) end
                 local names = {}
                 for _, item in ipairs(action.replacements or {}) do names[#names + 1] = item.name end
                 if #names > 0 then
@@ -414,10 +461,16 @@ function Widgets:GearAdviceSignature(view, expanded)
     if not view then return "" end
     local fields = {}
     if BigBiSList.isForever then
+        if view.swap and view.swap.referenceMissing then return table.concat(self:PreviewLines(view.swap), "\031") end
         local rows, qualification = self:PurposeRows(view.swap, view, view.advisory, expanded)
         for _, row in ipairs(rows) do
             local r, g, b = self:PurposeColor(row)
             fields[#fields + 1] = table.concat({row.purpose, row.verdict, r, g, b}, "/")
+            local action = row.result and (row.result.equipSwap or row.result.equippedComparison)
+            if action then
+                fields[#fields+1] = partnerLine(action) or ""
+                fields[#fields+1] = locatedPieces(action.replacements)
+            end
         end
         fields[#fields + 1] = qualification or ""
         if expanded then
@@ -1093,6 +1146,32 @@ local function swapStatName(stat, style)
     if names then return names[style] or names[2] or names[1] end
     local name = stat:gsub("_percent$", ""):gsub("_", " ")
     return style == 1 and name:gsub("%f[%a]%l", string.upper) or name
+end
+
+-- Display the base copy independently of route, set valuation and personal advice.
+-- Never start a lookup or a comparison while rendering a row.
+local baseOrder = {"armor", "block_value", "stamina", "strength", "agility", "intellect", "spirit", "defense"}
+function Widgets:KnownItemStats(itemId, link)
+    local rating = BigBiSList.ForeverGearRating
+    local key = rating and rating:NormalizeLink(itemId, link)
+    local item = key and rating:GetPublishedFacts(key)
+    if not item or item.id ~= itemId or item.has_random_stats or not next(item.stats or {}) then return end
+    local parts, seen, rest = {}, {}, {}
+    local function add(stat)
+        local value = item.stats[stat]
+        if type(value) ~= "number" then return end
+        local unit = stat:match("_percent$") and "%" or ""
+        parts[#parts+1] = ("%g%s %s"):format(value, unit, swapStatName(stat, 1))
+        seen[stat] = true
+    end
+    for _, stat in ipairs(baseOrder) do add(stat) end
+    for stat in pairs(item.stats) do
+        if not seen[stat] and stat ~= "weapon_min_damage" and stat ~= "weapon_max_damage"
+            and stat ~= "weapon_speed" then rest[#rest+1] = stat end
+    end
+    table.sort(rest)
+    for _, stat in ipairs(rest) do add(stat) end
+    if #parts > 0 then return table.concat(parts, " · ") end
 end
 
 local function displayEvidence(rating, result)

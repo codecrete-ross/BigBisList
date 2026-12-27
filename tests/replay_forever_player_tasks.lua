@@ -11,12 +11,21 @@ UnitLevel = function() return 60 end
 H.equipped[9], H.equipped[16] = 18754, 13348
 GetItemInfoInstant = function(value)
     local id = tonumber(value) or tonumber(tostring(value):match("item:(%d+)"))
+    if id == 13452 then return id,'Consumable','Elixir','',1,0,2 end
     if id == 18754 then return id,"Armor","Plate","INVTYPE_WRIST",1,4,4 end
     if id == 13348 then return id,"Weapon","Sword","INVTYPE_2HWEAPON",1,2,8 end
 end
 GetInventoryItemLink = function(_,slot)
     if H.equipped[slot] then return "item:"..H.equipped[slot]..":0:0:0:0:0:0:0:60" end
 end
+C_Container = {
+    GetContainerNumSlots=function(b) return b==0 and 1 or 0 end,
+    GetContainerItemID=function(b,i) if b==0 and i==1 then return 13452 end end,
+    GetContainerItemLink=function(b,i) if b==0 and i==1 then return "item:13452" end end,
+    GetContainerItemInfo=function(b,i)
+        if b==0 and i==1 then return {itemID=13452,hyperlink="item:13452",stackCount=3} end
+    end,
+}
 local ui = H.loadForeverPackage(root)
 local addon = BigBiSList
 H.usePaladinReferenceTalents(spec)
@@ -50,12 +59,68 @@ local function visibleText(button, expected)
 end
 settle()
 assert(ui:GetSelection().spec==spec)
+-- Every directed transition in the shared window, including a transition
+-- from the same saved endgame phase and back out of Leveling.
+local function sharedWindow()
+    local tabs = ui.tabButtons
+    visibleText(tabs.Enhance,"Enchants")
+    visibleText(tabs.Consumables,"Consumables")
+    visibleText(tabs.Wishlist,"Wishlist")
+    assert(tabs.Enhance:GetRight() < tabs.Consumables:GetLeft())
+    assert(tabs.Consumables:GetRight() < tabs.Wishlist:GetLeft())
+    local gear=tabs[ui:IsLevelingMode() and "Gear Guide" or "By Slot"]
+    visibleText(gear,"BiS List")
+    assert(gear:GetRight()<tabs.Enhance:GetLeft())
+    return gear
+end
+local function inspectPhase(phase,task)
+    assert(ui:GetEffectivePhaseKey()==phase)
+    local gear=sharedWindow()
+    local filters=ui:GetFilters(ui:IsLevelingMode() and "Gear Guide" or "By Slot")
+    assert(filters.slots.Head and filters.slots.Wrist,"Lost Head + Wrist")
+    if task=="gear" then
+        assert(gear.selected and ui.slotPickerButton:IsVisible())
+        local row=displayed().boundData
+        assert(row.slot=="Head" or row.slot=="Wrist", "Wrong visible slot "..tostring(row.slot))
+    elseif task=="wishlist" then
+        assert(ui.tabButtons.Wishlist.selected)
+    else
+        assert(ui:GetSelection().tab=="Enhance" and ui:GetViewState().type==task, "Changed preparation task")
+        assert(ui.tabButtons[task=="enchant" and "Enhance" or "Consumables"].selected)
+        local row=displayed().boundData
+        assert(row.enhancementPlan and row.benefit and row.name and row.statusText)
+        if task=="enchant" then assert(row.position,"Not an equipped position")
+        else assert(row.item_id and not row.position,"Expected supplies") end
+        if phase=="LEVELING" then
+            assert(row.inventoryOnly and not row.personal and not row.delta and not row.preferred)
+            assert(not row.option.guide and not row.option.rank, "Endgame suggestion in Leveling")
+        end
+    end
+end
+press(ui.slotPickerButton)
+local slots=ui.slotPickerOverlay.popup.slots
+press(slots.Head)
+press(slots.Wrist)
+press(ui.slotPickerButton)
+for _,task in ipairs({"gear","enchant","consumable","wishlist"}) do
+    if task~="gear" then press(ui.tabButtons[({enchant="Enhance",consumable="Consumables",wishlist="Wishlist"})[task]]) end
+    for _,phase in ipairs({"PR","LEVELING","raid-1","LEVELING","PR","raid-1"}) do
+        press(ui.phaseButtons[phase])
+        inspectPhase(phase,task)
+        print("transition",task,phase)
+    end
+end
+press(sharedWindow())
+press(ui.slotPickerButton)
+press(ui.slotPickerOverlay.popup.allButton)
+press(ui.slotPickerButton)
+assert(not next(ui:GetFilters().slots))
 for _,phase in ipairs({"raid-1","PR"}) do
     if ui:GetSelection().phase~=phase then press(ui.phaseButtons[phase]) end
     local slots,enhance=ui.slotPickerButton,ui.tabButtons.Enhance
     print("start",spec,phase,displayed().boundData.name,"slot picker",slots:IsVisible(),"enhancements",enhance:IsVisible())
     visibleText(slots,"slots")
-    visibleText(enhance,"Enhancements")
+    visibleText(enhance,"Enchants")
     local initialSlot=displayed().boundData.slot
     local grouping=ui:GetViewState().groupBy
     press(slots)

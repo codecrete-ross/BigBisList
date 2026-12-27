@@ -43,11 +43,11 @@ def describe(data):
 def reference(signature, names):
     """Derive boundaries locally, never from offsets or hashes in an artifact."""
     middle = (len(names) + 1) // 2
-    guard = f'BigBiSListData.guide_index.generation == "{signature}"'.encode()
+    guard = f'if not BigBiSListData.guide_index or BigBiSListData.guide_index.generation ~= "{signature}" then return end\n'.encode()
     segments = ((producer.OUTPUT, names[:middle], b"",
                  f'BigBiSListData.guide_index.generation="{signature}"\n'.encode()),
                 (producer.OUTPUT.with_name(producer.CONTINUATION), names[middle:],
-                 b"if BigBiSListData.guide_index and " + guard + b" then\n", b"end\n"))
+                 guard, b""))
     indexes, parts = {}, {}
     for path, group, prefix, suffix in segments:
         data = path.read_bytes().replace(b"\r\n", b"\n")
@@ -56,7 +56,7 @@ def reference(signature, names):
         expected = f"-- Generated Forever Guide {signature} {sha256(body).hexdigest()}".encode()
         if header != expected or not body.startswith(prefix) or not body.endswith(suffix):
             raise ValueError(f"Invalid Guide envelope in {path.name}")
-        payload = body[len(prefix):-len(suffix)]
+        payload = body[len(prefix):len(body) - len(suffix)]
         starts = [("catalog", 0)] if path == producer.OUTPUT else []
         starts.extend((m[1].decode(), m.start()) for m in CLASS.finditer(payload))
         if [name for name, _ in starts] != group or not starts or starts[0][1]:

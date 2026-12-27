@@ -429,6 +429,40 @@ local protection = tip:match("\nProtection\n(.-)\nHoly\n")
 assert(protection and protection:find("Damage best owned\n    Fixture gear 901004 replaces Fixture gear 901002 (bags)\n    +2 points", 1, true), tip)
 ''')
 
+    def test_uncertain_drop_does_not_suppress_verified_personal_gain(self):
+        self.run_lua(r'''
+level = 60
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin", "Protection", "raid-1", "By Slot")
+addon:RefreshTooltipPlayerContext()
+local index = BigBiSListData.runtime_indexes
+index.discovery["901002"] = {"Fixture gear 901002", "Head", "rare", true}
+index.discovery["901006"] = {"Fixture gear 901006", "Head", "rare", true}
+local panel = CreateFrame("Frame", nil, UIParent)
+local button = row(panel, 1)
+button.GetBagID = function() return 0 end
+panel.EnumerateValidItems = function() return ipairs({button}) end
+panel.UpdateItems = function() end
+ContainerFrameUtil_EnumerateContainerFrames = function() return ipairs({panel}) end
+highlights:Initialize(); H.settle()
+local function check()
+    assert(addon.ForeverItemDisplays:PendingDiscoverySlot(901002, link(901002)))
+    local result=assert(mark(button,901002),"earned badge missing on unconfirmed route")
+    assert(result.spec.name=="Protection" and result.result.status=="best_owned")
+    local badge = assert(button:GetChildren())
+    assert(badge:IsVisible() and badge.visualKey)
+    H.expectBadgeArt(badge,badge.icon,135893)
+end
+check()
+addon:SetSelection(nil,nil,"PR"); H.settle(); check()
+addon:SetSelection(nil,nil,"raid-1"); H.settle(); check()
+GetContainerItemID = function() return 901006 end
+GetContainerItemLink = function() return link(901006) end
+event("BAG_UPDATE_DELAYED"); panel:UpdateItems(); H.settle()
+assert(not mark(button,901006) and not button:GetChildren():IsVisible(),
+    "an uncertain source supplied a personal gain")
+''')
+
     def test_bags_and_personal_bank_mark_owned_upgrades_and_refresh_reused_slots(self):
         self.run_lua(r'''
 local contents = {[0] = {link(901002), link(901005)}, [20] = {link(901004)}}

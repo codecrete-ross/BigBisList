@@ -4559,7 +4559,36 @@ local function getPhaseStartEpoch(phaseKey)
     return nil
 end
 
+-- Only a reviewed server clock and a supported region earn a live label.
+-- Weekly raid resets do not move the launch date or the player's browse target.
+function BigBiSList:GetLivePhaseKey(nowEpoch, region)
+    if not self.isForever then return self:GetCurrentPhaseKey(nowEpoch) end
+    local data = BigBiSListData or {}
+    local schedule = data.phase_schedules and data.phase_schedules[data.active_schedule]
+    if not schedule or not schedule.phase_starts or not schedule.phase_starts[1] then return end
+    if nowEpoch == nil and GetServerTime then
+        local ok, value = pcall(GetServerTime)
+        if ok and self.IsReadableValue(value) then nowEpoch = value end
+    end
+    if region == nil and GetCurrentRegionName then
+        local ok, value = pcall(GetCurrentRegionName)
+        if ok and self.IsReadableValue(value) then region = value end
+    end
+    if type(nowEpoch) ~= "number" or not (nowEpoch > 0 and nowEpoch < math.huge)
+        or type(region) ~= "string" then return end
+    local current, previous = "PR", 0
+    for _, phase in ipairs(schedule.phase_starts) do
+        local starts = phase.regions and phase.regions[region]
+        if starts == true then starts = phase.starts_at_epoch end
+        if type(starts) ~= "number" or starts <= previous or phaseIndex(phase.key) == 999 then return end
+        if starts > nowEpoch then return current, starts - nowEpoch end
+        current, previous = phase.key, starts
+    end
+    return current
+end
+
 function BigBiSList:GetCurrentPhaseKey(nowEpoch)
+    if self.isForever then return self:GetLivePhaseKey(nowEpoch) or "PR" end
     local timestamp = tonumber(nowEpoch) or currentServerTimestamp()
     local currentPhase = "PR"
     if not timestamp then
@@ -7531,6 +7560,20 @@ function BigBiSList:GetRaidPage(class, spec, publisher)
     return pages and pages[publisher or self:GetRaidPublisher()]
 end
 
+-- Classify the published grade before any item-specific qualifier. A
+-- situational mention of BiS must not upgrade the base recommendation.
+function BigBiSList:RaidGradeTone(label)
+    local text = type(label) == "string" and label:lower():match("^%s*(.-)%s*$") or ""
+    local first, second = text:match("^(%a+)%s*(%a*)")
+    if (first == "near" or first == "alternative") and second == "bis"
+        or first == "bis" and second == "alternative" then return "near" end
+    if first == "bis" or (first == "offensive" or first == "defensive" or first == "general")
+        and second == "bis" then return "bis" end
+    if first == "great" or first == "good" then return first end
+    if first == "option" or first == "optional" or first == "alternative" or text == "hit option" then return "option" end
+    return "muted"
+end
+
 function BigBiSList:RaidGuideClaims(class, spec, publisher)
     publisher = publisher or self:GetRaidPublisher()
     local page = self:GetRaidPage(class, spec, publisher)
@@ -7546,8 +7589,7 @@ function BigBiSList:RaidGuideClaims(class, spec, publisher)
         claim.publisher, claim.phase = claim.publisher or publisher, claim.phase or "raid-1"
         claim.source = "raid-1/" .. publisher .. "/" .. class .. "/" .. spec
         claim.guide_rank = claim.grade
-        local grade = claim.grade:lower()
-        claim.guide_rank_tone = (grade:match("^bis") or grade:match(" bis$")) and "bis" or "muted"
+        claim.guide_rank_tone = self:RaidGradeTone(claim.grade)
         claim.condition = claim.conditions and table.concat(claim.conditions, " · ") or nil
         claims[#claims + 1] = claim
     end
@@ -7569,19 +7611,32 @@ function BigBiSList:ClaimFitsPurpose(claim, purpose)
         or purpose == "threat" and label:find("defensive"))
 end
 
-function BigBiSList:RaidGuidePick(class, spec, key, publisher, outfit, purpose, faction, position)
+function BigBiSList:GetRaidBuild(class, spec, publisher)
+    publisher = publisher or self:GetRaidPublisher()
+    local page = self:GetRaidPage(class, spec, publisher)
+    if not page or not page.builds or not page.builds[1] then return end
+    local prefs = self:GetCharacterDB().raidBuilds
+    local saved = type(prefs) == "table" and prefs[class .. "/" .. spec .. "/" .. publisher]
+    if saved == "all" then return saved end
+    for _, label in ipairs(page.builds) do if saved == label then return label end end
+    return page.builds[1]
+end
+
+function BigBiSList:RaidGuidePick(class, spec, key, publisher, outfit, purpose, faction, position, build)
     publisher = publisher or self:GetRaidPublisher()
     if not key then return end
     local claims = self:RaidGuideClaims(class, spec, publisher)[key]
+    if not outfit and not build then build = self:GetRaidBuild(class, spec, publisher) end
     local best
     for _, claim in ipairs(claims or {}) do
         if claim.publisher == publisher and claim.phase == "raid-1" and claim.identity == key
             and tostring(claim.item) == key:match("^%d+") and (not claim.faction or claim.faction == faction)
             and (not outfit and not claim.outfit or outfit and claim.outfit == outfit)
+            and (not claim.build or claim.build == build or build == "all")
             and type(claim.order) == "number" and claim.order > 0 and claim.order == math.floor(claim.order) then
             if self:ClaimFitsPosition(claim, position) and self:ClaimFitsPurpose(claim, purpose)
                 and (not best or best.kind ~= "ranked" and claim.kind == "ranked"
-                    or best.kind == claim.kind and claim.order < best.order) then
+                    or best.kind == claim.kind and best.build == claim.build and claim.order < best.order) then
                 best = claim
             end
         end
@@ -7621,8 +7676,22 @@ function BigBiSList:RaidConfirmed(key)
     return false
 end
 
+-- The single-row summary in the grouped view follows publication order.
+-- Never pick a better ordinal from a different build.
+function BigBiSList:RaidStandings(class, spec, key, publisher, purpose, faction, position)
+    local page = self:GetRaidPage(class, spec, publisher)
+    if not page or not page.builds or self:GetRaidBuild(class, spec, publisher) ~= "all" then return end
+    local rows = {}
+    for _, name in ipairs(page.builds) do
+        local claim = self:RaidGuidePick(class, spec, key, publisher, nil, purpose, faction, position, name)
+        if claim and claim.build == name then rows[#rows+1] = claim end
+    end
+    if #rows > 0 then return rows end
+end
+
 function BigBiSList:RaidGuideLabel(claim, confirmed)
-    local label = claim.publisher .. " · " .. self.Widgets:GuideGradeLabel(claim.grade)
+    local ordinal = claim.kind == "ranked" and claim.order and ("#" .. claim.order .. " · ") or ""
+    local label = claim.publisher .. " · " .. ordinal .. self.Widgets:GuideGradeLabel(claim.grade)
     if claim.condition and claim.condition ~= claim.grade then label = label .. " · " .. claim.condition end
     if not confirmed then label = label .. " · Acquisition unconfirmed" end
     return label

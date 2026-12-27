@@ -1,3 +1,4 @@
+import os
 import subprocess
 import unittest
 
@@ -148,6 +149,31 @@ class ForeverTooltipTests(unittest.TestCase):
                   + '\nassert(#H.errors == 0, table.concat(H.errors, "\\n"))\n',
         )
         self.assertEqual(process.returncode, 0, process.stderr or process.stdout)
+
+    def test_two_hand_swap_and_deathbone_visible_in_both_hosts(self):
+        for host in ("native", "baganator"):
+            for spec in ("Retribution", "Protection"):
+                with self.subTest(host=host, spec=spec):
+                    self.run_hand_case(host, spec)
+
+    def test_wrong_partner_source_and_hidden_glyph_are_detected(self):
+        for fault, message in (("partner", "Wrong equipped action partner"),
+                               ("source", "Lost the verified group drop"),
+                               ("paint", "Badge backing or glyph is hidden")):
+            with self.subTest(fault=fault):
+                self.run_hand_case("native", "Protection", fault, message)
+
+    def run_hand_case(self, host, spec, fault="", expected=None):
+        root = os.environ.get("BBL_FOREVER_RUNTIME_ROOT") or "."
+        result = subprocess.run(
+            [self.lua, "tests/replay_forever_hands.lua", root, host, "71619", spec, fault],
+            cwd=ADDON_DIR, capture_output=True, encoding="utf-8", timeout=120)
+        if expected:
+            self.assertNotEqual(result.returncode, 0, fault)
+            self.assertIn(expected, result.stderr)
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+            self.assertEqual(result.stdout.count("settled\t"), 3)
 
     def test_external_guide_phase_follows_selection_without_changing_personal_inputs(self):
         self.lua_run(r'''

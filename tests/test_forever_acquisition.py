@@ -5,6 +5,48 @@ from tools import forever_acquisition as grants, forever_discovery as discovery
 
 
 class Sources(unittest.TestCase):
+    def test_group_drops_keep_the_zone_without_inventing_an_actor(self):
+        expected = dict(method="drop", zone="Scholomance", group="Multiple bosses")
+        for text in ("Multiple Scholomance Bosses", "Multiple Bosses Scholomance",
+                     "Various Bosses (Scholomance)", "Several bosses Scholomance",
+                     "Drops from several bosses in Scholomance", "Scholomance · Multiple bosses",
+                     "Multiple bosses of Scholomance", "Scholomance: several bosses"):
+            with self.subTest(text=text):
+                self.assertEqual(grants.cell(text, []), [expected])
+        self.assertTrue(grants.grant(expected))
+        self.assertIsNone(grants.missing(expected))
+        self.assertEqual(grants.label(expected), "Scholomance · Multiple bosses")
+        self.assertEqual(grants.cell("Several Dire Maul bosses", []), [dict(expected, zone="Dire Maul")])
+        self.assertEqual(grants.cell("Scholomance", []), [dict(method="area", zone="Scholomance")])
+        for text in ("Multiple Scholomance quests", "Multiple Scholomance bosses?",
+                     "Multiple bosses in Scholomance or Stratholme", "Not several bosses in Scholomance",
+                     "Does not drop from multiple Scholomance bosses", "Scholomance bosses unconfirmed",
+                     "Several bosses near Scholomance", "Multiple Unknown bosses"):
+            with self.subTest(text=text):
+                self.assertFalse(any(map(grants.grant, grants.cell(text, []))))
+        self.assertFalse(any(map(grants.grant, grants.cell("Multiple Scholomance bosses",
+                                                          [("zone", 1, "Stratholme")]))))
+        named = dict(method="drop", zone="Scholomance", name="One known boss", entity=10)
+        facts, holds = grants.resolve([expected, named, expected])
+        self.assertCountEqual(facts, [named, expected])
+        self.assertFalse(holds)
+
+    def test_frozen_pre_raid_group_requires_the_exact_forever_item(self):
+        # Dec 27 captured source cells. The behavioral fixture is independent
+        # of whether these pieces feature in the latest ranked list.
+        claims = [dict(item=i, item_url=grants.WEB + "item=" + str(i), name="Deathbone " + piece,
+                       acquisition=dict(text="Multiple Scholomance Bosses", links=[]))
+                  for i, piece in enumerate(("Girdle", "Sabatons", "Gauntlets", "Legguards", "Chestplate"), 14620)]
+        page = dict(publisher="Wowhead", url=grants.WEB + "guide/protection", claims=claims)
+        facts = list(grants.pre_facts(dict(sources=[page])))
+        self.assertEqual([key for key, _, _ in facts], list(map(str, range(14620, 14625))))
+        for _, _, row in facts:
+            self.assertEqual(row, dict(method="drop", zone="Scholomance", group="Multiple bosses"))
+        claims[-1]["item_url"] = grants.WEB + "item=228000/deathbone-chestplate"
+        self.assertEqual(list(grants.pre_facts(dict(sources=[page]))), facts[:-1])
+        page["url"] = "https://www.wowhead.com/classic/guide/protection"
+        self.assertFalse(list(grants.pre_facts(dict(sources=[page]))))
+
     def test_historical_seller_requires_exact_currency_stock_identity(self):
         names = {"272409":"Ring of Awareness"}
         currency = {"272409":{(3469,"Tarnished Undermine Real")}}

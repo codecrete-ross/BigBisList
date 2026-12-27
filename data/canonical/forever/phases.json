@@ -1,8 +1,19 @@
 {
   "phases": [
-    {
-      "key": "PR",
-      "name": "Pre-Raid"
+    {"key": "PR", "name": "Pre-Raid"},
+    {"key": "raid-1", "name": "Raid Tier 1"}
+  ],
+  "active_schedule": "forever",
+  "schedules": {
+    "forever": {
+      "phase_starts": [
+        {
+          "key": "raid-1",
+          "starts_at_epoch": 1796857200,
+          "regions": {"US": true, "EU": true, "KR": true, "TW": true},
+          "source": "https://worldofwarcraft.blizzard.com/en-gb/news/24320506/world-of-warcraft-forever-raids-go-live-9-december"
+        }
+      ]
     }
-  ]
+  }
 }

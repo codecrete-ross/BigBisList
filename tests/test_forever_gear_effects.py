@@ -17,7 +17,7 @@ from tools.forever_effect_rankings import published_comparisons
 from tools.forever import digest
 from tools.forever_gear_effect_coverage import already_priced, evidence_leads, flat_spell_stats, item_clauses
 from tools.forever_gear_effect_index import (
-    INDEX, capture_hotfix, check_upstream, compare_indexes, enchant_payload, item_payload, read_archived_check, verify_capture,
+    INDEX, capture_hotfix, check_upstream, compare_indexes, enchant_payload, item_payload, read_archived_check, set_payload, verify_capture,
 )
 from tools.forever_item_effects import attach_rules, catalog_coverage
 from tools.forever_reviewed_gear_effects import LEDGER, reviewed_enchants, reviewed_item_rules, validate
@@ -45,6 +45,82 @@ class GearEffectTests(unittest.TestCase):
         result = subprocess.run([lua, "-"], input=code, cwd=ADDON_DIR, encoding="utf-8",
                                 capture_output=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_deathbone_thresholds_are_exact_and_surge_is_not_permanent(self):
+        payload = set_payload(self.index, "124")
+        self.assertEqual(payload["members"], [14620, 14621, 14622, 14623, 14624])
+        self.assertNotIn(228000, payload["members"])
+        self.assertEqual({r["Threshold"]: r["SpellID"] for r in payload["definition"]["bonuses"]},
+                         {2: 7516, 3: 1299743, 4: 18676, 5: 1213289})
+        trigger = payload["spells"]["1299743"]
+        self.assertEqual(trigger["effects"][0]["EffectTriggerSpell"], 1299746)
+        proc, = trigger["proc"]
+        self.assertEqual((proc["ProcTypeMask_0"], proc["ProcChance"], proc["ProcCategoryRecovery"]),
+                         (40, 15, 60000))
+        buff = payload["spells"]["1299746"]
+        self.assertEqual({(v["EffectAura"], v["EffectBasePointsF"]) for v in buff["effects"]},
+                         {(13, 70), (135, 70)})
+        durations = {v["ID"]: v["Duration"] for v in payload["durations"]}
+        self.assertEqual(durations[buff["misc"][0]["DurationIndex"]], 10000)
+        for build in (71139, 71309, 71346, 71619):
+            with self.subTest(build=build):
+                self.lua_run(f'local build = {build}\n' + r"""
+local H = dofile("tests/lua_ui_harness.lua")
+GetBuildInfo = function() return "Forever", tostring(build) end
+H.load("forever", false)
+local scorer, rating = BigBiSList.ForeverScoring, BigBiSList.ForeverGearRating
+local chest = assert(rating:GetPublishedFacts("14624"))
+local set = assert(chest.effect_set)
+assert(chest.armor_type=="Plate" and chest.level==56 and chest.stats.armor==637)
+assert(chest.stats.stamina==16 and chest.stats.intellect==11 and chest.stats.defense==17)
+local other = assert(rating:GetPublishedFacts("228000"))
+assert(other.id ~= chest.id and other.effect_set ~= set and not (other.stats and other.stats.armor==637))
+local slots = {6, 8, 10, 7, 5}
+local gear = {}
+-- Zero each item's own contribution to isolate the set in the normal scorer.
+local weights = {defense=1, arcane_resistance=1, fire_resistance=1, frost_resistance=1,
+    nature_resistance=1, shadow_resistance=1, expertise=1, spell_power=1, healing_power=1}
+local function check(n)
+    local expected = (n>=2 and 3 or 0) + (n>=4 and 25 or 0) + (n>=5 and build>=71346 and 2 or 0)
+    local score = scorer.ScoreLoadout(gear, weights, {}, {}, {}, 1, 60)
+    assert(score==expected, n.." pieces yielded "..tostring(score).." vs "..expected)
+end
+for index, slot in ipairs(slots) do
+    local piece = assert(rating:GetPublishedFacts(tostring(14619+index)))
+    assert(piece.effect_set == set)
+    gear[slot] = scorer:ReferenceItem(piece, {})
+    check(index)
+end
+local chestCopy = gear[5]
+gear[5] = scorer:ReferenceItem(other, {})
+check(4)
+gear[5] = chestCopy
+for index=5,2,-1 do gear[slots[index]]=nil; check(index-1) end
+for _, bonus in ipairs(set.bonuses) do
+    if bonus.pieces==3 then assert(not bonus.stats and bonus.reason:find("Deathbone Surge")) end
+    if bonus.pieces==5 and build<71346 then assert(not bonus.stats and bonus.reason) end
+end
+""")
+
+    def test_armor_supplement_preserves_known_facts_and_rejects_identity_drift(self):
+        from tools.forever_comparison import supplement_armor
+        review = dataset_json("forever", "guide_item_reviews")["armor_review"]
+        proof = next(r for r in review["observations"] if r["id"] == 14624)
+        subset = dict(review, observations=[proof])
+        original = dict(id=14624, name="Deathbone Chestplate", level=56, slot="Chest",
+                        armor_type="Plate", quality="rare", stats={"defense": 17})
+        items = {"14624": original.copy(), "228000": dict(original, id=228000)}
+        supplement_armor(items, subset, self.index)
+        self.assertEqual(items["14624"]["stats"], {"defense": 17, "armor": 637})
+        self.assertEqual(items["228000"]["stats"], {"defense": 17})
+        for delta in (dict(variant_id="14624:12"), dict(id=228000), dict(has_random_stats=True),
+                      dict(level=60), dict(stats={"armor": 1})):
+            with self.subTest(delta=delta), self.assertRaisesRegex(ValueError, "Conflicting Forever armor"):
+                supplement_armor({"14624": dict(original, **delta)}, subset, self.index)
+        for change in (dict(push=-1), dict(build="1.60.1.71037"), dict(observations=[proof, proof]),
+                       dict(observations=[dict(proof, tooltip=proof["tooltip"].replace("14624", "228000"))])):
+            with self.subTest(fields=list(change)), self.assertRaises(ValueError):
+                supplement_armor({}, dict(subset, **change), self.index)
 
     def test_loadout_totals_and_detailed_talent_evidence_agree(self):
         self.lua_run(r'''

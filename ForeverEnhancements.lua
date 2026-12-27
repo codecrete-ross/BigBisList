@@ -104,6 +104,9 @@ function UI:EnhancementDetails(row)
             end
         end
     end
+    if row.inventoryOnly then
+        add(lines,"Inventory only · No leveling recommendation")
+    elseif self:IsRaidTier() then add(lines,"Pre-Raid guide reference") end
     local guide = catalog.guides[option.guide]
     if guide then add(lines, guide.publisher.." · "..(guide.author or "").." · "..(guide.revision or "")) end
     return lines
@@ -346,6 +349,58 @@ local function supplyRows(profile, owned, sections, checkpoint)
     return soonest
 end
 
+-- Inspect actual worn and stored copies without using any guide pick,
+-- role, build, target quantity or rank as a leveling recommendation.
+local function inventorySections(owned, sections, checkpoint)
+    local review = permanentReview()
+    for _, slot in ipairs(addon:GetEquipmentSlotDefinitions()) do
+        local worn = owned.equippedSlots[slot.key]
+        if worn then
+            local item = equipped(worn)
+            local id = item and item.applied
+            local title = slot.label
+            local name = worn.item_link and worn.item_link:match("%[(.-)%]") or "#"..worn.item_id
+            local current = id and id > 0 and review and review.labels[tostring(id)]
+            local known
+            for _, key in ipairs(id and catalog.indexes.applied[tostring(id)] or {}) do
+                local def = catalog.enchants[tostring(key)]
+                if eligible(def,item) then known = def; break end
+            end
+            local label = known and known.name or current or (id == 0 and "No enchant" or id and ("Enchant #"..id) or "Unknown")
+            local row = {enhancementPlan=true, inventoryOnly=true, planner_reference_only=true, name=name,
+                position=slot.inventorySlotId, slotKey=slot.key, slot=title, worn=worn, applied=id, item_id=worn.item_id,
+                copyIdentity="worn/"..slot.key, item_link=worn.item_link, option={}, definition=known or {},
+                benefit=known and effect(known) or "Worn gear · No leveling recommendation",
+                positionText=title, applicationText=label, statusText=id and (id==0 and "None applied" or "Applied") or "Unconfirmed",
+                source_summary=known and sourceLines(known) or "No verified source", flags={unknown=not id}}
+            sections[#sections+1] = {title=title, rows={row}, permanent=true}
+        end
+        checkpoint()
+    end
+    local count = inventory(owned, addon:GetCharacterDB().bankCache)
+    local options = {}
+    for key, def in pairs(catalog.consumables) do
+        local id = tonumber(key)
+        local bag, bank = count(id)
+        if (bag and bag>0) or (bank and bank>0) then
+            options[#options+1] = {id=id,group="item:"..key,label=def.name}
+        end
+        checkpoint()
+    end
+    table.sort(options,function(a,b) return a.id<b.id end)
+    local delay = supplyRows({consumables=options},owned,sections,checkpoint)
+    for _, section in ipairs(sections) do
+        if not section.permanent then
+            for _, row in ipairs(section.rows) do
+                row.inventoryOnly = true
+                local minimum = row.definition.requirements and row.definition.requirements.min_level
+                if minimum and minimum > addon:GetSelectedLevelingLevel() then row.statusText = "Requires level "..minimum end
+            end
+        end
+    end
+    return delay
+end
+
 local function visible()
     return UI.frame and UI.frame:IsShown() and UI:GetSelection().tab == "Enhance" and not UI.settingsSelection
 end
@@ -514,6 +569,7 @@ end
 function UI:EnhancementControls(optional)
     self.supplyButtons = self.supplyButtons or {}
     local state = self:GetViewState("Enhance")
+    if self:IsLevelingMode() then return end
     for _, key in ipairs(summaryKeys) do
         local id = key
         local button = self.supplyButtons[id]
@@ -552,22 +608,30 @@ end
 
 function UI:RenderForeverEnhancements()
     local s, state, owned = self:GetSelection(), self:GetViewState("Enhance"), self:GetOwnedSnapshot()
-    local profile = catalog.profiles[s.class.."/"..s.spec]
-    if not profile then return self:RenderEmpty("No published recommendations for this selection.") end
     local checkpoint = rating:GetWorkCheckpoint() or function() end
-    local purpose, sections = self:GetBisPurpose(s), {}
-    local build = currentBuild(s, state)
-    if state.type == "consumable" then self.enhancementKey = nil end
-    enchantRows(profile,owned,purpose,build,sections,checkpoint)
-    local seconds = supplyRows(profile,owned,sections,checkpoint)
+    local sections, seconds = {}
+    local leveling = self:IsLevelingMode()
+    if leveling then
+        self.enhancementKey = nil
+        seconds = inventorySections(owned,sections,checkpoint)
+    else
+        local profile = catalog.profiles[s.class.."/"..s.spec]
+        if not profile then return self:RenderEmpty("No published recommendations for this selection.") end
+        local purpose = self:GetBisPurpose(s)
+        local build = currentBuild(s, state)
+        if state.type == "consumable" then self.enhancementKey = nil end
+        enchantRows(profile,owned,purpose,build,sections,checkpoint)
+        seconds = supplyRows(profile,owned,sections,checkpoint)
+        if state.type ~= "consumable" then self:PrepareEnchantScores(sections,owned,s,purpose,build) end
+    end
     self:ScheduleEnhancementExpiry(seconds)
-    if state.type ~= "consumable" then self:PrepareEnchantScores(sections,owned,s,purpose,build) end
     local query = (self:GetFilters().search or ""):lower()
     local counts, seen = {missingEnchant=0,upgrade=0,missingSupply=0}, {}
     local model = self:NewListRenderModel()
     -- The recommendations are the reviewed Pre-Raid guide in either endgame
     -- view. Personal deltas use the same exact worn gear and level-60 model.
-    if self:IsRaidTier() then model.resultText = "Pre-Raid enchants and supplies" end
+    if leveling then model.resultText = "Inventory only · No leveling recommendations"
+    elseif self:IsRaidTier() then model.resultText = "Pre-Raid enchants and supplies" end
     model.packed = true
     for _, section in ipairs(sections) do
         local shown
@@ -593,6 +657,9 @@ function UI:RenderForeverEnhancements()
         local button = self.supplyButtons and self.supplyButtons[key]
         if button then button.label:SetText(labels[key].." "..counts[key]) end
     end
-    if model.rowCount == 0 then return self:RenderEmpty("No matching enhancements.") end
+    if model.rowCount == 0 then
+        if leveling then return self:RenderEmpty("No matching worn gear or known supplies. No leveling recommendations.") end
+        return self:RenderEmpty("No matching enhancements.")
+    end
     self:RenderListModel(model)
 end

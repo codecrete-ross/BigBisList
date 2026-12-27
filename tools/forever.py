@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from collections import Counter
 from collections import defaultdict
 from copy import deepcopy
@@ -752,6 +752,31 @@ def gaps(snapshots: dict[str, dict]) -> dict:
     }
 
 
+def check_phase_schedule(document: dict, progression: dict) -> list[str]:
+    """Tie the reviewed unlock to its own content tier, independently of PR lists."""
+    phases = [row["key"] for row in document["phases"]]
+    schedule = document.get("schedules", {}).get(document.get("active_schedule"), {})
+    starts = schedule.get("phase_starts", [])
+    if (not phases or phases[0] != PRE_RAID or len(set(phases)) != len(phases)
+            or "raid-1" not in phases or [row["key"] for row in starts] != phases[1:]):
+        return ["Forever needs an ordered unlock for each supported raid tier"]
+    errors, last = [], {}
+    for row in starts:
+        evidence = progression.get(row["key"], {})
+        regions = row.get("regions", {})
+        if not regions or not evidence.get("source") or evidence["source"] != row.get("source"):
+            errors.append(f"Missing Forever region or unlock source for {row['key']}")
+        for region, start in regions.items():
+            epoch = row.get("starts_at_epoch") if start is True else start
+            observed = evidence.get("regional_openings", {}).get(region, evidence.get("opened_utc"))
+            if (type(epoch) is not int or epoch <= last.get(region, 0)
+                    or datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") != observed):
+                errors.append(f"Unverified Forever opening for {row['key']} in {region}")
+            else:
+                last[region] = epoch
+    return errors
+
+
 def validate() -> tuple[list[str], dict]:
     errors = []
     profiles = scoring_profiles()
@@ -768,8 +793,7 @@ def validate() -> tuple[list[str], dict]:
     manifest = dataset_json("forever", "scrape_manifest")
     if manifest.get("flavor") != "forever" or not all(source_provider(url) for url in registered_urls()):
         errors.append("Forever manifest contains cross-flavor sources")
-    if dataset_json("forever", "phases")["phases"] != [{"key": PRE_RAID, "name": "Pre-Raid"}]:
-        errors.append("Forever pilot requires a single Pre-Raid phase")
+    errors.extend(check_phase_schedule(dataset_json("forever", "phases"), load_json(FOREVER_CANONICAL_DIR / "discovery.json")["progression"]))
     try:
         from tools.forever_guide_routes import reconcile
         snapshots = read_snapshots(FOREVER_RAW_DIR)

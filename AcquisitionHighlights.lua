@@ -522,7 +522,7 @@ local function samePlayerContext(first, second)
         or first.guidePhase ~= second.guidePhase or first.raidPresentation ~= second.raidPresentation or #first.specs ~= #second.specs then return false end
     for index, spec in ipairs(first.specs) do
         local other = second.specs[index]
-        if spec.name ~= other.name or spec.role ~= other.role or spec.icon ~= other.icon then return false end
+        if spec.name ~= other.name or spec.role ~= other.role or spec.icon ~= other.icon or spec.reference ~= other.reference then return false end
     end
     return true
 end
@@ -805,7 +805,7 @@ end
 
 local function rewardItem(batch, entry)
     local id = entry.itemId
-    if displays:PendingDiscoverySlot(id, entry.link) then return nil, true end
+    if not entry.owned and displays:PendingDiscoverySlot(id, entry.link) then return nil, true end
     if not entry.link then
         if id and not (rating.loadedItems and rating.loadedItems[id]) then batch.pending[id] = true end
         return nil, false
@@ -934,7 +934,20 @@ local function considerStorage(verdict, spec, result, verdictOnly, entry, contex
     verdict.ready = earlierReady and resolved
     if not result then return end
     local gain = strongestGain(result, true)
+    -- A drop assertion cannot authenticate a held copy. The storage resolver
+    -- has already matched its identity, link and live location. Require the
+    -- whole winning change to be available and independently priced.
+    local personal = resolved and entry.owned and entry.kind == "bags" and not entry.remoteBank
+        and (spec.role == "active" or spec.role == "dual") and not result.referenceMissing
+        and not result.forecast and not result.preview and not result.buildUnknownSplit
+        and rating:ReliableGain(gain) and gain.incoming and #gain.incoming > 0
+    if personal then
+        for _, piece in ipairs(gain.incoming) do
+            if piece.state ~= "bag" then personal = false; break end
+        end
+    end
     local assessment = {spec = spec, result = result, badgeOnly = verdictOnly, storageAction = gain,
+        personalGain = personal or nil,
         currentOwnedComparison = verdictOnly and gain ~= nil and not result.preview and not result.forecast
             and not result.rankScope and not (result.placement and result.placement.rank) or nil}
     local advice = context and rating:GetPublishedSituations(context.class, spec.name, guidePhase or context.phase, entry.itemId, entry.link, result)
@@ -986,6 +999,9 @@ end
 
 local function rewardEvidence(result)
     if not result then return true end
+    -- A preview without a verified loadout cannot enter the personal
+    -- contest. It need not suppress a factual highest-price label either.
+    if result.referenceMissing and result.status == "preview" then return true end
     if result.threatAdvice then return true, true end
     if unresolved(result) or result.blocker or unresolved(result.placement) then return false, true end
     if result.buildUnknownSplit or result.conditional or result.buildUnavailable or result.defenseWarning then return false, true end
@@ -1356,7 +1372,11 @@ end
 local function display(mark, animate, immediate)
     local entry, result = mark.entry, mark.result
     local row, spec = entry.row, mark.spec
-    if displays:PendingDiscoverySlot(entry.itemId, entry.link) then clearMark(row, true); return end
+    if displays:PendingDiscoverySlot(entry.itemId, entry.link)
+        and not (entry.owned and entry.kind == "bags" and mark.personalGain) then
+        clearMark(row, true)
+        return
+    end
     local appearance = prepareAppearance(mark)
     local r, g, b, futureLevel = appearance.r, appearance.g, appearance.b, appearance.futureLevel
     local bis = result and result.bis == true and (entry.kind ~= "quest" or mark.bestChoice)
@@ -1510,7 +1530,7 @@ local function portableMark(mark)
     local result = mark.result or {}
     return {spec = {name = mark.spec.name, icon = mark.spec.icon, role = mark.spec.role},
         appearance = prepareAppearance(mark), bestChoice = mark.bestChoice, situation = mark.situation,
-        situationOnly = mark.situationOnly, currentOwnedComparison = mark.currentOwnedComparison,
+        situationOnly = mark.situationOnly, currentOwnedComparison = mark.currentOwnedComparison, personalGain = mark.personalGain,
         result = {bis = result.bis, delta = result.delta, status = result.status, bank = result.bank,
             equipSwap = result.equipSwap and {delta = result.equipSwap.delta, status = result.equipSwap.status},
             conditional = result.conditional, defenseWarning = result.defenseWarning, placement = {
@@ -1816,7 +1836,7 @@ local function prepareInputs(firstSavedDraw)
 end
 
 local function decisionFor(entry, previousInputs)
-    if displays:PendingDiscoverySlot(entry.itemId, entry.link) then return end
+    if not entry.owned and displays:PendingDiscoverySlot(entry.itemId, entry.link) then return end
     local inputs = previousInputs or badgeInputs
     if (not previousInputs and not inputsCurrent(inputs)) or inputs.cachePending then return end
     local group, exact, native, ordinal, guid, key, provisionalKey
@@ -3846,6 +3866,11 @@ function highlights:ScheduleRefresh(restart, skipQuest, trigger)
     if not skipQuest then self:ScheduleQuestRefresh() end
     if restart then self.generation = (self.generation or 0) + 1 end
     if not self.eventFrame or not self:HasRefreshConsumer() then return end
+    -- A stationary bag can retain a subscribed decision when the Guide
+    -- switches phase. Rebind it before refresh skips already bound rows.
+    if restart and badgeInputs and not samePlayerContext(badgeInputs.player, addon:GetTooltipPlayerContext()) then
+        refreshDecisionBindings(true)
+    end
     self.requested = true
     if BigBiSListData.guide_index and rating.QueueWork then
         local generation = self.generation

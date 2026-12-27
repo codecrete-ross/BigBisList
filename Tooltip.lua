@@ -556,7 +556,7 @@ local function tooltipStatBlock(addon, candidate, player, info, offer, tooltip, 
                 if firstSpec then firstSpec(block); firstSpec = nil end
                 row.view, row.summary, row.summarySlot = tooltipLevelingView(addon, context, candidate, assessment,
                     spec, offer, block.nativeRequirement)
-                if not row.advisory and row.result.status ~= "loading" and not snapshot.equippedOnly and not (offer and offer.kind == "quest")
+                if not row.result.referenceMissing and not row.advisory and row.result.status ~= "loading" and not snapshot.equippedOnly and not (offer and offer.kind == "quest")
                     and rating:CanCompareAdvisory(context) then
                     row.projectionScope = { live = true, ownedCopy = held or offer and offer.owned and context.storageCopies[offer.sourceId],
                         extraCopy = extraCopy, quantity = quantity }
@@ -664,7 +664,11 @@ local function renderSpecBlocks(tooltip, statBlock, matches, selection, expanded
                     if projection.id ~= "pre_raid" then advisory[#advisory + 1] = projection end
                 end
             end
-            if guideRank or statBlock.extraCopy then tooltip:AddLine(statBlock.extraCopy and "  Additional copy" or "  Your gear", .86, .89, .95, false) end
+            if row.result.gearReference then
+                tooltip:AddLine("  "..addon:GetGearReferenceLabel(row.result.gearReference).." · Reference talents",.86,.89,.95,true)
+            elseif not row.result.referenceMissing and (guideRank or statBlock.extraCopy) then
+                tooltip:AddLine(statBlock.extraCopy and "  Additional copy" or "  Your gear", .86, .89, .95, false)
+            end
             widgets:AddPurposeRows(tooltip, row.result, row.view, expanded, advisory, step, shared)
             if row.view and row.view.requirement then tooltip:AddLine(row.view.requirement, 0.76, 0.8, 0.86, false) end
             local choice = row.assessment or row
@@ -885,6 +889,14 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         end
     end
     local acquisition = self.isForever and self.UI and self.UI.AcquisitionBrief and self.UI:AcquisitionBrief(itemId, itemLink, true)
+    local baseStats
+    if effectivePhaseKey == "raid-1" and itemLink and self.Widgets.KnownItemStats then
+        -- Full native item descriptions already display the base stats.
+        local body = tooltipData and readable(tooltipData.lines) and tooltipData.lines
+        if raidRow or showExpanded or not (type(body) == "table" and body[2]) then
+            baseStats = self.Widgets:KnownItemStats(itemId, itemLink)
+        end
+    end
     local sellerStep
     if raidAdvice and row.raidRoute and row.raidRoute.reportedSeller and row.discoveryRoute then
         local price, step = self.UI:ReportedVendorStep(row)
@@ -915,7 +927,7 @@ local function prepareItemTooltip(self, tooltip, itemId, itemLink, owner, info, 
         offer = offer, statBlock = statBlock, mark = mark, live = live, selection = selection,
         itemId = itemId, itemLink = itemLink, phase = effectivePhaseKey,
         guidePreview = guidePreview, preview = preview, discoverySlot = pendingDiscovery, acquisition = acquisition,
-        raidAdvice = raidAdvice, sellerStep = sellerStep,
+        raidAdvice = raidAdvice, sellerStep = sellerStep, baseStats = baseStats,
         matches = matches, rawCount = #rawMatches, maxRows = maxRows, expanded = not not showExpanded,
     }
 end
@@ -950,6 +962,7 @@ local function tooltipPresentation(self, prepared, settings, checkpoint)
         tooltip:AddLine(prepared.raidAdvice, 0.92, 0.90, 0.83, true)
     end
     if prepared.acquisition then tooltip:AddLine(prepared.acquisition, 0.86, 0.88, 0.91, true) end
+    if prepared.baseStats then tooltip:AddLine(prepared.baseStats, 0.86, 0.88, 0.91, true) end
     if prepared.sellerStep then
         tooltip:AddLine(prepared.sellerStep, 0.86, 0.88, 0.91, true)
     elseif prepared.discoverySlot then

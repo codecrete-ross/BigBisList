@@ -254,7 +254,7 @@ return function(scene, start, directOnly)
         checkGuide(state, label)
         assert(ready(ui.topThreeButton) == (pane == "S") and (pane ~= "S" or (ui.topThreeButton.selected == true) == topThree),
             label .. " lost the saved Top 3 selection")
-        assert(ready(filterChip(filter)) == filtered and ui.slotPickerButton.label:GetText() == (filtered and filter or "All slots"),
+        assert(ready(filterChip(filter)) == filtered and ui.slotPickerButton.label:GetText() == (filtered and "Slots (1)" or "Slots"),
             label .. " lost the saved slot-filter presentation")
         if crossMode then
             assert(pane == "S" and expanded and filtered, label .. " lost the filtered table or open guide across modes")

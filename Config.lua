@@ -67,14 +67,6 @@ local ENDGAME_PHASE_KEYS = {
 
 if BigBiSList.isForever then
     ENDGAME_PHASE_KEYS = {}
-    -- The raid browser consumes independent collection evidence. Register it
-    -- only when loaded, without changing the compiled PR Guide inputs.
-    if BigBiSListData.runtime_indexes and BigBiSListData.runtime_indexes.raid then
-        local phases = BigBiSListData.phases
-        if phases[#phases].key ~= "raid-1" then
-            phases[#phases + 1] = {key = "raid-1", name = "Raid Tier 1"}
-        end
-    end
     for _, phase in ipairs(BigBiSListData.phases or {}) do
         ENDGAME_PHASE_KEYS[phase.key] = true
     end
@@ -97,6 +89,7 @@ local MODE_TABS = {
     leveling = {
         ["Gear Guide"] = true,
         Equipped = true,
+        Enhance = BigBiSList.isForever,
         Wishlist = true,
         Settings = not BigBiSList.isForever,
     },
@@ -977,6 +970,25 @@ function BigBiSList:GetRaidPurpose(class, spec)
     return (service:GetEndgamePurpose(class, spec, single))
 end
 
+function BigBiSList:GetGearReferenceLabel(record)
+    local ok, now = pcall(GetServerTime)
+    local seconds = ok and self.IsReadableValue(now) and type(now) == "number" and type(record.observed) == "number"
+        and now >= record.observed and now - record.observed
+    local age = not seconds and "age unknown" or seconds < 60 and "just now"
+        or seconds < 3600 and math.floor(seconds/60).."m ago" or seconds < 86400 and math.floor(seconds/3600).."h ago"
+        or math.floor(seconds/86400).."d ago"
+    local refs = self:GetCharacterDB().gearReferences
+    local saved = type(refs) == "table" and refs[record.spec]
+    return (type(saved) == "table" and saved.explicit == record and "Saved set" or "Last worn").." · "..age
+end
+
+-- A changed loadout invalidates consumers before their first paint. Time
+-- and labels are presentation facts and never enter the scoring key.
+function BigBiSList:GetGearReferenceKey(player, spec)
+    if not player or player.spec == spec then return end
+    return player.references and player.references[spec] or "preview"
+end
+
 function BigBiSList:GetTooltipPlayerContext()
     if not self.isForever then return nil end
     local character = self:GetCharacterDB()
@@ -1003,10 +1015,22 @@ function BigBiSList:GetTooltipPlayerContext()
     active = active or (group and specNameForClass(class, remembered[group]))
     local secondary = dual and group and specNameForClass(class, remembered[3 - group])
 
-    local specs, seen = {}, {}
+    local specs, seen, references = {}, {}, {}
+    for name, records in pairs(type(character.gearReferences) == "table" and character.gearReferences or {}) do
+        if type(records) == "table" and name ~= active and self.ForeverGearRating then
+            local function slots(record)
+                if type(record) == "table" and record.class == class and record.spec == name
+                    and type(record.observed) == "number" and type(record.slots) == "table" then return record.slots end
+            end
+            references[name] = self.ForeverGearRating:SavedInputKey(slots(records.explicit), slots(records.lastWorn))
+        end
+    end
     local function add(spec, role)
         if spec and not seen[spec] then
-            specs[#specs + 1] = { name = spec, role = role, icon = self:GetSpecIcon(class, spec) }
+            -- Persisted badge and tooltip scopes include the reference policy.
+            -- Never reuse an old cross-spec paint for an unverified loadout.
+            specs[#specs + 1] = { name = spec, role = role, icon = self:GetSpecIcon(class, spec),
+                reference = role ~= "active" and (references[spec] or "preview") or nil }
             seen[spec] = true
         end
     end
@@ -1014,7 +1038,7 @@ function BigBiSList:GetTooltipPlayerContext()
     add(secondary, "dual")
     for _, spec in ipairs(specsForClass(class)) do add(spec.name, "other") end
 
-    cached = { character = character, class = class, spec = active, specs = specs, level = level,
+    cached = { character = character, class = class, spec = active, specs = specs, level = level, references = references,
         phase = level == cap and "PR" or LEVELING_PHASE_KEY }
     cached.guidePhase = externalGuidePhase(self, character.selection, cached.phase)
     if cached.guidePhase and self.GetRaidPublisher then
@@ -1027,6 +1051,8 @@ function BigBiSList:GetTooltipPlayerContext()
             parts[#parts + 1] = profile
             parts[#parts + 1] = tostring(self:GetRaidPurpose(class, spec.name) or "")
             parts[#parts + 1] = tostring(outfits[profile .. "/" .. publisher] or "")
+            local build = self.GetRaidBuild and self:GetRaidBuild(class, spec.name, publisher)
+            if build then parts[#parts + 1] = build end
         end
         cached.raidPresentation = table.concat(parts, "\031")
     end

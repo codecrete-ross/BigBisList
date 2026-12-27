@@ -222,15 +222,27 @@ def compile_index(lua: str, *, output: Path = OUTPUT, checkpoint_root: Path | No
             raise ValueError("Forever Guide inputs changed during generation. Rebuild the index with the current inputs.")
         # Split at class boundaries so both text payloads stay below Git's hosting limit.
         middle = (len(parts) + 1) // 2
-        guard = f'BigBiSListData.guide_index.generation == "{signature}"'.encode()
+        # A conditional around an entire class pack exceeds Lua 5.1's
+        # relative jump range as the catalog grows. Only jump over a return.
+        guard = f'if not BigBiSListData.guide_index or BigBiSListData.guide_index.generation ~= "{signature}" then return end\n'.encode()
         segments = ((output, parts[:middle], b"", f'BigBiSListData.guide_index.generation="{signature}"\n'.encode()),
                     (output.with_name(CONTINUATION), parts[middle:],
-                     b"if BigBiSListData.guide_index and " + guard + b" then\n", b"end\n"))
+                     guard, b""))
         for path, files, prefix, suffix in segments:
             body = prefix + b"".join(part.read_bytes() for part in files) + suffix
             (staging / path.name).write_bytes(f"-- Generated Forever Guide {signature} {sha256(body).hexdigest()}\n".encode() + body)
+            check_lua_chunk(lua, staging / path.name)
         for path, *_ in reversed(segments):
             (staging / path.name).replace(path)
+
+
+def check_lua_chunk(lua: str, path: Path) -> None:
+    """Compile the actual member without executing addon code."""
+    result = subprocess.run([lua, "-e", 'assert(loadfile(os.getenv("BBL_GUIDE_CHUNK")))'],
+                            env={**os.environ, "BBL_GUIDE_CHUNK": str(path.resolve())},
+                            capture_output=True, check=False)
+    if result.returncode:
+        raise ValueError(f"{path.name} cannot load in Lua 5.1: {result.stderr.decode('utf-8', 'replace')}")
 
 
 def check_part(path: Path, signature: str) -> bool:
@@ -249,7 +261,14 @@ def check_part(path: Path, signature: str) -> bool:
 
 def check_index() -> bool:
     signature = contents_digest()
-    return all(check_part(path, signature) for path in (OUTPUT, OUTPUT.with_name(CONTINUATION)))
+    paths = (OUTPUT, OUTPUT.with_name(CONTINUATION))
+    if not all(check_part(path, signature) for path in paths):
+        return False
+    # Keep digest-only verification available in environments without Lua.
+    if lua := find_lua51(None):
+        for path in paths:
+            check_lua_chunk(lua, path)
+    return True
 
 
 def verify_index(lua: str, checkpoint_root: Path | None = None) -> bool:

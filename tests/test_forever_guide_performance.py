@@ -1578,7 +1578,7 @@ underline(ui.phaseButtons.PR, true)
 assert(ui.phaseButtons.PR.label == ui.phaseButtons.PR:GetFontString())
 feedback(ui.phaseButtons.PR)
 local live = ui.phaseButtons[addon:GetCurrentPhaseKey()]
-assert(not live.liveCaption:IsShown() and (live.label:GetText():find("Live",1,true)~=nil)==(not live.selected))
+assert(not live.liveCaption:IsShown() and live.label:GetText():find("Live",1,true))
 assert(not ui.phaseButtons.PR.caption:IsVisible() and ui.phaseButtons.PR.selectionUnderline:IsVisible())
 local addMenuItem, checkedSort, checkedDirection = UIDropDownMenu_AddButton
 UIDropDownMenu_AddButton = function(info)

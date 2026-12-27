@@ -10,6 +10,27 @@ from tools.forever_guide_sources import sources
 from tests import test_forever_guide_performance as guide, test_forever_preparation as preparation
 
 
+# A personal Protection delta needs an actual Protection baseline. Browsing
+# the same page while Ret is active has a separate preview-only assertion.
+PROTECTION = guide.SETUP + """
+level = 60
+H.usePaladinReferenceTalents("Protection")
+addon.DetectPlayerSpec = function() return "Protection" end
+addon:RefreshTooltipPlayerContext()
+assert(addon:GetTooltipPlayerContext().spec=="Protection")
+"""
+
+
+# Freeze the scheduling boundary for tests of saved first paint, cancellation
+# and player-triggered resume. The automatic worker is separately observed in
+# both fresh and restored processes in the unlisted-ring integration test.
+MANUAL = PROTECTION + """
+function ui:ScheduleRemainingGear(check)
+    check.paused = true
+end
+"""
+
+
 class RaidGuideEvidence(unittest.TestCase):
     def test_reviewed_earlier_grants_are_not_lost_with_a_missing_guide_link(self):
         guides = compile_guides(read_snapshot())
@@ -40,27 +61,36 @@ class RaidGuideEvidence(unittest.TestCase):
             for publisher, page in publishers.items():
                 self.assertTrue(page["claims"] or page["gap"])
                 self.assertTrue(page["coverage"])
-        pal = result["profiles"]["Paladin/Protection"]
-        rows = pal["Wowhead"]["claims"]
-        picks = [(row["item"], row["grade"]) for row in rows if row["slot"] == "Chest" and row["kind"] == "ranked"]
-        self.assertEqual(picks[:2], [(280941, "BiS Defensive"), (280928, "BiS Offensive")])
-        for publisher in ("Icy Veins", "Method"):
-            self.assertTrue(any(r["item"] == 280928 and r["kind"] == "outfit" for r in pal[publisher]["claims"]))
-            self.assertFalse(any(r["item"] == 279025 for r in pal[publisher]["claims"]))
+                source = evidence["profiles"][profile][publisher]["claims"]
+                # Read original publisher fields in encounter order. Ranking
+                # and outfit membership can change independently on a page.
+                fields = ("item", "identity", "link", "kind", "slot", "positions", "outfit",
+                          "order", "grade", "conditions", "token", "situation")
+                for kind in {"ranked", "outfit"}:
+                    original = [(i, [r.get(k) for k in fields]) for i, r in enumerate(source, 1)
+                                if r["kind"] == kind]
+                    actual = [(r["id"], [r.get(k) for k in fields]) for r in page["claims"] if r["kind"] == kind]
+                    self.assertEqual(actual, original, (profile, publisher, kind))
+        profile, publisher, index, original = next(
+            (profile, pub, i, row) for profile, pages in evidence["profiles"].items()
+            for pub, page in pages.items() for i, row in enumerate(page["claims"])
+            if row["kind"] == "ranked" and row.get("grade"))
         bad = copy.deepcopy(evidence)
-        bad["items"]["280941"]["native_check"] = {"armor": 1}
-        with self.assertRaises(ValueError):
+        item = bad["items"][str(original["item"])]
+        item["native_check"] = {"armor": -1}
+        with self.assertRaisesRegex(ValueError, "Stale raid evidence"):
             compile_guides(bad)
-        for field, value in (("phase", "PR"), ("publisher", "Method"), ("grade", "BiS"),
-                             ("conditions", []), ("item", 279025), ("order", -1)):
+        for field, value in (("phase", "PR"), ("publisher", "unknown"),
+                             ("grade", "Good" if original["grade"] == "BiS" else "BiS"),
+                             ("conditions", [] if original.get("conditions") else ["Only if attuned"]),
+                             ("item", original["item"] + 1), ("order", -1)):
             with self.subTest(field=field):
                 bad = copy.deepcopy(evidence)
-                page = bad["profiles"]["Paladin/Protection"]["Wowhead"]
-                row = next(r for r in page["claims"] if r["item"] == 280941 and r["kind"] == "ranked")
+                row = bad["profiles"][profile][publisher]["claims"][index]
+                self.assertNotEqual(row.get(field), value)
                 row[field] = value
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "Unreviewed publisher, condition or claim"):
                     compile_guides(bad)
-
 
     def test_native_extension_is_bound_to_the_reviewed_rows(self):
         from tools.forever_published_gear import digest
@@ -108,6 +138,289 @@ class RaidPlayerReplay(unittest.TestCase):
     def setUpClass(cls):
         guide.ForeverGuidePerformanceTests.setUpClass()
         cls.lua = guide.ForeverGuidePerformanceTests.lua
+
+    def test_ranked_tabs_are_distinct_and_an_unknown_source_keeps_its_grade(self):
+        # Freeze the incident's section order independently of today's publisher.
+        # The second pair deliberately reverses which section has the higher rank.
+        self.lua_run(r'''
+local page=addon:GetRaidPage("Paladin","Retribution","Wowhead")
+local function claim(id,build,order,grade)
+    return {identity=tostring(id), item=id, slot="Head", kind="ranked", positions={1}, grade=grade,
+        conditions={build}, order=order, build=build, link="item:"..id, id=build..id}
+end
+local one,two="Unsealed Wrath","Shockadin"
+page.claims={claim(226976,one,7,"Good"),claim(278432,one,2,"BiS"),
+    claim(226976,two,6,"Good"),claim(278432,two,3,"Great")}
+page.builds,page.byIdentity,page.outfits={one,two},nil,{}
+local original=addon.RaidConfirmed
+function addon:RaidConfirmed(key)
+    return key~="226976" and original(self,key)
+end
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin","Retribution","raid-1","By Slot")
+ui:Open(); H.settle()
+ui:SetFilter("search","226976"); H.settle()
+local function check(expected)
+    local seen={}
+    for _,entry in ipairs((ui.renderModel.sourceModel or ui.renderModel).entries) do
+        local row=entry.data
+        if row and row.stat_identity=="226976" then
+            local c=assert(row.raidClaim)
+            assert(c.order==expected[c.build] and not seen[c.build], "wrong build, rank or duplicate")
+            assert(not row.published_pick and c.guide_rank_tone=="good")
+            seen[c.build]=true
+        end
+    end
+    for build,order in pairs(expected) do assert(seen[build],"missing "..build) end
+    local result=assert(rating:GetPublishedSituations("Paladin","Retribution","raid-1",226976,"item:226976"))
+    local lines={}
+    addon.Widgets:AddGuideRecommendation({AddLine=function(_,s) lines[#lines+1]=s end},result)
+    for build,order in pairs(expected) do
+        local found=false
+        for _,s in ipairs(lines) do
+            if s:find(build,1,true) and s:find("#"..order,1,true) and s:find("Good",1,true) then found=true end
+        end
+        assert(found,table.concat(lines," / "))
+    end
+end
+check({[one]=7})
+ui:ChooseRaidGuide(nil,"slots",two); H.settle()
+check({[two]=6})
+ui:ChooseRaidGuide(nil,"slots","all"); H.settle()
+check({[one]=7,[two]=6})
+ui:ChooseRaidGuide(nil,"slots",two); H.settle()
+ui:ChooseRaidGuide("Method"); H.settle()
+ui:ChooseRaidGuide("Wowhead"); H.settle()
+check({[two]=6})
+''', guide.SETUP.replace("49, 10090","60, 22091"))
+
+    def test_reference_cannot_outlive_its_bound_copies_or_override_active_gear(self):
+        setup = guide.SETUP.replace("49, 10090", "60, 22091") + r'''
+local wear={20521,12103,14552,false,278207,13142,11927,13402,13211,13162,278269,278311,270275,270276,17078,22383,278658,23203}
+GetInventoryItemID=function(_,slot) return wear[slot] or nil end
+GetInventoryItemLink=function(_,slot) if wear[slot] then return "item:"..wear[slot]..":0:0:0:0:0:0:0:60" end end
+local instant=GetItemInfoInstant
+GetItemInfoInstant=function(id)
+ if tonumber(id)==12784 then return 12784,"Weapon","Axe","INVTYPE_2HWEAPON",1,2,1 end
+ return instant(id)
+end
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin","Protection","raid-1","Equipped")
+
+ItemLocation={CreateFromEquipmentSlot=function(_,slot) return {slot=slot} end}
+C_Item=C_Item or {}
+C_Item.GetItemGUID=function(location) return "item-guid-"..location.slot end
+GetServerTime=function() return 1800000000 end
+GetNumSpecGroups=function() return 2 end
+C_SpecializationInfo={GetActiveSpecGroup=function() return 1 end}
+addon:GetCharacterDB().tooltipTalentSpecs[2]="Protection"
+addon:RefreshTooltipPlayerContext()
+local owned = ui:GetOwnedSnapshot()
+local player = addon:GetTooltipPlayerContext()
+local context=rating:GetContext("Paladin","Protection","PR",60,owned)
+local record=assert(ui:CaptureGearReference(owned,player,"Protection"))
+'''
+        self.lua_run(r'''
+local candidate=assert(rating:GetTooltipItem(279518,"item:279518"))
+local function inspect()
+    return addon.ForeverItemDisplays:CompareItem(context,candidate,false)
+end
+local function held()
+    return rating:GetHeldComparison(context,context.equipmentFacts.Finger0)
+end
+assert(inspect().referenceMissing=="Protection" and held().referenceMissing=="Protection")
+ui:Open(); H.settle()
+local preview=ui.gearFrame.preview
+assert(preview.saveReference:IsVisible() and preview.saveReference:IsEnabled())
+preview.saveReference:Click(); H.settle()
+local saved=addon:GetCharacterDB().gearReferences.Protection
+assert(saved and saved.explicit and preview.clearReference:IsEnabled())
+local function resolve()
+    return rating:GearReferenceContext(context,addon:GetTooltipPlayerContext())
+end
+local first=assert(resolve())
+assert(first.gearReference==saved.explicit and first.owned~=owned)
+assert(inspect().gearReference==saved.explicit and held().gearReference==saved.explicit,"preview survived saving")
+local active=rating:GetContext("Paladin","Retribution","PR",60,owned)
+assert(rating:GearReferenceContext(active,addon:GetTooltipPlayerContext())==active)
+local pair=saved.explicit.slots
+local other=assert(ui:CaptureGearReference(owned,player,"Protection"))
+other.slots.Finger0, other.slots.Finger1=pair.Finger1,pair.Finger0
+local function checked()
+    return ui:PreparedViewKey("checked-upgrades",ui:GetSelection(),"raid-1",60,ui:GetFilters(),owned,"raid/1")
+end
+local old=assert(checked())
+local prev=ui.currentWorkspaceTarget
+ui:ChangeGearReference(player,"Protection",other)
+assert(old~=checked() and (not prev or not prev.current()),"stale page still eligible")
+assert(resolve().equipmentFacts.Finger0.entry.item_id==278311)
+assert(inspect().gearReference==other and held().gearReference==other)
+ui:ChangeGearReference(player,"Protection",first.gearReference)
+assert(old==checked() and resolve().equipmentFacts.Finger0.entry.item_id==278269)
+for _,case in ipairs({"missing","duplicate","enchant","copy","identity","incomplete","bank"}) do
+    local bad=assert(ui:CaptureGearReference(owned,player,"Protection"))
+    local ring=bad.slots.Finger0
+    if case=="missing" then bad.slots.Finger0=nil
+    elseif case=="duplicate" then bad.slots.Finger1=ring
+    elseif case=="enchant" then ring.link=ring.link.."-changed"
+    elseif case=="copy" then ring.guid="other"
+    elseif case=="identity" then ring.id=279518
+    elseif case=="bank" then context.equipmentFacts.Finger0.state="bank"
+    else owned.inventoryIncomplete=true end
+    assert(not rating:ResolveGearReference(context,bad),case)
+    owned.inventoryIncomplete=nil
+    context.equipmentFacts.Finger0.state="equipped"
+end
+H.settle()
+preview.clearReference:Click(); H.settle()
+assert(not resolve() and inspect().referenceMissing=="Protection" and held().referenceMissing=="Protection")
+assert(not addon:GetCharacterDB().gearReferences.Protection)
+''', setup)
+
+    def test_unlisted_ring_changes_the_actual_pair_in_both_directions_and_survives_restart(self):
+        run = preparation.ForeverPreparationTests.lua_run
+        # A complete Ret set with a two-hander. The two unique rings compete
+        # for the weaker finger. The retained third ring has higher Strength,
+        # hit and crit. Armor, stamina, defense and block add no damage here.
+        # Independent damage scale from the frozen wowsims df3746362c anchor.
+        weights = {278269: 9, 279518: 8, 278311: 12}
+        for worn, incoming in ((279518, 278269), (278269, 279518)):
+            gains = [(weights[incoming] - weights[key]) * 1.6 for key in (worn, 278311)]
+            self.assertGreater(gains[0], gains[1])
+            setup = guide.SETUP.replace("49, 10090", "60, 22091") + r'''
+local wear={20521,12103,14552,false,278207,13142,11927,13402,13211,13162,278269,278311,270275,270276,17078,12784,false,23203}
+GetInventoryItemID=function(_,slot) return wear[slot] or nil end
+GetInventoryItemLink=function(_,slot) if wear[slot] then return "item:"..wear[slot]..":0:0:0:0:0:0:0:60" end end
+local instant=GetItemInfoInstant
+GetItemInfoInstant=function(id)
+ if tonumber(id)==12784 then return 12784,"Weapon","Axe","INVTYPE_2HWEAPON",1,2,1 end
+ return instant(id)
+end
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin","Retribution","raid-1","By Slot")
+'''.replace("278269,278311", f"{worn},278311")
+            probe = r'''
+local key, expected = "INCOMING", DELTA
+local old, calls = rating.CompareTooltipItem, 0
+function rating:CompareTooltipItem(ctx, item, ...)
+    if item.key==key then calls=calls+1 end
+    return old(self,ctx,item,...)
+end
+local first, paints, tick = nil, 0, H.tick
+local function observe()
+    for _,frame in ipairs(ui.activeRenderFrames or {}) do
+        local row=frame.boundData
+        if row and row.stat_identity==key and frame:IsVisible() and frame.cells and frame.cells.personal then
+            local cell=frame.cells.personal
+            if cell:IsVisible() then
+                local text=cell:GetText()
+                assert(text and text~="","ambiguous blank cell")
+                if text:find("points",1,true) or text:find("Swap",1,true) then
+                    assert(text:find("Swap Ring 1",1,true) and text:find(expected>0 and "+1.6" or "-1.6",1,true),text)
+                    local actual=ui.currentWorkspaceTarget.request.upgradeScope.results[key]
+                    assert(actual and row.raidDelta==actual.delta and math.abs(actual.delta-expected)<1e-9
+                        and row.raidReplaces=="Ring 1","stale projection "..tostring(row.raidDelta).." "..tostring(row.raidReplaces))
+                    paints=paints+1
+                end
+                first=first or text
+            end
+        end
+    end
+end
+function H.tick()
+    local active=tick()
+    observe()
+    return active
+end
+ui:Open(); observe(); H.settle()
+local scope=assert(ui.currentWorkspaceTarget.request.upgradeScope)
+assert(not scope.job and scope.done==scope.totals.compared)
+local r=assert(scope.results[key],"missing ring")
+assert(math.abs(expected-r.delta)<1e-9 and r.replaces=="Ring 1", tostring(r.delta).."/"..tostring(r.replaces))
+assert(scope.states[key]=="compared" and scope.rows[1])
+local checked,seen=0,{}
+for _,row in ipairs(scope.rows) do
+    local id=row.stat_identity
+    assert(not seen[id] and scope.states[id], id)
+    seen[id]=true
+    local actual=scope.results[id]
+    if actual and type(actual.delta)=="number" then checked=checked+1 end
+end
+assert(checked==scope.done and checked<#scope.rows)
+local function find(id)
+    for _,entry in ipairs((ui.renderModel.sourceModel or ui.renderModel).entries) do
+        if entry.data and entry.data.stat_identity==id then return entry.data end
+    end
+end
+assert((find(key)~=nil)==(expected>0),"won or lost silently")
+assert(not find("272403") and not scope.results["272403"] and scope.states["272403"]=="excluded")
+assert(not scope.results["278615"] and scope.states["278615"]=="held")
+assert(calls==CALLS,"expected CALLS comparisons for "..key..", got "..calls)
+ui:SetFilter("search",key); H.settle()
+local row=assert(find(key),"search lost the item")
+assert(not row.raidClaim and row.raidDelta==r.delta and row.raidReplaces=="Ring 1")
+local found=false
+for _,frame in ipairs(ui.activeRenderFrames) do
+    if frame:IsVisible() and frame.boundData==row then
+        local cell=frame.cells.personal
+        assert(cell:IsVisible() and cell:GetText():find("Swap Ring 1",1,true),cell:GetText())
+        assert(cell:GetText():find("1.6",1,true))
+        found=true
+    end
+end
+assert(found and paints>0,"no visible answer")
+assert(first:find("Swap Ring 1",1,true),first)
+assert(calls==CALLS,"search scored an unchanged copy again")
+'''.replace("INCOMING", str(incoming)).replace("DELTA", str(gains[0]))
+            saved = run(self, probe.replace("CALLS", "1") + preparation.SERIALIZE, setup)
+            restored = "addon:GetCharacterDB().guideComparisons=" + saved + "\n"
+            run(self, restored + probe.replace("CALLS", "0"), setup)
+            if gains[0] > 0:
+                # Inject a corrupt projection downstream of the saved answer.
+                # Both mutations preserve the rounded value shown in the cell.
+                for mutation in ("row.raidDelta=row.raidDelta+0.000001", 'row.raidReplaces="Ring 2"'):
+                    fault = r"""
+local project=ui.ProjectRaidCheck
+function ui:ProjectRaidCheck(row,...)
+    local show=project(self,row,...)
+    if row.stat_identity=="TARGET" and row.raidDelta then MUTATE end
+    return show
+end
+""".replace("TARGET", str(incoming)).replace("MUTATE", mutation)
+                    with self.subTest(mutation=mutation), self.assertRaisesRegex(AssertionError, "stale projection"):
+                        run(self, restored + fault + probe.replace("CALLS", "0"), setup)
+
+    def test_unreadable_ring_does_not_count_as_an_empty_finger(self):
+        setup = guide.SETUP.replace("49, 10090", "60, 22091")
+        self.lua_run(r"""
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin","Retribution","raid-1","By Slot")
+local get, link=GetInventoryItemID, GetInventoryItemLink
+local unread=true
+GetInventoryItemID=function(unit,slot)
+    if slot==11 then
+        if unread then error("unreadable") end
+        return nil
+    end
+    return get(unit,slot)
+end
+GetInventoryItemLink=function(unit,slot)
+    if slot~=11 and link then return link(unit,slot) end
+end
+local function screen()
+    local owned=ui:BuildOwnedItems()
+    local row={stat_identity="278269",item_id=278269,slot="Rings",class="Paladin",spec="Retribution"}
+    local state,why=ui:ScreenRaidItem(row,{target={owned=owned},player=addon:GetTooltipPlayerContext(),results={}})
+    return state,why,owned
+end
+local state,why,owned=screen()
+assert(owned.unreadableEquipmentSlots.Finger0 and state=="held" and why=="Check inventory")
+assert(not ui:RaidSwap({stat_identity="278269",item_id=278269,slot="Rings",class="Paladin",spec="Retribution"},
+    owned,true),"an unreadable finger was treated as empty")
+unread=false
+state,why,owned=screen()
+assert(not owned.unreadableEquipmentSlots.Finger0 and state=="remaining",tostring(why))
+""", setup)
 
     def test_pre_raid_claim_ids_select_exact_planner_rows(self):
         self.lua_run("""
@@ -350,7 +663,7 @@ end
         self.assertFalse(found - expected, list((found - expected).items())[:2])
 
     def test_fresh_raid_save(self):
-        setup = guide.SETUP.replace("level, worn = 49", "level, worn = 60")
+        setup = MANUAL
         open_view = """
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin", "Protection", "raid-1", "By Slot")
@@ -381,7 +694,7 @@ assert(not scope.job)
     def test_raid_scores_survive_presentation_and_route_revision(self):
         # Hold the loaded recommendations fixed across the route revision.
         # A new publication rebuilds views even if it can reuse numbers.
-        setup = guide.SETUP.replace("level, worn = 49", "level, worn = 60")
+        setup = MANUAL
         setup += """
 GetBuildInfo = function() return "1.60.1", "71619" end
 addon:SetContentMode("endgame")
@@ -393,8 +706,11 @@ end
 """
         run = preparation.ForeverPreparationTests.lua_run
         saved = run(self, """
-BigBiSListData.guide_index.generation = "acf1c8d077237cf6afab422a7a164168d11ffadd1b2bfd45aef38121523e5e0e"
-BigBiSListData.runtime_indexes.discovery_revision = "b2c4f630530a8ef657b39b22cc9d7b8abe36f85c256067816d433b0c01c2b2cf"
+-- Change only the acquisition revision. An older packed catalog may
+-- carry genuinely different numerical facts and is tested separately.
+local prior = BigBiSListData.runtime_indexes.discovery_revision
+BigBiSListData.runtime_indexes.discovery_revision = string.rep(prior:sub(1,1)=="a" and "b" or "a",64)
+assert(BigBiSListData.runtime_indexes.discovery_revision ~= prior)
 assert(#BigBiSListData.published_gear.comparison_signature == 64)
 local scope = show()
 ui.checkUpgradesButton:Click(); H.settle()
@@ -426,7 +742,7 @@ assert(not show().results["13177"], "restored an incompatible verdict")
 
     def test_dual_raid_results_survive_reload_without_borrowing_the_other_role(self):
         run = preparation.ForeverPreparationTests.lua_run
-        setup = guide.SETUP.replace("level, worn = 49", "level, worn = 60")
+        setup = MANUAL
         start = """
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin","Protection","raid-1","By Slot")
@@ -465,7 +781,7 @@ assert(other.key~=scope.key and not other.results["13177"],"dual result leaked t
 
     def test_resume_partial_results_in_a_fresh_process(self):
         run = preparation.ForeverPreparationTests.lua_run
-        setup = guide.SETUP.replace("level, worn = 49", "level, worn = 60")
+        setup = MANUAL
         start = """
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin","Protection","raid-1","By Slot")
@@ -497,7 +813,16 @@ rating.CompareTooltipItem = function(self, context, item, ...)
     return compare(self, context, item, ...)
 end
 ui.checkUpgradesButton:Click(); H.settle()
-assert(resumed>0 and not scope.job and scope.done==#scope.rows)
+assert(resumed>0 and not scope.job and scope.totals.remaining==0)
+local compared=0
+for key,state in pairs(scope.states) do
+    if state=="compared" then
+        local result=assert(scope.results[key])
+        assert(type(result.delta)=="number" or next(result.purposes or {}))
+        compared=compared+1
+    else assert(state=="held" or state=="excluded" or state=="equipped" or state=="pending",state) end
+end
+assert(compared==scope.done and compared>0 and scope.done<#scope.rows)
 """, setup)
 
     def test_live_stat_agreement_required(self):
@@ -505,6 +830,9 @@ assert(resumed>0 and not scope.job and scope.done==#scope.rows)
 addon:SetContentMode("endgame")
 addon:SetSelection("Paladin","Protection","raid-1","By Slot")
 local tier = BigBiSListData.runtime_indexes.raid
+-- Exercise the client-only fallback even when a subsequent catalog
+-- has enough evidence to compare this item without a client read.
+BigBiSListData.stat_rank.items["278500"]=nil
 local checked = tier.guides.native
 assert(not checked["280941"] and not checked["280928"] and not checked["279025"])
 assert(checked["278500"] and checked["278500"].armor==846)
@@ -543,8 +871,8 @@ assert(not waiting and status=="loading")
 unique=false
 C_TooltipInfo.GetHyperlink=function() return {lines={{leftText="Use: Unknown power"}}} end
 assert(not observe(), "an unknown effect reached the scorer")
-""", guide.SETUP.replace("level, worn = 49", "level, worn = 60"))
+""", PROTECTION)
 
     def test_raid_guide_controls(self):
         self.lua_run('dofile("tests/replay_forever_raid_guides.lua")(H, ui, addon, rating)',
-                     guide.SETUP.replace("level, worn = 49", "level, worn = 60"))
+                     MANUAL)

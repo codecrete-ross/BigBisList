@@ -30,7 +30,16 @@ return function(H,ui,addon,rating,mode)
     addon:SetSelection("Paladin","Protection","raid-1","By Slot")
     local win=addon:GetAccountDB().profile.window
     win.width,win.height,win.scale,win.density=1160,720,1,"compact"
+    -- Isolate passive paint from the automatic comparison subscriber.
+    -- Real automatic completion and restore run in the paired ring test.
+    local scheduled=0
+    if not before then
+        function ui:ScheduleRemainingGear(check)
+            if check.totals.remaining>0 then scheduled=scheduled+1 end
+        end
+    end
     ui:Open(); H.settle()
+    if not before then assert(scheduled>0,"the list did not request automatic comparison") end
     assert(addon:GetRaidPublisher()=="Wowhead" and ui:GetRecommendationSource("raid-1")=="guide")
     local gear=assert(ui.compactGear)
     local function measure()
@@ -73,7 +82,8 @@ return function(H,ui,addon,rating,mode)
                             local route=frame.cells.acquisition:GetText()
                             assert(not route:find("PvP · PvP") and not route:find("Unconfirmed · Unconfirmed"))
                             assert(not frame.nameText.isTruncated,frame.nameText.fullText)
-                            assert(frame.cells.personal:GetText()=="")
+                            local personal=frame.cells.personal:GetText()
+                            assert(personal~="" and not personal:find("points",1,true) and not frame.cells.personal.isTruncated,personal)
                             if ranked==1 then
                                 assert(not data.published_pick and data.discoveryPending and data.raidClaim.grade=="BiS")
                                 assert(frame.cells.acquisition:GetText()=="Drop or token disputed" and not frame.cells.acquisition.isTruncated)
@@ -94,7 +104,11 @@ return function(H,ui,addon,rating,mode)
         if before then return end
         assert(first and first.slot=="Head" and first.item_id==280937 and first.raidClaim.order==1,
             "wearable publisher rankings must lead")
-        assert(main<=23 and slots==17 and ranked>=math.min(count,win.width>=1160 and 6 or 4) and ranked>=4)
+        local supplies = ui.tabButtons.Consumables
+        assert(supplies:IsVisible() and supplies.label:GetText()=="Consumables")
+        assert(ui.tabButtons.Enhance:GetRight()<supplies:GetLeft() and supplies:GetRight()<ui.tabButtons.Wishlist:GetLeft())
+        -- The dedicated Consumables destination shares the original header.
+        assert(main-1<=23 and slots==17 and ranked>=math.min(count,win.width>=1160 and 6 or 4) and ranked>=4)
         assert(ui.slotPickerButton:IsVisible() and ui.tabButtons.Enhance:IsVisible() and not ui.inspectorToggleButton:IsVisible())
         assert(ui.tabButtons.Equipped:IsVisible() and not gear.full)
         assert(ui.tabButtons.Equipped.label:GetText()=="My Gear")
@@ -106,14 +120,16 @@ return function(H,ui,addon,rating,mode)
             assert(grade:GetText()=="#1 BiS\nDefense" and grade:GetBottom()>=gear:GetBottom())
         end
         assert(ui.checkUpgradesButton.nativePanel and ui.filterToggleButton.nativePanel)
-        assert(ui.adviceHint:IsVisible() and ui.adviceHint:GetText():match("^%d+ candidates"))
+        assert(ui.adviceHint:IsVisible() and ui.adviceHint:GetText():match("^0/%d+ compared"))
+        assert(ui.adviceHint:GetLeft()>ui.checkUpgradesButton:GetRight() and ui.adviceHint:GetRight()<=ui.frame:GetRight())
+        assert(ui.sortDropdown:IsVisible() and ui.sortDropdown:GetParent()==ui.stickyColumnHeader)
         assert(ui.tabButtons.Equipped:GetParent()==(gear.strip and ui.tabBar or gear))
         assert(gear.caption:IsVisible() and gear.caption:GetText():find("Wowhead"))
         if win.width>=1160 then assert(ui.listToolbar:GetHeight()==34) end
         assert(not ui.targetTierLabel and #ui.phaseSelector.buttons==3 and ui.phaseButtons["raid-1"].selected)
         assert(not ui.classDropdown and ui.specDropdown.dropdownText:find("Paladin") and ui.specDropdown.dropdownText:find("Protection"))
         assert(ui.showAlternatives:IsVisible() and not ui.showAlternatives.selected)
-        assert(gear.buttons.Head.grade:IsVisible() and gear.buttons.Head.grade:GetText()=="Unranked")
+        assert(gear.buttons.Head.grade:IsVisible() and gear.buttons.Head.grade:GetText()=="No rank")
         assert(gear.buttons.Finger1.grade:GetText()==(mode=="full" and "#1 BiS" or "Empty"))
         assert(hidden==0 and calls>0,"model bound before visibility")
         if not gear.strip then
@@ -139,7 +155,7 @@ return function(H,ui,addon,rating,mode)
         end
         local grade,claim,order=ui:WornGuideGrade(addon:GetEquipmentSlotDefinitions()[1],
             {item_id=280937,item_link="item:280937",slotId=1},ui:GetSelection(),"survival",nil,"Alliance")
-        assert(grade=="Unverified" and claim.grade=="BiS" and order==1)
+        assert(grade=="BiS" and claim.grade=="BiS" and order==1)
         local function press(frame,event,key) frame:GetScript(event)(frame,key) end
         local function gotoKey(key)
             local focus=ui.browseFocus
@@ -188,7 +204,7 @@ return function(H,ui,addon,rating,mode)
         assert(focus.key=="filterToggleButton" and not ui.filterDrawerOpen)
         assert(scores==0 and comparisons==0,"passive checks performed work")
         gotoKey("checkUpgradesButton"); press(focus,"OnEnterPressed")
-        assert(ui.upgradeCheck.job and ui.adviceHint:GetText():match("^Checking %d+/%d+ items") and ui.checkUpgradesButton.label:GetText()=="Cancel")
+        assert(ui.upgradeCheck.job and ui.adviceHint:GetText():match("^%d+/%d+ compared") and ui.checkUpgradesButton.label:GetText()=="Cancel")
         press(focus,"OnEnterPressed"); H.settle()
         assert(not ui.upgradeCheck.job and focus.key=="checkUpgradesButton",tostring(focus.key))
         press(focus,"OnEnterPressed"); H.settle()
@@ -243,7 +259,8 @@ return function(H,ui,addon,rating,mode)
             print("ring-back",top,list:GetVerticalScroll(),scores-callsBefore)
         end
         gear.all:Click(); H.settle()
-        assert(row(280937).cells.personal:GetText()=="","untested result labelled unavailable")
+        local unchecked=row(280937).cells.personal:GetText()
+        assert(unchecked=="Not checked" or unchecked=="Effect needed" or unchecked=="Set effect",unchecked)
         assert(scores==callsBefore)
         local function selectPurpose(id)
             local call,old=nil,UIDropDownMenu_AddButton
@@ -274,7 +291,8 @@ return function(H,ui,addon,rating,mode)
         local function available(id,a,b)
             local copy={}
             for name,value in pairs(row(id).boundData) do copy[name]=value end
-            local check={job=true,target=scope.target,results={[copy.stat_identity]={purposes={survival=a,threat=b}}}}
+            local check={job=true,target=scope.target,states={[copy.stat_identity]="compared"},reasons={},
+                results={[copy.stat_identity]={purposes={survival=a,threat=b}}}}
             local visible=ui:ProjectRaidCheck(copy,{},check,{availableNow=true})
             assert(not copy.raidDelta and copy.raidPurposes==check.results[copy.stat_identity])
             return visible
@@ -305,7 +323,7 @@ return function(H,ui,addon,rating,mode)
         end
         local hover=checkHover()
         assert(hover:find("Survival +19.3 points vs Ring 1 · Blackstone Ring",1,true),hover)
-        assert(hover:find("Threat · No reliable estimate",1,true) and hover:find("75 Tarnished",1,true))
+        assert(hover:find("Threat · Pre-Raid stat weights uncertain",1,true) and hover:find("75 Tarnished",1,true))
         assert(hover:find("Wowhead price · 75 Tarnished Undermine Real",1,true))
         assert(hover:find("Check with Pix Xizzix (reported seller)",1,true) and hover:find("Stock and unlock requirements unconfirmed",1,true))
         assert(not hover:find("Vendor unconfirmed",1,true))
@@ -324,7 +342,7 @@ return function(H,ui,addon,rating,mode)
         ring.identity:GetScript("OnMouseUp")(ring.identity,"LeftButton"); H.settle()
         local blocks=ui.detailsWidgetPools.text
         assert(blocks[1].title:GetText()=="For you" and blocks[1].body:GetText():find("Survival +19.3 points vs Ring 1",1,true))
-        assert(blocks[1].body:GetText():find("Threat · No reliable estimate",1,true))
+        assert(blocks[1].body:GetText():find("Threat · Pre-Raid stat weights uncertain",1,true))
         assert(blocks[2].title:GetText()=="Acquisition" and blocks[2].body:GetText():find("75 Tarnished",1,true))
         assert(blocks[1].body:GetText():find("Ring 1 · Blackstone Ring",1,true))
         assert(blocks[1].body:GetText():find("+9 Defense",1,true) and blocks[1].body:GetText():find("-20 Attack Power",1,true))
@@ -499,6 +517,8 @@ return function(H,ui,addon,rating,mode)
             if e.data and e.data.item_id==id then return e.data end
         end
     end
+    assert(not find(279025),"an acquisition component was recommended as equipment")
+    ui.showAlternatives:Click(); H.settle()
     assert(ui:PersonalColumn(assert(find(17966)),"missing")~="Token")
     assert(ui:PersonalColumn(assert(find(279025)),"missing")=="Token")
     ui:SetFilter("search","head of onyxia"); H.settle()

@@ -320,6 +320,13 @@ def validate(index: dict, ledger: dict, client: str) -> None:
                     or not re.fullmatch(r"[a-f0-9]{64}", prior["client_digest"])
                     or not set(prior["builds"]) <= eligible or any(n >= 71427 for n in prior["builds"])):
                 raise ValueError(f"Recheck historical set compatibility for Forever {identifier}")
+        if earlier := entry.get("unpriced_previous"):
+            eligible = {int(build.rsplit(".", 1)[1]) for build in ledger.get("compatible_builds", {})}
+            if (entry.get("previous_binding") or earlier["bonus"] not in rows
+                    or not re.fullmatch(r"[a-f0-9]{64}", earlier["client_digest"])
+                    or earlier["client_digest"] == entry["client_digest"]
+                    or not earlier["reason"] or not earlier["builds"] or not set(earlier["builds"]) <= eligible):
+                raise ValueError(f"Invalid historical bonus for Forever set {identifier}")
         for bonus, review in entry["bonuses"].items():
             spell = rows[bonus]["SpellID"]
             if spell != review["spell_id"] or not any(key in review for key in ("stats", "resource", "timed", "situational", "unpriced")):
@@ -482,6 +489,16 @@ def reviewed_sets() -> dict:
                        **({"has_conditional_bonus": True} if any(
                            "timed_rule" in bonus or "mana_chance" in bonus.get("resource_rule", {})
                            for bonus in bonuses) else {})}
+        # A spell can keep its ID while its aura changes. Preserve unaffected
+        # thresholds and withhold the disputed effect only on the older builds.
+        if prior := entry.get("unpriced_previous"):
+            threshold = next(row["Threshold"] for row in payload["definition"]["bonuses"]
+                             if str(row["ID"]) == prior["bonus"])
+            earlier = [dict(pieces=threshold, spell_id=bonus["spell_id"], text=bonus["text"], reason=prior["reason"])
+                       if bonus["pieces"] == threshold and bonus["spell_id"] == entry["bonuses"][prior["bonus"]]["spell_id"]
+                       else bonus for bonus in bonuses]
+            result[key]["previous"] = {**result[key], "bonuses": earlier, "review": digest([prior, earlier])}
+            result[key]["previous_builds"] = prior["builds"]
         # The two reissued six-piece effects changed record IDs only.
         # Keep the old spell, display order and dependency digest on prior clients.
         if prior := entry.get("previous_binding"):

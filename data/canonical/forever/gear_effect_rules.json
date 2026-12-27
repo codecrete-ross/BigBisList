@@ -2,18 +2,18 @@
   "build": "1.60.1.71619",
   "partial_export_review": {
     "source_sha256": "c735ee56265866a0c451e9a92c17bd17a6f9f074f51dd77e1228f52282beb2e0",
-    "scope_sha256": "c6727ecdbf27effb4d194930fc23cef3811b9c9441b4e236d601a4423a0584fa"
+    "scope_sha256": "f0acf09786542c1d873bdecb0f3b12d2d81cd9c065d75500661a6560c558990f"
   },
   "compatible_builds": {
     "1.60.1.71139": {
-      "scope_sha256": "c6727ecdbf27effb4d194930fc23cef3811b9c9441b4e236d601a4423a0584fa",
+      "scope_sha256": "f0acf09786542c1d873bdecb0f3b12d2d81cd9c065d75500661a6560c558990f",
       "source_export_revision": "b843e38cf07b9b669c9e11362855cbaab39a65f4",
       "source_push_list_sha256": "5d8779a8a5054d01109c3506fb93f35c74cdd956cba4e69ed5e274281003c838",
       "target_export_revision": "f88a7dd3d4ba76499be84172be27359454b1c7b7",
       "target_push_list_sha256": "91b82249ac6f2979e322f7956c9fcc8eca17a58d680a2832cd0013d8c4797758"
     },
     "1.60.1.71309": {
-      "scope_sha256": "c6727ecdbf27effb4d194930fc23cef3811b9c9441b4e236d601a4423a0584fa",
+      "scope_sha256": "f0acf09786542c1d873bdecb0f3b12d2d81cd9c065d75500661a6560c558990f",
       "source_export_revision": "96e67e5e08546bd67e2470cf91f95dadcb0c816b",
       "source_push_list_sha256": "303d1399e614ccbca2f046f78e368a47bf1c7a27949853fce717ea94b37e432c",
       "target_export_revision": "f88a7dd3d4ba76499be84172be27359454b1c7b7",
@@ -22,12 +22,12 @@
     "1.60.1.71346": {
       "source_export_revision": "354686b7f1664bdde798dba5ad56e8f61d22a5ba",
       "source_push_list_sha256": "8fc442b25109901a07d2b84254b6587db285f69f2120870c23aa675fc223d260",
-      "scope_sha256": "c6727ecdbf27effb4d194930fc23cef3811b9c9441b4e236d601a4423a0584fa",
+      "scope_sha256": "f0acf09786542c1d873bdecb0f3b12d2d81cd9c065d75500661a6560c558990f",
       "target_export_revision": "f88a7dd3d4ba76499be84172be27359454b1c7b7",
       "target_push_list_sha256": "91b82249ac6f2979e322f7956c9fcc8eca17a58d680a2832cd0013d8c4797758"
     },
     "1.60.1.71427": {
-      "scope_sha256": "c6727ecdbf27effb4d194930fc23cef3811b9c9441b4e236d601a4423a0584fa",
+      "scope_sha256": "f0acf09786542c1d873bdecb0f3b12d2d81cd9c065d75500661a6560c558990f",
       "source_export_revision": "c6dce0cb936f17792a468ef878fc1de63424b3ce",
       "source_push_list_sha256": "e16bd1a25e1a1e0ff2843ab897c6e12b81a933730df4f78db3e9aa6c06067cf9",
       "target_export_revision": "f88a7dd3d4ba76499be84172be27359454b1c7b7",
@@ -3201,6 +3201,57 @@
     }
   },
   "sets": {
+    "124": {
+      "client_digest": "ed75faad913832b4aed45963ff2e880c5c0a86ded3ddb554ea954558564cc0ea",
+      "evidence": [
+        "client"
+      ],
+      "notes": [
+        "The three-piece trigger is conditional on incoming hits. Do not apply its spell power as a permanent stat.",
+        "Before 71346 the five-piece spell declared two avoidance modifiers instead of an expertise aura."
+      ],
+      "unpriced_previous": {
+        "client_digest": "dc86366004a608be8a881a0cc05ef4476490a7d7a40483db878ab276eddf4de0",
+        "builds": [
+          71139,
+          71309
+        ],
+        "bonus": "7863",
+        "reason": "The earlier avoidance modifiers require separate valuation."
+      },
+      "bonuses": {
+        "1720": {
+          "spell_id": 7516,
+          "text": "Increased Defense +3.",
+          "stats": {
+            "defense": 3
+          }
+        },
+        "7864": {
+          "spell_id": 1299743,
+          "text": "Deathbone Surge grants up to 70 spell damage and healing for 10 sec when struck (15% chance, 1 min cooldown).",
+          "unpriced": "The value of Deathbone Surge depends on incoming hits and useful casts."
+        },
+        "7862": {
+          "spell_id": 18676,
+          "text": "+5 All Resistances.",
+          "stats": {
+            "arcane_resistance": 5,
+            "fire_resistance": 5,
+            "frost_resistance": 5,
+            "nature_resistance": 5,
+            "shadow_resistance": 5
+          }
+        },
+        "7863": {
+          "spell_id": 1213289,
+          "text": "Increased Expertise +2.",
+          "stats": {
+            "expertise": 2
+          }
+        }
+      }
+    },
     "1669": {
       "client_digest": "51b4f4bb04858de152eb8f79ca7013fdaab1674bcfb0432af7b6481475e44d99",
       "evidence": [

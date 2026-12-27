@@ -3287,7 +3287,7 @@ end
 -- Badge marks can be read directly during a draw without decoding their
 -- detailed tooltip comparisons.
 local markFields = {appearance="table", sellValue="number", result="table", spec="table", bestChoice="boolean",
-    situation="string", situationOnly="boolean", currentOwnedComparison="boolean",
+    situation="string", situationOnly="boolean", currentOwnedComparison="boolean", personalGain="boolean",
     outline="boolean", labels="table"}
 local resultFields = {bis="boolean", delta="number", status="string", bank="boolean", equipSwap="table",
     conditional="boolean", defenseWarning="string", placement="table"}

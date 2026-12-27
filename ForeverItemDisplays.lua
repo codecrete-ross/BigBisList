@@ -439,10 +439,22 @@ function displays:ReviewedComparisonFacts(itemId, link)
     local key, statLink = rating:NormalizeLink(itemId, link)
     local data = BigBiSListData.stat_rank
     local facts = key and data and data.items[key] and rating:GetCatalog(data).items[key]
-    if facts and facts.level and facts.stats and next(facts.stats) and not facts.stats_unavailable
-        and not facts.has_random_stats and not rating:IsArmorMissing(facts)
-        and not facts.unreadable_effects and not next(facts.missing_effects or {}) then return facts end
-    if facts or not key or key ~= tostring(itemId) or not statLink then return end
+    if facts then
+        if facts.has_random_stats or next(facts.missing_effects or {}) then return end
+        local status
+        if rating:IsArmorMissing(facts) or facts.armor_type == "Shield" and not (facts.stats or {}).block_value
+            or facts.stats_unavailable or not facts.level or facts.unreadable_effects then
+            if not statLink or key ~= tostring(itemId) or not rating:GetCatalog(data).rollBuildMatches then return end
+            facts, status = rating:GetExactBaseFacts(itemId, link)
+            if status or not facts then return nil, status end
+        end
+        if facts.id == itemId and facts.level and next(facts.stats or {}) and not facts.stats_unavailable
+            and not facts.has_random_stats and not rating:IsArmorMissing(facts)
+            and (facts.armor_type ~= "Shield" or (facts.stats.block_value or 0) > 0)
+            and not facts.unreadable_effects and not next(facts.missing_effects or {}) then return facts end
+        return
+    end
+    if not key or key ~= tostring(itemId) or not statLink then return end
     local tier = BigBiSListData.runtime_indexes and BigBiSListData.runtime_indexes.raid
     local guides = tier and tier.guides
     local check = guides and guides.native and guides.native[key]
@@ -496,7 +508,8 @@ function displays:CompareItem(context, candidate, extraCopy, quantity, source, g
         context.displayComparisonRevision, context.displayComparisons = revision, {}
     end
     local exact = rating:GetOwnedCopyKey(candidate.entry.item_id, candidate.item_link) or candidate.item_link
-    local key = rating:SavedInputKey(exact, extraCopy, quantity)
+    local key = rating:SavedInputKey(exact, extraCopy, quantity,
+        addon:GetGearReferenceKey(addon:GetTooltipPlayerContext(),context.spec))
     local cached = context.displayComparisons[key]
     if cached and cached.facts == candidate.facts then return cached.result end
     -- The shared owned swap behind this path persists and can be resumed by

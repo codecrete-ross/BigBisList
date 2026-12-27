@@ -119,6 +119,19 @@ def actor_details(text, actors, zones, zone):
     return details
 
 
+def boss_group(text, zone):
+    """A group in the matched Source cell asserts a drop, never an NPC ID."""
+    if not zone or zone not in RAIDS + DUNGEONS:
+        return False
+    where = re.escape(zone)
+    several = r"(?:multiple|several|various)"
+    group = rf"{several} bosses"
+    return re.fullmatch(
+        rf"(?:(?:drops? from|dropped by|loot from) )?"
+        rf"(?:{several} {where} bosses|{group} (?:(?:(?:in|of|from) )?{where}|\({where}\))"
+        rf"|{where} *(?:[·:–-] *)?{group})\.?", text, re.I) is not None
+
+
 def cell(text, links):
     """Only call on the Source column of a matched Forever item. Never parse surrounding article links."""
     text = " ".join(text.split())
@@ -207,10 +220,16 @@ def cell(text, links):
         return [clean(method="pvp", rank=int(rank[1]) if rank else None, side=side)]
     if re.search(r"\btrash\b", text,re.I):
         return [clean(method="trash",zone=z,binding=boe) for z in zones or [None]]
+    if re.search(r"\b(?:multiple|several|various)\b.*\bbosses\b", text, re.I):
+        if boss_group(text, zone):
+            return [dict(method="drop", zone=zone, group="Multiple bosses")]
+        # Do not let a qualifier, ambiguous area or denial fall through to
+        # the generic named-drop pattern as a fictitious creature.
+        return [dict(method="area", zone=zone)] if zone else []
     plain = re.fullmatch(r"(?:drop(?:ped)? (?:by|from)|drops? from)\s+([A-Za-z.' -]{2,72})",text,re.I)
     if plain:
         return [dict(method="drop",name=plain[1])]
-    if re.search(r"\b(?:drop|several bosses)\b",text,re.I):
+    if re.search(r"\bdrop\b",text,re.I):
         return [clean(method="drop", zone=zone, binding=boe)]
     if zone:
         return [dict(method="area",zone=zone)]
@@ -400,6 +419,8 @@ def checked_assertions(catalog):
 
 def label(f):
     kind = f["method"]
+    if kind == "drop" and f.get("zone") and f.get("group"):
+        return f["zone"] + " · " + f["group"]
     parts = [LABELS[kind]]
     for field in ("profession","chain","name","zone","side","faction","standing","reward","binding","price"):
         if field in f and f[field] not in parts:
@@ -429,7 +450,7 @@ def missing(f):
         return "Quest step unconfirmed"
     if f["method"] == "crafted" and not f.get("entity"):
         return "Recipe unconfirmed"
-    if f["method"] == "drop" and not f.get("name") and not f.get("entity"):
+    if f["method"] == "drop" and not any(f.get(k) for k in ("name", "entity", "group")):
         return "Encounter unconfirmed"
     if f["method"] in ("pvp","reputation") and not f.get("entity"):
         return "Vendor unconfirmed"
@@ -597,7 +618,7 @@ def build(root, snapshot, catalog, tier, guides, records):
             historical = next(iter(sellers)) if len(sellers)==1 and not confirmed and kind=="vendor" else None
             paths.append(clean(verified=confirmed, new=is_raid and confirmed, method=kind,
                                price=f.get("price"),standing=f.get("standing"),reportedSeller=historical,
-                               encounter=f.get("name") or f.get("profession") or LABELS[f["method"]],
+                               encounter=f.get("name") or f.get("group") or f.get("profession") or LABELS[f["method"]],
                                activity=f.get("zone") or LABELS[f["method"]], reputation=f.get("faction"),
                                description=lines[-1], side=f.get("side"), wowhead=True))
         paths.sort(key=lambda p:not p["verified"])

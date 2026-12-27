@@ -576,6 +576,26 @@ ORDINARY_GRADE = re.compile(
     r"(?:alliance|horde)(?: only)?)", re.I)
 
 
+# The labels are publisher tabs, not synonyms for talent builds. Never
+# interpret an arbitrary grade, creature modifier or enchant as a build.
+RANKING_TABS = {
+    ("Wowhead", "Paladin/Retribution"): ("Unsealed Wrath", "Shockadin"),
+    ("Wowhead", "Hunter/Survival"): ("Full Melee", "Melee Weaving"),
+    **{("Wowhead", f"Mage/{spec}"): ("General DPS", "Target or Zone specific DPS")
+       for spec in ("Arcane", "Fire", "Frost")},
+}
+
+
+def ranking_tab(profile, publisher, claim):
+    if claim["kind"] != "ranked":
+        return None
+    tabs = RANKING_TABS.get((publisher, profile), ())
+    matched = [label for label in claim.get("conditions", []) if label in tabs]
+    if len(matched) > 1:
+        raise ValueError("Conflicting build tabs on one ranking")
+    return matched[0] if matched else None
+
+
 def compile_guides(evidence, root=ROOT):
     roster = sources(root)
     review = load_json(root / CANONICAL / "raid_progression.json")
@@ -639,7 +659,16 @@ def compile_guides(evidence, root=ROOT):
                 row.update(id=idx)
                 if (claim.get("outfit"), claim["positions"][0]) in alternatives:
                     row["choice"] = True
-                if claim["kind"] == "ranked" and any(not ORDINARY_GRADE.fullmatch(v) for v in claim.get("conditions", [])):
+                tab = ranking_tab(profile, publisher, claim)
+                if tab:
+                    row["build"] = tab
+                    # The first tab is the publisher's opening section. Keep
+                    # this order independent of each item's place in the list.
+                    builds = output.setdefault("builds", [])
+                    if tab not in builds:
+                        builds.append(tab)
+                if claim["kind"] == "ranked" and any(v != tab and not ORDINARY_GRADE.fullmatch(v)
+                                                     for v in claim.get("conditions", [])):
                     row["conditional"] = True
                 if reported:
                     row["reported"] = " · ".join(dict.fromkeys(reported))[:160]

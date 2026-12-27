@@ -57,6 +57,58 @@ class RaidReplay(unittest.TestCase):
         guide.ForeverGuidePerformanceTests.setUpClass()
         cls.lua = guide.ForeverGuidePerformanceTests.lua
 
+    def test_reviewed_live_phase_clock_and_open_session(self):
+        self.lua_run(r'''
+local H=dofile("tests/lua_ui_harness.lua")
+local ui=H.load("forever",false)
+local addon=BigBiSList
+-- UTC 2026-12-09 23:00, independently of the compiled timestamp.
+local opening=1796857200
+for _,region in ipairs({"US","EU","KR","TW"}) do
+    assert(addon:GetLivePhaseKey(opening-1,region)=="PR")
+    assert(addon:GetLivePhaseKey(opening,region)=="raid-1")
+    assert(addon:GetLivePhaseKey(opening+7*86400,region)=="raid-1")
+end
+assert(not addon:GetLivePhaseKey(opening,"XX"))
+local now,region=opening-1,"US"
+GetServerTime=function() return now end
+GetCurrentRegionName=function() return region end
+local timer
+C_Timer=C_Timer or {}
+C_Timer.NewTimer=function(delay,callback)
+    timer={delay=delay,fire=callback,Cancel=function(t) t.cancelled=true end}
+    return timer
+end
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin","Retribution","PR","By Slot")
+ui:CreatePhaseBar(CreateFrame("Frame",nil,UIParent))
+local function live(phase)
+    for name,button in pairs(ui.phaseButtons) do
+        assert((button.label:GetText():find("Live",1,true)~=nil)==(name==phase),name)
+    end
+end
+live("PR")
+assert(timer and timer.delay==1 and not timer.cancelled)
+now=opening
+timer.fire()
+live("raid-1")
+assert(ui:GetSelection().phase=="PR" and addon:GetAvailabilityPhaseIndex("PR")==2)
+addon:SetSelection("Paladin","Retribution","raid-1","By Slot")
+ui.phaseSelector:Refresh()
+live("raid-1")
+region="XX"
+ui.phaseSelector:Refresh()
+live(nil)
+region,now="EU",nil
+time=function() return opening+1 end
+ui.phaseSelector:Refresh()
+live(nil)
+assert(ui:GetSelection().phase=="raid-1")
+GetServerTime=function() error("clock unavailable") end
+ui.phaseSelector:Refresh()
+live(nil)
+''')
+
     def test_stale_phase_and_raid_restore(self):
         setup = guide.SETUP.split('local ui = H.load("forever", true)')[0]
         for phase, expected, tab in (("retired", "PR", "Enhance"), ("raid-1", "raid-1", "Enhance")):
