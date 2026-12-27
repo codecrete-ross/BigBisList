@@ -176,6 +176,7 @@ elseif arg[13] == 'saved-guide-phase' then
 end
 if savedPath then print(('saved_input_read_ms=%.3f lua_memory_kib=%.0f'):format((os.clock()-saveReadStarted)*1000,collectgarbage('count'))) end
 local original = saved and saved.character
+local transition = mode == 'history-change' and assert(original.guideComparisons)
 if mode=='gear' then equipment[1]=nil end
 if mode=='native' then
  local worn=equipment[10]
@@ -237,7 +238,7 @@ local loginAt
 for _,event in ipairs({'ADDON_LOADED','PLAYER_LOGIN','PLAYER_ENTERING_WORLD'}) do
  local before=os.clock()
  if event=='PLAYER_LOGIN' then loginAt=H.now end
- local reloading=mode=='reload' or mode=='recover'
+ local reloading=mode=='reload' or mode=='recover' or mode=='history-change'
  H.fireEvent(event,event=='ADDON_LOADED' and 'BigBiSList' or not reloading,reloading)
  if event=='ADDON_LOADED' and not original and not os.getenv('BBL_SESSION_KEEP_HISTORY') then
   addon:SetContentMode(endgame and 'endgame' or 'leveling')
@@ -1091,6 +1092,12 @@ elseif expectsMiss then
  else
   assert(inheritedHits==0 and scans>0,'Changed inputs reused an inherited page: '..inheritedHits)
  end
+elseif transition then
+ assert(inheritedHits==0 and char.guideComparisons~=transition and char.guideComparisons.generation~=transition.generation,
+     "A changed publication reused the archived history")
+ assert(next(transition.views) and next(char.guideComparisons.views) and pageReads>0,
+     "Transition did not exercise the stale and current pages")
+ print("changed_history_old_views=0 changed_history_new_views=ready")
 elseif mode=='recover' then
  assert((counters.comparisonRestored or 0)>0,'An interrupted session restored no completed comparisons')
 end

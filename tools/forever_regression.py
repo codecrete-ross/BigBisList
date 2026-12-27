@@ -2379,6 +2379,11 @@ def review_guide_load_order(runtime, order, coverage, edges):
     assigned = re.fullmatch(rb'BigBiSListData\.guide_index\.generation="([0-9a-f]{64})"', writer_end)
     tested = re.fullmatch(rb'if BigBiSListData\.guide_index and BigBiSListData\.guide_index\.generation == "([0-9a-f]{64})" then',
                          reader_start)
+    # Older immutable packages guarded the entire second chunk. Larger
+    # ranks now return on mismatch before any class data can be assigned.
+    early = re.fullmatch(rb'if not BigBiSListData\.guide_index or BigBiSListData\.guide_index\.generation ~= "([0-9a-f]{64})" then return end',
+                         reader_start)
+    tested = early or tested
     if (data_start != b"BigBiSListData = {" or not writer_start.startswith(b"BigBiSListData.guide_index = {version=")
             or not assigned or not tested or assigned[1] != tested[1]):
         return {}, {**result, "pending": "The constructor and rank guard do not establish the same literal generation"}
@@ -2408,6 +2413,10 @@ def review_guide_load_order(runtime, order, coverage, edges):
     guard = ("BBLSTATEMENT", "GETGLOBAL", "GETTABLE", "TEST", "JMP", "GETGLOBAL", "GETTABLE", "GETTABLE", "EQ", "JMP")
     successors = ((1, -1), (2, -1), (3, -1), (5, end), (end, -1),
                   (6, -1), (7, -1), (8, -1), (10, end), (end, -1))
+    if early:
+        guard += ("BBLSTATEMENT", "RETURN")
+        successors = ((1, -1), (2, -1), (3, -1), (5, 10), (10, -1),
+                      (6, -1), (7, -1), (8, -1), (10, 12), (12, -1), (11, -1), (-1, -1))
     if (body[end] != ("RETURN", -1, -1)
             or tuple(body.get(pc) for pc in range(len(guard))) != tuple(
                 (opcode, *following) for opcode, following in zip(guard, successors, strict=True))):
@@ -2418,11 +2427,12 @@ def review_guide_load_order(runtime, order, coverage, edges):
     for pc, opcode in ((3, "TEST"), (8, "EQ")):
         site = (reader, 1, pc, 2, opcode, -1)
         hits = coverage.get(site)
-        if hits is None or hits & 2:
+        excluded = 0 if early and opcode == "EQ" else 1
+        if hits is None or hits & (1 << excluded):
             raise ValueError(f"Contradictory Guide generation guard witness at {reader}:2 pc {pc}")
-        if hits & 1:
-            proofs[site] = 1, reason
-            result["branches"].append({"line": 2, "pc": pc, "kind": opcode, "excluded": 1, "proof": reason})
+        if hits & (1 << (1 - excluded)):
+            proofs[site] = excluded, reason
+            result["branches"].append({"line": 2, "pc": pc, "kind": opcode, "excluded": excluded, "proof": reason})
     result["writer"] = {"line": writer_sites[0][3], "pc": write, "generation": assigned[1].decode("ascii")}
     return proofs, result
 
@@ -9344,6 +9354,42 @@ def inherited_prepared_seed(case, name, inputs, captured_inputs, field):
     return seed, provenance
 
 
+# These are the original sources of the two sealed format-11 fixtures.
+# A new candidate publication must never change this table.
+ARCHIVE_WRITERS = {
+    "71309": "817839b41c70b2a0cd31d588b50abdc89733219b",
+    "71346": "25fcd6f9e22a30ffc3ae629af90e4760759cf16c",
+}
+
+
+def verify_replay_writer(out, name, lua, seed, provenance, previous):
+    writer = ARCHIVE_WRITERS.get(previous)
+    if not writer or provenance.get("commit", writer) != writer or digest(seed) != provenance["seed"]:
+        raise ValueError("Unrecognized historical writer or altered prepared seed")
+    driver = ROOT / "tests/replay_forever_history_writer.lua"
+    # The checked-out candidate, previously installed runtime and archived
+    # writer may all have different catalogs. Load the writer's own TOC.
+    with tempfile.TemporaryDirectory(dir=out) as staging:
+        root = Path(staging)
+        toc = git("cat-file", "blob", f"{writer}:{TOC}")
+        (root / TOC).write_bytes(toc)
+        for line in toc.decode("utf-8-sig").splitlines():
+            member = PurePosixPath(line.strip().replace("\\", "/"))
+            if member.suffix != ".lua":
+                continue
+            if member.is_absolute() or ".." in member.parts or ":" in str(member):
+                raise ValueError("Invalid historical runtime member")
+            target = root / member
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(git("cat-file", "blob", f"{writer}:{member}"))
+        proof = {"writer": writer, "client_build": previous, "driver": digest(driver),
+                 "harness": digest(ROOT / "tests/lua_ui_harness.lua"), "seed": provenance["seed"]}
+        record, log = run_once(out, name+"-writer", [lua, driver, root, seed, previous], proof)
+    if record["exit"] or f"validated\t{previous}\t11\t" not in log.read_text(encoding="utf-8"):
+        raise ValueError("The original writer did not recognize the archived generation")
+    return {**proof, "output": record["output"]}
+
+
 def repopulated_fixture(out, lua, runtime, inputs, seed, provenance, build):
     """Retain the verified historical oracle across the one-time format reset."""
     driver = ROOT / "tests/replay_forever_repopulate.lua"
@@ -9351,11 +9397,29 @@ def repopulated_fixture(out, lua, runtime, inputs, seed, provenance, build):
     target = out / (name + ".lua")
     key = {**inputs, "archive_source": provenance, "fixture_driver": digest(driver), "replay_build": build}
     previous = provenance.get("source_client", {}).get("build", build).rsplit(".", 1)[-1]
+    key["verified_writer"] = verify_replay_writer(out, name, lua, seed, provenance, previous)
     receipt, log = run_once(out, name, [lua, driver, runtime, seed, target, build, previous], key, files=(target,))
     if receipt["exit"] or "legacy reset and fixture repopulation passed" not in log.read_text(encoding="utf-8"):
         raise ValueError(f"Failed to repopulate the verified {seed.name} replay fixture")
+    disposition = log.read_text(encoding="utf-8").strip().split()[-1]
+    if disposition not in {"different-generation", "matching-generation"}:
+        raise ValueError("Missing importer disposition")
     return target, {**provenance, "repopulated": digest(target), "fixture_driver": digest(driver),
-                    "reset_log": receipt["output"]}
+                    "reset_log": receipt["output"], "generation": disposition, "verified_writer": key["verified_writer"]}
+
+
+def exercise_history_change(out, name, lua, driver, package, seed, build, key, env):
+    """Rebuild changed inputs in an observed process before testing a warm read."""
+    target = out / (name + "-updated.lua")
+    ledger = out / (name + "-transition.csv")
+    receipt, log = run_once(out, name + "-transition",
+                            [lua, driver, "60", "By Slot", seed, target, ledger, "180",
+                             build, "-", "default", "history-change", package],
+                            {**key, "prior": digest(seed)}, extra_env=env, files=(target, ledger))
+    if receipt["exit"] or "changed_history_old_views=0 changed_history_new_views=ready" not in log.read_text(encoding="utf-8"):
+        raise ValueError(f"Archived transition did not reject and rebuild the old views in {name}")
+    return target, {"transition": receipt["output"], "transition_ledger": digest(ledger),
+                    "transition_log": str(log), "updated": digest(target)}
 
 
 def captured_preparation(out, lua, runtime, inputs, capture, spec, suffix):
@@ -9377,6 +9441,9 @@ def captured_preparation(out, lua, runtime, inputs, capture, spec, suffix):
     if installed:
         seed, provenance = repopulated_fixture(out, lua, runtime, inputs, *installed, build_number)
         evidence["prepared_baseline"] = provenance
+        if provenance["generation"] == "different-generation":
+            seed, transition = exercise_history_change(out, spec.lower(), lua, driver, runtime, seed, build_number, evidence, env)
+            evidence["history_change"] = transition
     return seed_result, seed, case, common, env, evidence
 
 
@@ -9659,6 +9726,11 @@ def inherited_viewport_performance(out, lua, runtime, inputs):
         if prepared:
             key["prepared_baseline"] = prepared
             evidence["installed_prepared_baseline" if role == "installed" else "prepared_baseline"] = prepared
+            if prepared["generation"] == "different-generation":
+                seed, change = exercise_history_change(out, "inherited-" + role, lua, driver, package, seed,
+                                                       numeric_build, key, env)
+                key["history_change"] = change
+                evidence[role + "_history_change"] = change
         result, log = run_once(out, f"inherited-{role}",
                                [lua, driver, "60", "By Slot", seed, "-", ledger, "180",
                                 numeric_build, "-", "default", "reload", package], key,
@@ -10643,6 +10715,12 @@ def host_controls(out, lua, runtime, inputs, saved_capture, *, exhaustive=True):
             connected_seed, baseline = (repopulated_fixture(
                 out, lua, runtime, inputs, *installed, inputs["client"]["build"].rsplit(".", 1)[1])
                 if installed else (band_seed, None))
+            if baseline and baseline["generation"] == "different-generation":
+                # repopulated_fixture already observed the old writer being
+                # rejected. The matched positive control needs the actual new
+                # writer produced by the preceding connected replay.
+                connected_seed = band_seed
+                baseline = {**baseline, "warm_control": digest(band_seed)}
             connected_out = out / "storage-settings-workspaces"
             connected_out.mkdir(exist_ok=True)
             connected_states = [f"{pane}{flags:03b}" for pane in "LGCWSTUVlgcwstuv" for flags in range(8)]
@@ -11250,8 +11328,12 @@ def adaptive_performance(out, lua, runtime, inputs, capture):
             installed = inherited_prepared_seed(f"{host}-open-60-cold-candidate", seed.name, inputs, hashes, "capture")
             baseline = None
             if installed:
-                seed, baseline = repopulated_fixture(
+                imported, baseline = repopulated_fixture(
                     out, lua, runtime, inputs, *installed, inputs["client"]["build"].rsplit(".", 1)[1])
+                if baseline["generation"] == "matching-generation":
+                    seed = imported
+                else:
+                    baseline = {**baseline, "warm_control": digest(seed)}
             case_env = {**env, **capture_env, "BBL_HOVER_HOST": host, "BBL_HOVER_WINDOW": "closed",
                         "BBL_ADAPTIVE_CASE": "partial-viewport", "BBL_HOVER_CONTROL": "adaptive-band",
                         "BBL_HOVER_CACHE": "cold", "BBL_ADAPTIVE_VIEWPORT_REPORT_ONLY": "1"}

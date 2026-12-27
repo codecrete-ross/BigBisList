@@ -30,36 +30,18 @@ local function up(fn, wanted)
 end
 local share = up(rating.CompareOnce, "sharedValue")
 local storage = up(share, "storage")
-local identity = old.generation
-local inherited = arg[5] == "71309" and arg[4] == "71309"
-if arg[5] and (arg[5] ~= arg[4] or inherited) then
-    -- The original must validate under its own contract first. Build a new
-    -- test history for the same character without touching the source file.
-    assert(inherited or (arg[5] == "71346" and (arg[4] == "71427" or arg[4] == "71619")))
-    local size, guid = identity:match(";number:8=(%d+):([^}]+)}$")
-    assert(guid and #guid == tonumber(size))
-    UnitGUID = function() return guid end
-    local generation = up(up(rating.GetSavedPreparedPage, "savedCache"), "generation")
-    local getBuild = GetBuildInfo
-    GetBuildInfo = function() return "1.60.1", arg[5], nil, 16001 end
-    local published = BigBiSListData.published_gear
-    local current = published.signature
-    -- Both sealed writers predate the two Ironfeather route corrections.
-    assert(current == "b073df148ac415a4ec1c6eaf75b3959e793f9c3c0ef810a8b227512336a0a5ab"
-        or current == "2855d5a6c399e1d9198193f872e88636ab029cee20bca7f27731275d920cff2d"
-        -- Dec 25 changed Holy Two Hand and Discipline Legs only. The sealed
-        -- Protection and Retribution profiles, situations and sets match.
-        -- This is a fixture import, never a live comparison migration.
-        or (current == "6a72014b208b6486337a9f4f552d97a8332fc72fa019dee45d4920b2a75c2405"
-            and published.comparison_signature == "8c062645ac657846bdc410d0ca88917c9b2ab62c6d11ecf380949b7cf6bc7b0f"),
-        "Review the historical fixture against the new publication")
-    published.signature = "e9e4716ca49a1c7fd9e5fbbd55e1e40a92334693f4b5d07658fc28e1983d2b8a"
-    assert(generation() == identity, "Unrecognized historical replay generation")
-    published.signature = current
-    GetBuildInfo = getBuild
-    identity = assert(generation())
-    assert(identity ~= old.generation)
-end
+-- Validate identity with the actual writer first, in a separate process.
+-- This conversion only changes the representation of shared dictionaries.
+-- Keep the complete source generation, including its original publication,
+-- unchanged even when the destination would discard all of its numbers.
+local identity = assert(old.generation)
+local size, guid = identity:match(";number:8=(%d+):([^}]+)}$")
+assert(guid and #guid == tonumber(size))
+UnitGUID = function() return guid end
+local generation = up(up(rating.GetSavedPreparedPage, "savedCache"), "generation")
+local destination = assert(generation())
+local sourceBuild = assert(identity:match(";number:7=5:(%d+);number:8="))
+assert(sourceBuild == arg[5], "Wrong archived replay build")
 local root = {version=12, generation=identity, bytes=0, views=old.views, comparisons={},
     comparisonHistory=old.comparisonHistory}
 db.guideComparisons = root
@@ -113,4 +95,18 @@ end
 out:write("return ")
 emit(fixture)
 assert(out:close())
-print("legacy reset and fixture repopulation passed",count)
+assert(root.generation == identity)
+if destination ~= identity then
+    -- Exercise the reader on an actual changed writer. Never give the
+    -- converted records a current key or count an invalidation as reuse.
+    local import = up(rating.GetSavedPreparedPage, "savedCache")
+    assert(import("views"))
+    local accepted = db.guideComparisons
+    assert(accepted.generation == destination and accepted ~= root
+        and not next(accepted.views) and not next(accepted.comparisons),
+        "Unproven archived dependencies were silently reused")
+    assert(root.generation == identity and next(root.views) and next(root.comparisons))
+    print("history transition rejected stale input")
+end
+print("legacy reset and fixture repopulation passed",count,
+    destination == identity and "matching-generation" or "different-generation")
