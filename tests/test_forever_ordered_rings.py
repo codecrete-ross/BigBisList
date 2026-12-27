@@ -9,8 +9,31 @@ from tests.test_forever_tooltips import FIXTURE
 from tools.project import ADDON_DIR
 
 
+WRITER = 'dofile("tests/fixtures/forever_ordered_ring_writer.lua")'
+
+# Publication and comparison fingerprints from the vintage writer and the
+# Dec 27 recommendation refresh. Never relabel the saved record itself.
+VINTAGE = (
+    "2855d5a6c399e1d9198193f872e88636ab029cee20bca7f27731275d920cff2d",
+    "52db78698cb63a714074ae9f55bc9ddf6629bac880c8bb93860c6ddb8ed418e2",
+)
+REFRESH = (
+    "6a72014b208b6486337a9f4f552d97a8332fc72fa019dee45d4920b2a75c2405",
+    "8c062645ac657846bdc410d0ca88917c9b2ab62c6d11ecf380949b7cf6bc7b0f",
+)
+
 # Keep the synthetic one-stat fixture but load the real persistence codec.
 PROFILE = FIXTURE.replace('H.load("forever", fullCatalog)', 'H.load("forever", true)') + r'''
+if publication then
+    local page = BigBiSListData.published_gear
+    -- Leave the matching package untouched. Only the other side of the
+    -- historical transition needs a simulated publication identity.
+    if page.signature == publication then
+        assert(page.comparison_signature == numerical)
+    else
+        page.signature, page.comparison_signature = publication, numerical
+    end
+end
 GetBuildInfo = function() return "1.60.1", "71619" end
 gear(900014, "Fixed", "Head", 0)
 weights.stamina, weights.haste_percent = nil, 1
@@ -129,9 +152,18 @@ class OrderedRingTests(unittest.TestCase):
         if not cls.lua:
             raise RuntimeError("Lua 5.1 is required")
 
-    def session(self, mode, body, save=None, held=False, vacant=False, corrected_slot=False):
+    def session(self, mode, body, save=None, held=False, vacant=False, corrected_slot=False, publication=None):
         restore = 'addon:GetCharacterDB().guideComparisons=' + save + '\n' if save else ''
         flags = f'local heldCopy, vacant = {str(held).lower()}, {str(vacant).lower()}\n'
+        if publication:
+            flags += 'local publication, numerical = "%s", "%s"\n' % publication
+        if publication == REFRESH:
+            body = 'function rating:LegacyRingSafe() error("stale generation reached ring repair") end\n' + body
+            if save == WRITER:
+                body = "local stale = addon:GetCharacterDB().guideComparisons\n" + body + """
+local fresh = addon:GetCharacterDB().guideComparisons
+assert(fresh and fresh ~= stale and fresh.publication == publication and fresh.comparisonSignature == numerical)
+"""
         if corrected_slot:
             flags += "local correctedSlot = true\n"
         script = flags + f'local mode="{mode}"\n' + PROFILE + restore + body + '\nassert(#H.errors == 0)\n' + SERIALIZE
@@ -141,7 +173,6 @@ class OrderedRingTests(unittest.TestCase):
         return process.stdout
 
     def test_old_result_is_repaired_before_first_return_and_reused_after_relog(self):
-        old = 'dofile("tests/fixtures/forever_ordered_ring_writer.lua")'
         self.session('rating', CORRECT + 'assert(calls > 0 and reason == "new")')
         interrupted = self.session('rating', r'''
 local originalProof = rating.LegacyRingSafe
@@ -152,9 +183,12 @@ end
 function rating:LegacyRingSafe(...) coroutine.yield("checking"); return originalProof(self, ...) end
 local ok, state = coroutine.resume(worker)
 assert(ok and state == "checking" and calls == 0, tostring(state))
-''', old)
-        repaired = self.session('rating', CORRECT + 'assert(calls > 0 and reason == "ringOrder")', interrupted)
-        self.session('rating', CORRECT + 'assert(calls == 0 and not reason)', repaired)
+''', WRITER, publication=VINTAGE)
+        for pair, save, miss in ((VINTAGE, interrupted, "ringOrder"), (REFRESH, WRITER, "new")):
+            with self.subTest(miss=miss):
+                repaired = self.session('rating', CORRECT + f'assert(calls > 0 and reason == "{miss}", tostring(reason))',
+                                        save, publication=pair)
+                self.session('rating', CORRECT + 'assert(calls == 0 and not reason)', repaired, publication=pair)
 
     def test_unaffected_numeric_histories_retain_their_original_answer(self):
         for mode in ('integer', 'fixed'):
@@ -167,25 +201,58 @@ assert(result.definition.key == "Finger0" and calls == 0 and not reason)
 ''', old)
 
     def test_old_swap_is_rejected_before_first_native_paint(self):
-        self.session('rating', r'''
+        paint_check = r'''
 addon:SetContentMode("leveling")
 addon:SetSelection("Paladin", "Protection", "LEVELING", "By Slot")
 addon:RefreshTooltipPlayerContext()
 local compareItem, widgets = rating.CompareTooltipItem, addon.Widgets
-local paint, selected, count = widgets.SetTooltipSection, nil, 0
+local paint, render = widgets.SetTooltipSection, widgets.AddPurposeRows
+local compared, sections, count = {}, {}, 0
+local once, reads = rating.CompareOnce, 0
+function rating:CompareOnce(profile, candidate, link, question, held, compute, ...)
+    if profile.spec == "Protection" and candidate.id == 900003 then
+        reads = reads + 1
+        if not expectedMiss then compute = function() error("recomputed the saved ring swap") end end
+    end
+    return once(self, profile, candidate, link, question, held, compute, ...)
+end
 function rating:CompareTooltipItem(profile, ...)
     local result = compareItem(self, profile, ...)
     if profile.spec == "Protection" then
         assert(result.definition.key == "Finger1" and result.replacements[1].facts.id == 900001)
-        selected = result.definition.key
+        assert(string.format("%.17g", result.delta) == "0.30000000000000004")
+        compared[result] = {miss=reason}
     end
     return result
 end
-function widgets:SetTooltipSection(tooltip, ...)
-    local result = paint(self, tooltip, ...)
-    if tooltip == GameTooltip and text(tooltip):find("Damage upgrade", 1, true) then
-        if count == 0 then assert(reason == "ringOrder") end
-        assert(selected == "Finger1")
+function widgets:AddPurposeRows(presentation, swap, ...)
+    -- Bind the swap to this specific section, not the most recent calculation.
+    if compared[swap] then
+        -- Fault controls corrupt only the presentation after a correct return.
+        -- Both deltas round to the same visible +0.3.
+        if fault and count == 0 then
+            local stale = setmetatable({}, {__index=swap})
+            if fault == "placement" then stale.definition = {key="Finger0"}
+            else stale.delta = 0.29999999999999993 end
+            compared[stale], swap = compared[swap], stale
+        end
+        sections[presentation.lines] = swap
+    end
+    return render(self, presentation, swap, ...)
+end
+function widgets:SetTooltipSection(tooltip, lines, ...)
+    local result = paint(self, tooltip, lines, ...)
+    if tooltip ~= GameTooltip then return result end
+    local swap = sections[lines]
+    local visible = text(tooltip)
+    if swap or visible:find("Damage upgrade", 1, true) or visible:find(" points", 1, true) then
+        assert(swap and compared[swap], "unbound ring paint")
+        assert(swap.definition.key == "Finger1" and #swap.replacements == 1
+            and swap.replacements[1].facts.id == 900001, "stale ring placement at paint")
+        assert(string.format("%.17g", swap.delta) == "0.30000000000000004", "stale ring delta at paint")
+        local check = compared[swap]
+        assert(check.miss == expectedMiss, tostring(check.miss))
+        includes(tooltip, "Damage upgrade")
         includes(tooltip, "Native enchant")
         includes(tooltip, "+0.3 points")
         count = count + 1
@@ -194,8 +261,18 @@ function widgets:SetTooltipSection(tooltip, ...)
 end
 showNative(GameTooltip, "item:900003")
 H.settle()
-assert(count > 0)
-''', 'dofile("tests/fixtures/forever_ordered_ring_writer.lua")')
+assert(#H.errors == 0, table.concat(H.errors, " "))
+assert(count > 0 and reads > 0)
+rating:FlushCompletedComparisons()
+'''
+        for pair, miss in ((VINTAGE, "ringOrder"), (REFRESH, "new")):
+            with self.subTest(miss=miss):
+                first = f'local expectedMiss = "{miss}"\n' + paint_check
+                repaired = self.session('rating', first, WRITER, publication=pair)
+                self.session('rating', 'local expectedMiss = nil\n' + paint_check, repaired, publication=pair)
+                for fault in ("placement", "delta"):
+                    with self.subTest(fault=fault), self.assertRaisesRegex(AssertionError, f"stale ring {fault} at paint"):
+                        self.session('rating', f'local fault = "{fault}"\n' + first, WRITER, publication=pair)
 
     def test_derived_pages_advice_and_confirmed_absences(self):
         for mode, held, vacant in (('rating', False, False), ('rating', True, False),
