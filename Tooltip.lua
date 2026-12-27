@@ -1137,7 +1137,7 @@ local function publishHover(addon, tooltip, state, settings, immediate, checkpoi
     end
 end
 
-local function enablePrimaryExpansion(addon, tooltip, state, settings, first, mode, current, offer, mark, info, data)
+local function enablePrimaryExpansion(addon, tooltip, state, settings, first, source, current, info, data)
     if not settings.showAllOnAlt or first.waiting or not first.rows[1] or not first.rows[1].activeSpec then return end
     -- The producer will append the other specs to this block.
     -- Keep just the finished row, and format it only on demand.
@@ -1146,15 +1146,16 @@ local function enablePrimaryExpansion(addon, tooltip, state, settings, first, mo
     local row = {}
     for key, value in pairs(first.rows[1]) do row[key] = value end
     selection.rows = {row}
+    source.primaryMode = state.normalAdvice
     state.expandPrimary = function()
         if state.primaryJob or not current() or not tooltipStillMatches(tooltip, state) then return end
         local function eligible()
-            return state.normalAdvice == mode and not state.settled and current()
+            return state.normalAdvice == source.primaryMode and not state.settled and current()
                 and tooltipExpanded(addon, settings) and tooltipStillMatches(tooltip, state)
         end
         local job = addon.Widgets:QueueTooltipWork(function(step)
             step()
-            local detail = {offer = offer, mark = mark, expanded = true, compared = true, statBlock = selection}
+            local detail = {offer = source.offer, mark = source.mark, expanded = true, compared = true, statBlock = selection}
             local view = prepareItemTooltip(addon, tooltip, state.itemId, state.link, state.owner, info, settings, data, detail)
             local advice = capturePresentation(addon, view, settings, step)
             step()
@@ -1324,6 +1325,11 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     local changed = revision ~= state.revision or ownership ~= state.ownership or player ~= state.player
         or state.input ~= input or state.offer ~= offer or state.mark ~= mark
         or state.updating ~= not not ui.ownershipUpdating or state.unverifiedBank ~= unverifiedBank
+    -- A badge can bind its offer while the selected row is still painting.
+    -- Cancel the old job as usual, then let the new offer produce its own
+    -- selected row before the other specs, even if compact advice was visible.
+    local interrupted = (state.primaryJob or state.expandPrimary) and (state.bag or state.managedBinding)
+        and (state.offer ~= offer or state.mark ~= mark)
     local deferred = rehover and not changed and state.deferredOnHide
     state.deferredOnHide = nil
     if changed then
@@ -1474,7 +1480,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     local function prepare(checkpoint, block)
         source.rawMatches = nil
         if not block and not warm and not state.defenseRecovering
-            and (not oldNormal or not sameGearInputs or returning) then
+            and (not oldNormal or not sameGearInputs or returning or interrupted) then
             source.firstSpec = function(first)
                 if returning and (first.waiting or next(first.pending) or not first.rows[1].activeSpec) then return end
                 checkpoint()
@@ -1488,8 +1494,8 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
                 if expanded then source.rawMatches = primary.rawMatches end
                 local mode = capturePresentation(addon, prepared, settings, checkpoint)
                 local compact
-                if returning and expanded then
-                    -- Releasing Alt must not bring back the obsolete notice.
+                if (returning or interrupted) and expanded then
+                    -- Releasing Alt needs the new offer or recovered facts too.
                     local summary = {offer = offer, mark = mark, expanded = false, compared = true,
                         statBlock = first, preview = true}
                     checkpoint()
@@ -1499,12 +1505,12 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
                 end
                 checkpoint()
                 if not current() then return end
-                if returning then state.normalAdvice, state.expandedAdvice = compact, nil end
+                if returning or interrupted then state.normalAdvice, state.expandedAdvice = compact, nil end
                 if expanded then
                     state.expandedAdvice = mode
                 else
                     state.normalAdvice = mode
-                    enablePrimaryExpansion(addon, tooltip, state, settings, first, mode, current, offer, mark, info, data)
+                    enablePrimaryExpansion(addon, tooltip, state, settings, first, source, current, info, data)
                 end
                 publishHover(addon, tooltip, state, settings, false, checkpoint)
             end
@@ -1532,6 +1538,9 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
         checkpoint()
         local normalAdvice = capturePresentation(addon, normal, settings, checkpoint)
         if not tooltipExpanded(addon, settings) and current() and tooltipStillMatches(tooltip, state) then
+            -- Only this producer's completed compact rows can supersede
+            -- its preview without losing the on-demand selected explanation.
+            if source.primaryMode then source.primaryMode = normalAdvice end
             state.normalAdvice = normalAdvice
             publishHover(addon, tooltip, state, settings, false, checkpoint)
         end

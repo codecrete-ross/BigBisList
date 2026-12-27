@@ -140,19 +140,37 @@ includes(tip, "Retribution")
 ''')
 
     def test_later_alt_uses_completed_primary_while_second_spec_is_parked(self):
+        self.check_parked_secondary(explanation=False)
+
+    def test_alt_during_secondary_explanation_uses_the_completed_primary(self):
+        self.check_parked_secondary(explanation=True)
+
+    def check_parked_secondary(self, *, explanation):
+        setup = FIXTURE + f"\nlocal parkExplanation = {str(explanation).lower()}\n"
         self.replay(r'''
 H.equipped[11], H.equipped[12] = 900001, 900002
 addon:GetAccountDB().profile.tooltips.compact = true
 addon:GetCharacterDB().tooltipTalentSpecs[2] = "Retribution"
 addon:RefreshTooltipPlayerContext()
 ui:GetOwnedSnapshot()
+
 local compare, primary, waiting, parked = rating.CompareTooltipItem, 0, true
+local secondary
 function rating:CompareTooltipItem(context, ...)
-    if context.spec == "Protection" then primary = primary + 1
-    else
+    if not parkExplanation and context.spec ~= "Protection" then
         while waiting do parked = true; coroutine.yield() end
     end
-    return compare(self, context, ...)
+    local result = compare(self, context, ...)
+    if context.spec == "Protection" then primary = primary + 1
+    else secondary = result end
+    return result
+end
+local explain = rating.GetSwapExplanation
+function rating:GetSwapExplanation(result, readyOnly)
+    if parkExplanation and secondary and result == secondary and not readyOnly then
+        while waiting do parked = true; coroutine.yield() end
+    end
+    return explain(self, result, readyOnly)
 end
 local function frames(n)
     for i = 1, n do H.now = H.now + 1/20; H.tick() end
@@ -166,6 +184,7 @@ showNative(tip, "item:900003")
 frames(5)
 assert(parked and primary == 1)
 includes(tip, "Protection")
+if parkExplanation then includes(tip, "Retribution") end
 excludes(tip, "Blood Ritual Ring")
 alt(true)
 frames(10)
@@ -181,6 +200,64 @@ H.settle()
 includes(tip, "Retribution")
 includes(tip, "Blood Ritual Ring")
 oneSection(tip)
+assert(primary == 1)
+''', setup=setup)
+
+    def test_storage_offer_rebind_before_alt_paint_restarts_the_selected_row(self):
+        self.replay(r'''
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
+    GetContainerItemID = function() return 900003 end,
+    GetContainerItemLink = function() return "item:900003" end,
+}
+H.equipped[11], H.equipped[12] = 900001, 900002
+addon:GetAccountDB().profile.tooltips.compact = true
+addon:GetCharacterDB().tooltipTalentSpecs[2] = "Retribution"
+addon:RefreshTooltipPlayerContext()
+ui:GetOwnedSnapshot()
+local compare, primary, waiting = rating.CompareTooltipItem, 0, true
+function rating:CompareTooltipItem(context, ...)
+    if context.spec == "Protection" then primary = primary + 1
+    else while waiting do coroutine.yield() end end
+    return compare(self, context, ...)
+end
+local paint, blocked = addon.Widgets.PaintTooltipSection
+function addon.Widgets:PaintTooltipSection(tip, lines, signature, expanded, ...)
+    if expanded and not blocked then
+        blocked = true
+        while waiting do coroutine.yield() end
+    end
+    return paint(self, tip, lines, signature, expanded, ...)
+end
+local function frames(n)
+    for i = 1, n do H.now = H.now + 1/20; H.tick() end
+end
+local tip = GameTooltip
+showNative(tip, "item:900003", "GetBagItem", {0, 1})
+frames(5)
+includes(tip, "Damage best owned")
+H.modifiers.alt = true
+H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 1)
+frames(2)
+assert(blocked and primary == 1)
+excludes(tip, "Blood Ritual Ring")
+-- The badge resolves between preparing and painting the selected row.
+local offer = {owned=true, kind="bags", sourceId="0:1", itemId=900003, link="item:900003"}
+function addon.AcquisitionHighlights:GetTooltipOffer() return offer end
+addon:ScheduleItemTooltipRefresh(900003)
+frames(8)
+assert(tip.__bigBisListState.offer == offer and not tip.__bigBisListState.settled)
+includes(tip, "Blood Ritual Ring")
+assert(primary == 1)
+H.modifiers.alt = false
+H.fireEvent("MODIFIER_STATE_CHANGED", "LALT", 0)
+frames(3)
+includes(tip, "Damage best owned")
+excludes(tip, "Blood Ritual Ring")
+waiting = false
+H.settle()
+oneSection(tip)
+includes(tip, "Retribution")
 assert(primary == 1)
 ''')
 
