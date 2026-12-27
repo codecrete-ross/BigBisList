@@ -6898,6 +6898,13 @@ function UI:GetDensityMetrics()
 end
 
 function UI:HandleEntityGesture(data, mode, buttonName, owner, destination)
+    if BigBiSList.isForever then
+        return self:RunTimed("item gesture", self.ApplyEntityGesture, self, data, mode, buttonName, owner, destination)
+    end
+    return self:ApplyEntityGesture(data, mode, buttonName, owner, destination)
+end
+
+function UI:ApplyEntityGesture(data, mode, buttonName, owner, destination)
     if not data then return end
     local id = data.entity_id or data.spell_id or data.item_id
     local link = data.item_link
@@ -12378,6 +12385,13 @@ function UI:AcquireDetailsWidget(kind, parent, createWidget)
     return frame
 end
 
+function UI:GetDetailsBodyWidth(parent)
+    -- RefreshDetails sets this exact width on the scroll child. Reuse it
+    -- only within that render. A new request measures the viewport again.
+    local request = parent == self.detailsContent and self.pendingDetailsRequest
+    return request and request.width or parent:GetWidth() or DETAILS_WIDTH
+end
+
 function UI:CreateDetailsTitle(parent, text, r, g, b)
     local frame = self:AcquireDetailsWidget("title", parent, function(widgetParent)
         local created = CreateFrame("Frame", nil, widgetParent)
@@ -12392,12 +12406,13 @@ function UI:CreateDetailsTitle(parent, text, r, g, b)
     frame:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
 
     local label = frame.label
-    label:SetWidth(math.max(120, (parent:GetWidth() or DETAILS_WIDTH) - 16))
+    label:SetWidth(math.max(120, self:GetDetailsBodyWidth(parent) - 16))
     label:SetText(text or "")
     label:SetTextColor(r or 0.9, g or 0.9, b or 0.9, 1)
 
-    frame:SetHeight(math.max(24, label:GetStringHeight() or 16))
-    frame.contentHeight = frame:GetHeight() + 8
+    local height = math.max(24, label:GetStringHeight() or 16)
+    frame:SetHeight(height)
+    frame.contentHeight = height + 8
     return frame
 end
 
@@ -12420,7 +12435,7 @@ function UI:CreateDetailsText(parent, anchor, titleText, bodyText, bodyR, bodyG,
     block:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
     block:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
 
-    local width = math.max(120, (parent:GetWidth() or DETAILS_WIDTH) - 16)
+    local width = math.max(120, self:GetDetailsBodyWidth(parent) - 16)
     local title = block.title
     title:SetWidth(width)
     title:SetText(titleText)
@@ -12432,8 +12447,9 @@ function UI:CreateDetailsText(parent, anchor, titleText, bodyText, bodyR, bodyG,
 
     local titleHeight = math.max(13, title:GetStringHeight() or 13)
     local bodyHeight = math.max(13, body:GetStringHeight() or 13)
-    block:SetHeight(titleHeight + 5 + bodyHeight)
-    block.contentHeight = block:GetHeight() + 12
+    local height = titleHeight + 5 + bodyHeight
+    block:SetHeight(height)
+    block.contentHeight = height + 12
     return block
 end
 
@@ -12488,7 +12504,7 @@ function UI:CreateDetailsCollapsibleText(parent, anchor, sectionKey, titleText, 
     block:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
     block:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
 
-    local width = math.max(120, (parent:GetWidth() or DETAILS_WIDTH) - 16)
+    local width = math.max(120, self:GetDetailsBodyWidth(parent) - 16)
     local count = tonumber(entryCount) or 0
     for _, label in ipairs(block.matrixLabels or {}) do label:Hide() end
     for _, mark in pairs(block.matrixMarks or {}) do mark:Hide() end
@@ -12501,16 +12517,15 @@ function UI:CreateDetailsCollapsibleText(parent, anchor, sectionKey, titleText, 
     block.body:SetWidth(width - 18)
     block.body:SetText(bodyText or "")
 
-    local titleHeight = math.max(28, block.title:GetStringHeight() or 13)
+    local height = math.max(28, block.title:GetStringHeight() or 13)
     if expanded then
         block.body:Show()
-        local bodyHeight = math.max(13, block.body:GetStringHeight() or 13)
-        block:SetHeight(titleHeight + 7 + bodyHeight)
+        height = height + 7 + math.max(13, block.body:GetStringHeight() or 13)
     else
         block.body:Hide()
-        block:SetHeight(titleHeight)
     end
-    block.contentHeight = block:GetHeight() + 12
+    block:SetHeight(height)
+    block.contentHeight = height + 12
     return block
 end
 
@@ -12596,7 +12611,7 @@ function UI:CreateDetailsFields(parent, anchor, titleText, fields)
     block:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
     block:SetPoint("RIGHT", parent, "RIGHT", -8, 0)
     block.title:SetText(titleText)
-    local width = math.max(120, (parent:GetWidth() or DETAILS_WIDTH) - 16)
+    local width = math.max(120, self:GetDetailsBodyWidth(parent) - 16)
     local labelWidth = math.min(82, width * 0.3)
     local y = 23
     for _, pair in ipairs(block.fields) do pair.label:Hide(); pair.value:Hide() end
@@ -12741,7 +12756,7 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
     local livePhase = BigBiSList.GetCurrentPhaseKey and BigBiSList:GetCurrentPhaseKey()
     local phases = self:GetRankingPhases(selection.phase)
 
-    local width = math.max(180, (parent:GetWidth() or DETAILS_WIDTH) - 16)
+    local width = math.max(180, self:GetDetailsBodyWidth(parent) - 16)
     local specWidth = math.min(92, width * 0.3)
     local cellWidth = (width - specWidth) / math.max(1, #phases)
     local labelIndex = 0
@@ -12822,8 +12837,9 @@ function UI:CreateDetailsPhaseMatrix(parent, anchor, itemId, data, defaultExpand
     cell("Selected: " .. BigBiSList:GetPhaseDisplayName(selection.phase) .. "   Live: "
         .. (livePhase and BigBiSList:GetPhaseDisplayName(livePhase) or "Unknown"), 0, matrixHeight + 5, width, false)
     cell("Guide ratings depend on their tier and setup.", 0, matrixHeight + 21, width, false)
-    block:SetHeight(matrixHeight + 38)
-    block.contentHeight = block:GetHeight() + 12
+    local height = matrixHeight + 38
+    block:SetHeight(height)
+    block.contentHeight = height + 12
     return block
 end
 
@@ -12905,6 +12921,7 @@ function UI:RefreshDetails(itemId, detailData, detailMode)
         end
         return
     end
+    self.pendingDetailsRequest.width = detailsWidth
     content:SetWidth(detailsWidth)
     local versions = self.domainVersions or {}
     local calculationKey = "calculation:" .. tostring(detailData and detailData.stat_identity or itemId)
@@ -14585,8 +14602,9 @@ function UI:LayoutPrimaryControls()
     local rowHeight, rowGap, gap = TOOLBAR_HEIGHT, 2, 4
     local width = self.contentRegion:GetWidth() or 720
     local function place(control, x, row)
+        local height = control:GetHeight()
         control:ClearAllPoints()
-        control:SetPoint("TOPLEFT", self.listToolbar, "TOPLEFT", x, -(row or 0) * (rowHeight + rowGap) - (rowHeight - control:GetHeight()) / 2)
+        control:SetPoint("TOPLEFT", self.listToolbar, "TOPLEFT", x, -(row or 0) * (rowHeight + rowGap) - (rowHeight - height) / 2)
     end
     local compact = width < 1000
     local tight = BigBiSList.isForever and width < 808 and tab=="By Slot" and not self:IsRaidTier()
@@ -14647,11 +14665,14 @@ function UI:LayoutPrimaryControls()
     end
     local x, row = 4, 0
     local function fit(control)
-        if x > 4 and x + control:GetWidth() > width - (row == 0 and self.inspectorToggleButton:IsShown() and 36 or 4) then
+        -- Toolbar buttons have explicit dimensions and a single anchor. Measure
+        -- before moving each one to avoid a second layout read after SetPoint.
+        local controlWidth = control:GetWidth()
+        if x > 4 and x + controlWidth > width - (row == 0 and self.inspectorToggleButton:IsShown() and 36 or 4) then
             x, row = 4, row + 1
         end
         place(control, x, row)
-        x = x + control:GetWidth() + gap
+        x = x + controlWidth + gap
     end
     local browseSlots = not tierFilter and (tab == "By Slot" or tab == "Gear Guide")
     self.slotPickerButton:SetShown(browseSlots)

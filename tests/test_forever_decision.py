@@ -17,6 +17,63 @@ class ForeverDecisionTests(unittest.TestCase):
                                  timeout=60)
         self.assertEqual(process.returncode, 0, process.stderr or process.stdout)
 
+    def test_details_measure_the_current_viewport_once_per_render(self):
+        self.replay(r'''
+ui:Open()
+H.settle()
+ui.IsInspectorVisible = function() return true end
+local data = {item_id=22334, name="Band of Mending", slot="Ring", notes="Notes", source_summary="Dungeon boss"}
+local acquire = ui.AcquireDetailsWidget
+function ui:AcquireDetailsWidget(kind, ...)
+    local widget = acquire(self, kind, ...)
+    if kind == "title" or kind == "text" or kind == "collapsible" then
+        widget.GetHeight = function() error("redundant block measurement") end
+    end
+    return widget
+end
+ui.detailsContent.GetWidth = function() error("redundant scroll child measurement") end
+for _, width in ipairs({284, 420, 284}) do
+    ui.detailsScroll.GetWidth = function() return width end
+    ui:RefreshDetails(data.item_id, data, "phase")
+    assert(not ui.pendingDetailsRequest and ui.detailsRenderSignature)
+    local text = ui.detailsWidgetPools.text[1]
+    assert(text.body:GetWidth() == width - 16, "body used a previous viewport")
+    assert(text.contentHeight == text.height + 12)
+end
+local other = CreateFrame("Frame", nil, UIParent)
+other:SetWidth(216)
+ui:BeginDetailsRender()
+local title = ui:CreateDetailsTitle(other, "Alternate parent")
+assert(title.label:GetWidth() == 200 and title.contentHeight == title.height + 8)
+''', setup='local H = dofile("tests/lua_ui_harness.lua")\nlocal ui = H.load("forever")\n')
+
+    def test_details_gesture_charges_the_current_frame_once(self):
+        self.replay(r'''
+local ui = BigBiSList.UI
+local clock, calls = 1000, 0
+debugprofilestop = function() return clock end
+ui:ResetPerformanceStats()
+ui:RecordAddonTime("prior", 0.625)
+local data = {item_id = 900003, item_link = "item:900003"}
+function ui:ShowInspectorFor(id, received, mode)
+    assert(id == data.item_id and received == data and mode == "phase")
+    assert(self.detailsDestination == "route")
+    calls = calls + 1
+    clock = clock + 0.25
+    self:RunTimed("nested", function() clock = clock + 0.5 end)
+end
+local function click() ui:HandleEntityGesture(data, "phase", "LeftButton", nil, "route") end
+click()
+local stats = ui:GetPerformanceStats()
+assert(calls == 1 and stats.frameTime == 1.375, "the entire click must be charged once")
+ui:RunTimed("parent", click)
+assert(calls == 2 and stats.frameTime == 2.125, "an enclosing callback already pays for this click")
+ui.ShowInspectorFor = function() clock = clock + 0.125; error("render failure") end
+local ok, message = pcall(click)
+assert(not ok and message:find("render failure", 1, true))
+assert(stats.frameTime == 2.25 and not ui.addonTimingStarted)
+''')
+
     def test_matching_gear_fact_recovers_before_secondary_and_survives_alt_release(self):
         self.replay(r'''
 C_Container = {
@@ -126,6 +183,87 @@ includes(tip, "Blood Ritual Ring")
 oneSection(tip)
 assert(primary == 1)
 ''')
+
+    def test_pair_defense_uses_only_identical_permanent_inputs(self):
+        self.replay(r'''
+level = 60
+local scorer = addon.ForeverScoring
+local full, calls = scorer.PermanentDefense, 0
+function scorer:PermanentDefense(...)
+    calls = calls + 1
+    return full(self, ...)
+end
+local set = {key="fixed", bonuses={{pieces=2, stats={defense=7}}}}
+local scenario = {sets={{set_id=12, pieces=2, stats={defense=7}}}}
+local a = {stats={defense_rating=6}, set_id=12, effect_set=set}
+local b = {stats={defense=2}, set_id=12, effect_set=set,
+    effect_rules={{kind="passive_stats", stats={defense=1}}}}
+local plain = {stats={}, normalizedStats={stamina=3}}
+local timed = {stats={}, normalizedStats={}, effect_rules={{kind="timed_stats", stats={defense=200}}}}
+for _, pos in ipairs({11, 13}) do
+    local cache = {[pos]=true, [pos+1]=true}
+    local loadout = {[1]=a, [9]=b, [pos]=plain, [pos+1]=timed}
+    local function check()
+        local expected = full(scorer, loadout, scenario, 60)
+        local value = scorer:PairDefense(loadout, scenario, 60, cache)
+        assert(expected == value, tostring(expected).." vs "..tostring(value))
+    end
+    check()
+    local before = calls
+    loadout[pos], loadout[pos+1] = timed, plain
+    check()
+    assert(before == calls, "recomputed identical ordered permanent contributions")
+    for _, other in ipairs({
+        {stats={defense=1, defense_rating=8}},
+        {stats={defense_rating=7}, normalizedStats={defense=7}},
+        {stats={}, normalizedStats={}, effect_rules={{kind="passive_stats", stats={defense=3}}}},
+        {stats={}, normalizedStats={}, set_id=12, effect_set=set},
+    }) do
+        loadout[pos] = other
+        check()
+    end
+    loadout[pos] = nil
+    check()
+    loadout[pos], loadout[9] = plain, {stats={defense=4.75}}
+    check()
+    loadout[9] = b
+    check()
+    local ctx = {activeBuild={}, equipmentFacts={}, level=60, referenceScenario=scenario,
+        purpose={defense_reference={minimum_level=60, skill=440}}}
+    for _, bonus in ipairs({124, 123, 125}) do
+        rating.sharedComparisonDefense = {skill=300, modifier=bonus}
+        local safe, total = rating:DefenseReference(ctx, {}, loadout, cache)
+        assert(safe == (bonus >= 124) and total == 316 + bonus)
+    end
+    rating.sharedComparisonDefense = {unavailable=true}
+    local safe, total, ref, points = rating:DefenseReference(ctx, {}, loadout, cache)
+    assert(safe == nil and total == nil and ref.skill == 440 and points == 16)
+    rating.sharedComparisonDefense = nil
+end
+''')
+
+    def test_role_totals_keep_the_full_loadout_calculation(self):
+        self.replay(r'''
+local s = BigBiSList.ForeverScoring
+local scenario, profile = s:GetPreset("Paladin", "Retribution", "leveling")
+local state = {model=BigBiSListData.character_scoring, mode="leveling", weights=scenario.weights[4][3],
+    gear={[11]={id=20505,stats={stamina=4, spell_damage=6}}}, scenario=scenario,
+    profile=profile, ranks=scenario.reference_ranks or {}, level=59, race=1}
+local role = {strength=1, spell_damage=1, crit_percent=3}
+local offer = {id=12548, key="12548", stats={strength=7, crit_percent=1}}
+local original, seen = s.ScoreLoadout, 0
+s.ScoreLoadout = function(gear, weights, ops, ranks, model, race, at, breakdown, evidence, skip, ...)
+    if weights == role then
+        seen = seen + 1
+        assert(skip and not breakdown and not evidence, "discarded role explanation was still computed")
+        local expected = original(gear, weights, ops, ranks, model, race, at)
+        assert(expected == original(gear, weights, ops, ranks, model, race, at, nil, nil, true))
+    end
+    return original(gear, weights, ops, ranks, model, race, at, breakdown, evidence, skip, ...)
+end
+local answer = assert(s:EvaluateSwap(state, offer, "item:12548", 11, "Ring", role, true))
+assert(seen == 3 and answer.contributions and answer.effects)
+''', setup='local H = dofile("tests/lua_ui_harness.lua")\nH.load("forever")\n')
 
     def test_permanent_defense_raw_normalized_passives_sets_and_procs(self):
         self.replay(r'''

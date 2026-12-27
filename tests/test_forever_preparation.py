@@ -1450,6 +1450,7 @@ for _, rebuilt in ipairs({
     "9582ce79bd5174e864959d9e8f056fb6740a1f3c3ce8087470567f4b5b184fc7",
     "dec12566aa9854f0fce3c1870c0e427426dba8bbfac3094e8138ac7968788859",
     "1b0b099dc4f8b5516e9b69c9a486b0644118f4ac3e871db5805f8b1ded41e6c5",
+    "39a72ab438de82452afa9cfb9c84f54b7b5593a15a52e3a1ec0aec766dbdbc46",
 }) do
     bundle.generation = rebuilt
     rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil
@@ -2043,6 +2044,32 @@ assert(rating:ReadAdvice(owned,scope,'entry9',current).tooltip==payload)
 assert(rating:GetSavedPreparedPage(owned,'workspace').rows[1].name=='row')
 local cache=rating.savedResults
 assert(cache.bytes.comparisons > 4*1024*1024)
+''')
+
+    def test_advice_revalidates_inputs_after_yielding_before_commit(self):
+        self.lua_run(r'''
+local owned, scope = ui:GetOwnedSnapshot(), 'advice/' .. string.rep('A', 34023)
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+local function save(mark, step)
+    return rating:SaveAdvice(owned, scope, 'copy', {mark=mark}, inputs, current, step)
+end
+assert(save(false))
+local stopped = false
+local function interrupt(reserve)
+    if reserve and not stopped then
+        stopped = true
+        coroutine.yield()
+    end
+end
+local job = coroutine.create(function() assert(not save(true, interrupt)) end)
+assert(coroutine.resume(job) and stopped and coroutine.status(job) == 'suspended')
+inputs.changed = true
+assert(coroutine.resume(job) and coroutine.status(job) == 'dead')
+assert(rating:ReadAdvice(owned, scope, 'copy', current).mark == false)
+inputs.changed = nil
+assert(save(true, interrupt))
+assert(rating:ReadAdvice(owned, scope, 'copy', current).mark == true)
 ''')
 
     def test_first_saved_advice_draw_reads_one_current_record(self):

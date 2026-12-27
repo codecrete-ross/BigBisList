@@ -685,6 +685,42 @@ function Scoring:PermanentDefense(loadout, scenario, level)
     return baseLoadout(permanent, EMPTY, EMPTY, EMPTY, {sets = scenario.sets}, nil, level, flat, nil, nil, nil, nil, true)
 end
 
+-- Reuse an exact permanent total only for an identical ordered projection.
+-- Two changing slots can have different procs and stats, but neither can
+-- contribute a set, a passive bonus or any permanent Defense. Fixed gear is
+-- represented by the very same immutable reference items in the same order.
+-- The live skill, threshold, and unreadable-skill behavior stay in the caller.
+function Scoring:PairDefense(loadout, scenario, level, prefix)
+    local left = prefix[11] and 11 or 13
+    for position = left, left + 1 do
+        local item = loadout[position]
+        if not item or item.set_id or item.effect_set or not item.normalizedStats
+            or (item.normalizedStats.defense or 0) ~= 0 then
+            return self:PermanentDefense(loadout, scenario, level)
+        end
+        for _, rule in ipairs(item.effect_rules or EMPTY) do
+            if rule.kind == "passive_stats" then return self:PermanentDefense(loadout, scenario, level) end
+        end
+    end
+    local cache = prefix.defense
+    if cache and cache.scenario == scenario and cache.level == level then
+        local index = 0
+        for position, piece in pairs(loadout) do
+            index = index + 1
+            if cache.order[index] ~= position
+                or position ~= left and position ~= left + 1 and cache.items[index] ~= piece then
+                return self:PermanentDefense(loadout, scenario, level)
+            end
+        end
+        if index == #cache.order then return cache.total end
+    end
+    local order, items = {}, {}
+    for position, piece in pairs(loadout) do order[#order+1], items[#items+1] = position, piece end
+    local total = self:PermanentDefense(loadout, scenario, level)
+    prefix.defense = {scenario = scenario, level = level, order = order, items = items, total = total}
+    return total
+end
+
 -- Follow the same conversions in reverse to identify which effect outputs can
 -- affect the final score. A cap can legitimately reduce a modeled gain to zero.
 local function scoredChannels(loadout, weights, operations, ranks, scenario, level)
@@ -2140,9 +2176,9 @@ function Scoring:GetContext(className, specName, mode, level, filters)
     if ok then return result, status end
 end
 
-local function score(state, gear, weights, includeBreakdown)
+local function score(state, gear, weights, includeBreakdown, totalOnly)
     return Scoring.ScoreLoadout(gear, weights or state.weights, state.profile.operations, state.ranks,
-        state.scenario, state.race, state.level, includeBreakdown)
+        state.scenario, state.race, state.level, includeBreakdown, nil, totalOnly)
 end
 
 function Scoring:SwapDependsOnWeights(before, after, weights, operations, ranks, scenario, race, level, ordinary, baselines)
@@ -2297,7 +2333,9 @@ function Scoring:EvaluateSwap(state, facts, link, target, slot, roleWeights, inc
     if not proposal then return nil end
     if state.baseline == nil or (includeBreakdown and not state.baselineBreakdown) then
         local baseline, effects, applied, sets, breakdown = score(state, state.gear, nil, includeBreakdown)
-        local roleBaseline = score(state, state.gear, roleWeights)
+        -- Only the primary score supplies per-talent explanations. Price
+        -- the role loadouts with the same operations and final weights.
+        local roleBaseline = score(state, state.gear, roleWeights, nil, true)
         -- A yielding score can overlap another reader of this setup. Publish
         -- the complete baseline together and preserve any completed breakdown.
         if state.baseline == nil or (includeBreakdown and not state.baselineBreakdown) then
@@ -2326,8 +2364,8 @@ function Scoring:EvaluateSwap(state, facts, link, target, slot, roleWeights, inc
         state.profile.operations, state.ranks, state.scenario, state.race, state.level, delta, state.alternativeBaselines)
     return {
         delta = delta,
-        roleDelta = score(state, proposal, roleWeights) - state.roleBaseline,
-        roleDisplaced = math.max(0, state.roleBaseline - score(state, without, roleWeights)),
+        roleDelta = score(state, proposal, roleWeights, nil, true) - state.roleBaseline,
+        roleDisplaced = math.max(0, state.roleBaseline - score(state, without, roleWeights, nil, true)),
         effects = swapEffects(state, effects, state.baselineEffects, sets, state.baselineSets),
         contributions = self:StatDifferences(state.baselineBreakdown, breakdown),
         conditional = conditional or weightReversal ~= nil or state.uncertain or incoming.uncertain

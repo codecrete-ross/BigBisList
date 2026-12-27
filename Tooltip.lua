@@ -1012,6 +1012,7 @@ function BigBiSList:PrepareAdviceTooltip(entry, mark, info, checkpoint, onNormal
     if settings.enabled == false then return {} end
     local prepareExpanded = settings.compact == false or settings.showAllOnAlt
     local source = {offer = entry, mark = mark, expanded = false}
+    checkpoint(.15)
     local prepared = prepareItemTooltip(self, {}, entry.itemId, entry.link, nil, info, settings, nil, source)
     if not prepared or prepared.updating then return end
     local block = prepared.statBlock
@@ -1044,9 +1045,13 @@ function BigBiSList:PrepareAdviceTooltip(entry, mark, info, checkpoint, onNormal
         level = row.item and row.item.level
     end
     local function capture(value)
-        local lines, signature = tooltipPresentation(self, value, settings)
+        checkpoint(.12)
+        local lines, signature = tooltipPresentation(self, value, settings, checkpoint)
         local result = {lines = lines, signature = signature}
         if next(requirements) then
+            -- Do not yield between hiding the native requirement and
+            -- restoring it. Other readers must see a complete model.
+            checkpoint(.16)
             for row in pairs(requirements) do row.view.requirement = nil end
             local native, key = tooltipPresentation(self, value, settings)
             for row, text in pairs(requirements) do row.view.requirement = text end
@@ -1062,6 +1067,7 @@ function BigBiSList:PrepareAdviceTooltip(entry, mark, info, checkpoint, onNormal
             self.ForeverGearRating:GetSwapExplanation(row.result)
             for _, projection in ipairs(row.advisory or {}) do self.ForeverGearRating:GetSwapExplanation(projection.result) end
         end
+        checkpoint(.15)
         source.expanded, source.statBlock, source.compared = true, block, true
         local expanded = prepareItemTooltip(self, {}, entry.itemId, entry.link, nil, info, settings, nil, source)
         if not expanded or expanded.updating then return end

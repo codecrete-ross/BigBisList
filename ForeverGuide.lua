@@ -1384,6 +1384,9 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- The role and permanent Defense optimizations preserve both Guide bodies.
+    ["39a72ab438de82452afa9cfb9c84f54b7b5593a15a52e3a1ec0aec766dbdbc46"] =
+        "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a",
     -- Ordered ring scoring changes no Guide rows. Prior numerical and
     -- derived records are checked individually before their first use.
     ["1b0b099dc4f8b5516e9b69c9a486b0644118f4ac3e871db5805f8b1ded41e6c5"] =
@@ -3978,7 +3981,9 @@ function rating:SaveAdvice(owned, scope, key, value, inputs, current, checkpoint
     local dependencies = {native = native, slots = inputs.slots, progression = inputs.progression,
         quests = inputs.quests, recipes = inputs.recipes, standings = inputs.standings}
     local record = cache and encodeRecord(value, owned, key, dependencies, checkpoint, true)
-    if record and current() and cache == savedCache() then
+    -- Do not carry the encoder's final slice into an atomic storage write.
+    if record and checkpoint then checkpoint(.18) end
+    if record and not inputs.changed and current() and cache == savedCache() then
         record.ringOrder = 1
         record.questId = value.questId
         storeRecord(cache, "comparisons", key, record, scope)

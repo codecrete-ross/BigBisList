@@ -2680,8 +2680,20 @@ local function readOwnedAdvice(warm, entry, scope, key, current, checkpoint)
     if scope and rating.adviceFormatVersion == 7 and rating:HasSavedAdvice() then
         local records = rating:SavedScopeRecords(root, scope)
         if type(records) ~= "table" or not records[key] then
+            -- A qualified advice scope already contains every numerical,
+            -- character and presentation input. Only the format varies.
+            -- Look up records afresh even when the same scope was just used.
+            local scopes = warm.previousScopes
+            if not scopes or scopes.current ~= scope then
+                scopes = {current = scope}
+                warm.previousScopes = scopes
+            end
             for version = 6, 5, -1 do
-                local prior = rating:AdviceScope(warm.owned, warm.player, entry, version)
+                local prior = scopes[version]
+                if not prior then
+                    prior = rating:AdviceScope(warm.owned, warm.player, entry, version)
+                    scopes[version] = prior
+                end
                 local previous = prior and rating:SavedScopeRecords(root, prior)
                 if type(previous) == "table" and previous[key] then
                     local saved, inputs = rating:ReadAdvice(warm.owned, prior, key, current, checkpoint, entry)
@@ -3031,6 +3043,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
         warm.positions = {}
         for index, entry in ipairs(roster) do warm.positions[entry.sourceId] = index end
         local function resolve(entry, verdictOnly)
+            checkpoint(.16)
             local entryScope = scope or rating:AdviceScope(owned, player, entry)
             local key = rating:SavedInputKey(entry.kind, entry.sourceId, entry.link, entry.guid)
             local direct = entry.kind ~= "equipment" and decisionFor(entry)
@@ -3161,6 +3174,7 @@ function highlights:WarmOwnedAdvice(owned, retained)
                 end
                 -- An unrelated item update can keep a completed tooltip while
                 -- cancelling the suspended encoder that was saving it.
+                if entry.adviceNeedsSave and not entry.defenseUnconfirmed then checkpoint(.15) end
                 if entry.adviceNeedsSave and not entry.defenseUnconfirmed and rating:SaveAdvice(owned, result.scope, key, {tooltip = entry.tooltip,
                     assessmentKey = entry.assessmentKey, mark = ready and portableMark(mark) or nil,
                     unavailable = entry.unavailable}, entry.dependencies, current, checkpoint) then

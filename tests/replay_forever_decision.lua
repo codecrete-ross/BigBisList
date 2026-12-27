@@ -28,9 +28,16 @@ local function clickDetails(evidence, item)
     assert(row and not ui:IsInspectorVisible(), "Exact Band row unavailable for Details")
     local cell = assert(row.cellHovers.acquisition or row.cellHovers.source)
     assert(cell:IsVisible())
+    -- The final search frame may have already consumed part of the budget.
+    -- Keep the raw input cost independent of the runtime's own accounting.
+    local stats = ui:GetPerformanceStats()
+    local prior = stats.timingFrame == H.now and stats.frameTime or 0
     local start, scores, input = H.now, evidence.read().scores, os.clock()
     cell:GetScript("OnMouseUp")(cell, "LeftButton")
     local cost = (os.clock()-input)*1000
+    local charged = stats.timingFrame == start and stats.frameTime or 0
+    print(("decision-click-frame prior_ms=%.3f combined_ms=%.3f charged_ms=%.3f"):format(
+        prior, prior + cost, charged))
     for _ = 0, 30*rate do
         if ui:IsInspectorVisible() and ui.details:IsVisible() and ui.detailsScroll:IsVisible()
             and ui.selectedItemId == item.itemID and ui.detailsCompareButton:IsVisible()

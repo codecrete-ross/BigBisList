@@ -5333,7 +5333,7 @@ def native_defense_controls(out, lua, runtime, inputs, fixtures, build):
         '        if unavailable then\n'
         '            -- Permanent contributions can still prove that a particular\n'
         '            -- comparison is independent of the unreadable live total.\n'
-        '            return nil, nil, reference, permanentDefense(context, gear, evaluated)\n'
+        '            return nil, nil, reference, permanentDefense(context, gear, evaluated, prefix)\n'
         '        end\n', "",
     )])
     live_during_score = mutation_copy(runtime, out, "use-changing-defense-during-comparison", "ForeverGuide.lua", [(

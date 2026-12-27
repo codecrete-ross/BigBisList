@@ -2178,7 +2178,8 @@ function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown, pref
         local pieces = {roleOnly and "role" or "full"}
         for _, definition in ipairs(scoringSlots(gear)) do
             local instance = gear[definition.key]
-            local identity = 0
+            -- Stringify each identity once instead of once per ordered pair.
+            local identity = "0"
             if instance and instance.facts then
                 local variants = memo.pieces[instance.facts]
                 if not variants then variants = {}; memo.pieces[instance.facts] = variants end
@@ -2187,7 +2188,7 @@ function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown, pref
                     link = link .. "\031" .. instance.entry.temporaryEnchant.key
                 end
                 identity = variants[link]
-                if not identity then memo.serial = memo.serial + 1; identity = memo.serial; variants[link] = identity end
+                if not identity then memo.serial = memo.serial + 1; identity = tostring(memo.serial); variants[link] = identity end
             end
             pieces[#pieces + 1] = identity
         end
@@ -3949,7 +3950,10 @@ local function wornReplacement(context, result, key, label)
     end
     result.replacements[#result.replacements + 1] = referenceItem(equipped, label)
     if result.delta ~= nil then result.delta = result.delta - points end
-    result.roleDisplaced = result.roleDisplaced + (score(context, equipped.facts, true, nil, stats) or 0)
+    -- Tank profiles retain defensive stats for both questions.
+    local rolePoints = points
+    if not isTank(context) then rolePoints = score(context, equipped.facts, true, nil, stats) end
+    result.roleDisplaced = result.roleDisplaced + (rolePoints or 0)
     result.conditional = result.conditional or uncertain or hasUnscoredEffect(equipped.facts)
 end
 
@@ -4052,7 +4056,8 @@ local function singleWornSwap(context, group, item, link, wornSlot, scope)
     local unreadableSlots = context.owned.unreadableEquipmentSlots or {}
     local stats, uncertain = swapStats(item, link)
     local points = score(context, item, nil, nil, stats)
-    local rolePoints = score(context, item, true, nil, stats)
+    local rolePoints = points
+    if not isTank(context) then rolePoints = score(context, item, true, nil, stats) end
     local scorer, live, missing = addon.ForeverScoring
     if context.purpose or scope.useContextBuild then
         live = context.activeBuild
@@ -4491,9 +4496,12 @@ function rating:ReadPlayerDefense()
     return nil, nil, true
 end
 
-local function permanentDefense(context, items, evaluated)
+local function permanentDefense(context, items, evaluated, prefix)
     local scorer = addon.ForeverScoring
     if scorer and scorer.PermanentDefense then
+        if prefix and scorer.PairDefense then
+            return scorer:PairDefense(evaluated or scoringLoadout(scorer, items), context.referenceScenario, context.level, prefix)
+        end
         return scorer:PermanentDefense(evaluated or scoringLoadout(scorer, items), context.referenceScenario, context.level)
     end
     local total = 0
@@ -4503,7 +4511,7 @@ local function permanentDefense(context, items, evaluated)
     return total
 end
 
-function rating:DefenseReference(context, gear, evaluated)
+function rating:DefenseReference(context, gear, evaluated, prefix)
     local reference = context.purpose and context.purpose.defense_reference
     if not reference or context.level < reference.minimum_level then return end
     local base = context.level * 5
@@ -4521,7 +4529,7 @@ function rating:DefenseReference(context, gear, evaluated)
         if unavailable then
             -- Permanent contributions can still prove that a particular
             -- comparison is independent of the unreadable live total.
-            return nil, nil, reference, permanentDefense(context, gear, evaluated)
+            return nil, nil, reference, permanentDefense(context, gear, evaluated, prefix)
         end
         if skill then
             -- A reward forecast can replace equipmentFacts with a projected
@@ -4537,7 +4545,7 @@ function rating:DefenseReference(context, gear, evaluated)
             base = live - prior.value
         end
     end
-    local total = base + permanentDefense(context, gear, evaluated)
+    local total = base + permanentDefense(context, gear, evaluated, prefix)
     return total >= reference.skill, total, reference
 end
 
@@ -4866,7 +4874,7 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
                     end
                 end
                 -- A mirrored hit has no ordered loadout for this placement.
-                local protected, _, _, defensePoints = rating:DefenseReference(context, gear, evaluated)
+                local protected, _, _, defensePoints = rating:DefenseReference(context, gear, evaluated, prefix)
                 return total, conditional, protected, nil, defensePoints
             end
         end
