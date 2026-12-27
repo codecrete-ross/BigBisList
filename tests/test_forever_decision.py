@@ -508,6 +508,43 @@ advance("complete")
 rating.work, rating.sharedComparisonThread, debugprofilestop=nil,nil,clock
 ''')
 
+    def test_ordered_pair_preserves_sparse_loadouts_and_rebuilds_after_memo_rollover(self):
+        self.replay(r'''
+local scorer = addon.ForeverScoring
+local context = rating:GetContext("Paladin", "Protection", "LEVELING", level, ui:GetOwnedSnapshot())
+local function piece(id, amount, unknown)
+    local facts = {id=id, stats={stamina=amount,haste_rating=amount}}
+    return {facts=facts, item_link="item:"..id..(unknown and ":99999999" or "")}
+end
+local head, wrist = piece(990000, .125), piece(990001, 1, true)
+local a,b,c = piece(990002, 7), piece(990003, 9), piece(990004, 14)
+local n = 0
+for _, slots in ipairs({{"Finger0","Finger1",11,12},{"Trinket0","Trinket1",13,14}}) do
+    local gear = {Head=head, Wrist=wrist, Ranged=piece(990005, .2), Quiver2=piece(990006, .3)}
+    local prefix = {[slots[3]]=true, [slots[4]]=true, gear=gear, pair={}}
+    for _, pair in ipairs({{a,b},{b,a},{nil,c},{a},{c,b},{},{a,b}}) do
+        gear[slots[1]],gear[slots[2]] = pair[1],pair[2]
+        local total, uncertain, actual = rating:ReferenceLoadout(context, gear, nil, nil, prefix)
+        local check, flags, cached = rating:ReferenceLoadout(context, gear)
+        assert(check == total and cached == actual and flags == uncertain, "different ordered memo identity")
+        -- Compare each result to the same request with a fresh memo and
+        -- no prefix, including a sparse tail and an unrecognized enchant.
+        local fresh = setmetatable({}, {__index=context})
+        local full, expected, items = rating:ReferenceLoadout(fresh, gear)
+        assert(total == full and uncertain[9] and actual.Quiver2 and actual[18])
+        for slot, item in pairs(items) do
+            assert(actual[slot] and item.id == actual[slot].id and expected[slot] == uncertain[slot])
+        end
+        for slot in pairs(actual) do assert(items[slot]) end
+        n = n + 1
+        if n % 7 == 4 then context.loadoutMemo.serial = 1024 end
+    end
+    assert(prefix.pair.memo == context.loadoutMemo and prefix.pair.fixed[1])
+    assert(not prefix.pair.fixed[9] and not prefix.pair.fixed[slots[3]])
+end
+assert(n==14)
+''')
+
     def test_prepared_pair_matches_full_effects_talents_sets_caps_and_fallbacks(self):
         self.replay(r'''
 local s = addon.ForeverScoring

@@ -1451,6 +1451,7 @@ for _, rebuilt in ipairs({
     "dec12566aa9854f0fce3c1870c0e427426dba8bbfac3094e8138ac7968788859",
     "1b0b099dc4f8b5516e9b69c9a486b0644118f4ac3e871db5805f8b1ded41e6c5",
     "39a72ab438de82452afa9cfb9c84f54b7b5593a15a52e3a1ec0aec766dbdbc46",
+    "f778792b84b0521deef86c137a854be1d52b19f6c888c79b080d4b19ed9a7291",
 }) do
     bundle.generation = rebuilt
     rating.savedResults, rating.savedGeneration, rating.savedResultsBuild = nil, nil, nil

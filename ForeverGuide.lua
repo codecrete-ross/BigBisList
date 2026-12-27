@@ -1384,6 +1384,9 @@ end
 
 -- These compiler changes left every packed catalog and class byte-for-byte intact.
 local compatibleCacheGenerations = {
+    -- Reusing fixed slots within an ordered pair search preserves both Guide bodies.
+    ["f778792b84b0521deef86c137a854be1d52b19f6c888c79b080d4b19ed9a7291"] =
+        "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a",
     -- The role and permanent Defense optimizations preserve both Guide bodies.
     ["39a72ab438de82452afa9cfb9c84f54b7b5593a15a52e3a1ec0aec766dbdbc46"] =
         "e09c7a4aaa94eb43f1adf9482e03a7629fd114af8a9b19cf3b552f4b632f271a",

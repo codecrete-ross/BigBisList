@@ -2167,7 +2167,7 @@ function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown, pref
     -- Tank role weights are identical to their full purpose weights. Reuse the
     -- same evaluation for contribution grading instead of scoring it twice.
     if roleOnly and isTank(context) then roleOnly = nil end
-    local memo, memoKey
+    local memo, memoKey, pair
     if not includeBreakdown then
         local observed = context.catalog and context.catalog.observedVersion or 0
         memo = context.loadoutMemo
@@ -2175,8 +2175,13 @@ function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown, pref
             memo = {context = context, revision = scorer.revision, observed = observed, values = {}, order = {}, next = 1, pieces = {}, serial = 0}
             context.loadoutMemo = memo
         end
-        local pieces = {roleOnly and "role" or "full"}
-        for _, definition in ipairs(scoringSlots(gear)) do
+        -- A pair search owns its gear table. All but the two changing
+        -- slots retain their identities for the lifetime of this memo.
+        if prefix and prefix.gear == gear and not roleOnly then pair = prefix.pair end
+        local reuse = pair and pair.memo == memo
+        local pieces = reuse and pair.pieces or {roleOnly and "role" or "full"}
+        local slots = reuse and pair.slots or scoringSlots(gear)
+        for index, definition in ipairs(slots) do
             local instance = gear[definition.key]
             -- Stringify each identity once instead of once per ordered pair.
             local identity = "0"
@@ -2190,13 +2195,56 @@ function rating:ReferenceLoadout(context, gear, roleOnly, includeBreakdown, pref
                 identity = variants[link]
                 if not identity then memo.serial = memo.serial + 1; identity = tostring(memo.serial); variants[link] = identity end
             end
-            pieces[#pieces + 1] = identity
+            pieces[reuse and pair.indices[index] or index + 1] = identity
+        end
+        if pair and not reuse then
+            pair.memo, pair.pieces, pair.slots, pair.indices = memo, pieces, {}, {}
+            pair.order = nil
+            for index, definition in ipairs(slots) do
+                if prefix[definition.inventorySlotId] then
+                    pair.slots[#pair.slots + 1] = definition
+                    pair.indices[#pair.indices + 1] = index + 1
+                end
+            end
         end
         memoKey = table.concat(pieces, "\031")
         local known = memo.values[memoKey]
         if known then return known[1], known[2], known[3] end
     end
-    local loadout, uncertain = scoringLoadout(scorer, gear)
+    local loadout, uncertain
+    if pair and pair.order then
+        -- Build a fresh ordered table, including sparse slots. Pending
+        -- stats and unknown enchants must still take the full path.
+        local step = rating.work and rating.work.stepReserveMs and rating:GetWorkCheckpoint()
+        loadout, uncertain = {}, {}
+        for _, position in ipairs(pair.order) do
+            local item = pair.fixed[position]
+            if item then
+                loadout[position], uncertain[position] = item, pair.flags[position]
+            else
+                local instance = gear[pair.keys[position]]
+                if instance and instance.facts then
+                    loadout[position], uncertain[position] = loadoutItem(scorer, instance, step)
+                end
+            end
+        end
+    else
+        loadout, uncertain = scoringLoadout(scorer, gear)
+        if pair then
+            pair.order, pair.fixed, pair.flags, pair.keys = {}, {}, {}, {}
+            for _, definition in ipairs(scoringSlots(gear)) do
+                local position = definition.inventorySlotId
+                if prefix[position] or gear[definition.key] then
+                    pair.order[#pair.order + 1] = position
+                    if not prefix[position] and loadout[position] and not uncertain[position] then
+                        pair.fixed[position], pair.flags[position] = loadout[position], uncertain[position]
+                    else
+                        pair.keys[position] = definition.key
+                    end
+                end
+            end
+        end
+    end
     local active = context.activeBuild
     local operations = active and active.profile.operations or {}
     local ranks = active and active.ranks or {}
@@ -4842,7 +4890,8 @@ local function buildOwnedLoadout(context, group, revision, checkpoint, offered, 
             end
             local prefix
             if (group.key == "Ring" or group.key == "Trinket") and #options[1] > 2 then
-                prefix = {[group.definitions[1].inventorySlotId] = true, [group.definitions[2].inventorySlotId] = true}
+                prefix = {[group.definitions[1].inventorySlotId] = true, [group.definitions[2].inventorySlotId] = true,
+                    gear = gear, pair = {}}
             end
             return function(first, second)
                 local left, right = first.instance, second.instance
