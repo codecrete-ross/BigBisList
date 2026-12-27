@@ -8,6 +8,98 @@ from tools.project import ADDON_DIR
 
 
 class BandObserverTests(unittest.TestCase):
+    def test_final_presentation_tracks_visible_text_and_binding_through_drain(self):
+        lua = find_lua51()
+        self.assertTrue(lua)
+        script = r"""
+local new = dofile("tests/forever_band_observer.lua")
+local function line(text)
+    return {method = "AddLine", values = {text}}
+end
+local first = {signature = "primary", lines = {line("Verdict")}}
+local full = {signature = "all", lines = {
+    line("Verdict"),
+    {method = "AddDoubleLine", values = {"Gear", "owned"}},
+    {method = "AddLine", values = {"  |cffffffffLoss|r"}, style = {indent = 24}},
+}}
+local text = "Verdict\nGear owned\n    Loss"
+local slot = {IsVisible = function() return true end, GetText = function() return "space" end}
+local function draw(s, ms, visible, signature, requested, queued)
+    s:observePresentation(ms, visible, true, {identity = "copy", signature = signature,
+        slot = slot, slotText = "space"},
+        "copy", requested, queued, false)
+end
+local function start()
+    local s = new("held")
+    s.personal, s.currentPersonal = 100, true
+    draw(s, 100, "Verdict", "primary", first)
+    -- The producer has settled. Its replacement section is still queued.
+    draw(s, 500, "Verdict", "primary", full, true)
+    return s
+end
+local function rejects(message, change)
+    local s = start()
+    local ok, err = pcall(function()
+        change(s)
+        s:finalPresentation()
+    end)
+    assert(not ok and err:find(message, 1, true), tostring(err))
+end
+for _, delay in ipairs({0, 100}) do
+    for _, onlyLayout in ipairs({true, false}) do
+        local s = start()
+        if onlyLayout then draw(s, 700, text, "primary", full, true) end
+        draw(s, 700 + delay, text, "all", full)
+        draw(s, 1200, text, "all", full)
+        local lines, visible, stable = s:finalPresentation()
+        assert(lines == (onlyLayout and 700 or 700 + delay))
+        assert(visible == 700 + delay and stable == visible and s.personal == 100)
+    end
+end
+-- Revalidation can briefly drop the producer's target while the signed
+-- section stays visible. Keep both the first paint and the final binding.
+local resumed = start()
+draw(resumed, 700, text, "all", full)
+draw(resumed, 750, text, "all", nil)
+draw(resumed, 800, text, "all", full)
+local printed, painted, stable = resumed:finalPresentation()
+assert(printed == 700 and painted == 700 and stable == 800)
+rejects("not published", function() end)
+rejects("not published", function(s) draw(s, 700, text, "other", full) end)
+rejects("not published", function(s) draw(s, 700, text, "all", full, true) end)
+rejects("stale tooltip owner", function(s)
+    draw(s, 700, text, "all", full)
+    s:observePresentation(750, text, false, {identity = "copy", signature = "all"}, "copy", full)
+end)
+rejects("wrong tooltip section binding", function(s)
+    s:observePresentation(700, text, true, {identity = "other", signature = "all"}, "copy", full)
+end)
+rejects("lost tooltip reservation", function(s)
+    s:observePresentation(700, text, true, {identity = "copy", signature = "all",
+        slot = slot, slotText = "old space"}, "copy", full)
+end)
+rejects("missing visible personal advice", function(s) draw(s, 700, nil, "all", full) end)
+rejects("visible text differs", function(s)
+    draw(s, 700, "Verdict", "all", full)
+    draw(s, 750, text, "all", full)
+end)
+rejects("lost final tooltip", function(s)
+    draw(s, 700, text, "all", full)
+    draw(s, 750, text, "other", full)
+    draw(s, 800, text, "all", full)
+end)
+rejects("lost final tooltip", function(s)
+    draw(s, 700, text, "all", full)
+    draw(s, 750, "Verdict", "primary", first)
+    draw(s, 800, text, "all", full)
+end)
+local native = start()
+native:observePresentation(650, "Verdict\nGear owned\n  Loss", true,
+    {identity = "copy", signature = "all"}, "copy", full, false, true)
+assert(native:finalPresentation() == 650)
+"""
+        subprocess.run([lua, "-"], input=script, text=True, cwd=ADDON_DIR, check=True, timeout=30)
+
     def test_observer_controls(self):
         lua = find_lua51()
         self.assertTrue(lua)

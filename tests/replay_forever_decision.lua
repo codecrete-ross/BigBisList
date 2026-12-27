@@ -144,6 +144,17 @@ return function(evidence, item, owner, enter, window, leave, showsBadge, visible
         -- as well as the absence of an icon on the actual live button.
         visible:observe(ms, text, current, shown and glyph,
             negative and (exact or matches) or bound and art and draw.visual == art.visualKey, absent)
+        if visible.personal then
+            local section = tooltip.__bigBisSection
+            local fallback = not (section and section:IsVisible())
+            if fallback then section = tooltip.__bigBisTextSection end
+            local bound = current and state.owner == owner and state.bag == item.bagID and state.bagSlot == item.slotID
+                and (not item.nativeGUID or state.nativeGUID == item.nativeGUID)
+            local mode = bound and state.normalAdvice
+            if bound and visible.alt then mode = state.expandedAdvice end
+            visible:observePresentation(ms, text, bound, section, state and state.sectionKey, mode,
+                tooltip.__bigBisSectionRefresh, fallback)
+        end
         if current and state.settled and visible.personal and (visible.mode=="compact" or visible.details) then
             settled = settled or ms
         end
@@ -160,11 +171,13 @@ return function(evidence, item, owner, enter, window, leave, showsBadge, visible
                 rating.onComparisonMiss = notify
                 assert(settled and native and firstIdentity, "Incomplete recovery witness")
                 local pass, personal, badge, details = visible:recovery(repeated, wait)
+                local finalText, finalVisible, stable = visible:finalPresentation()
                 print(("decision-recovery host=%s fps=%d wait_ms=%.3f personal_ms=%.3f badge_ms=%.3f " ..
                     "details_ms=%.3f personal_after_ms=%.3f badge_after_ms=%.3f details_after_ms=%.3f " ..
-                    "settled_ms=%.3f drained_ms=%.3f met=%s"):format(evidence.host,fps,wait,
+                    "settled_ms=%.3f final_text_ms=%.3f final_visible_ms=%.3f stable_visible_ms=%.3f " ..
+                    "drained_ms=%.3f met=%s"):format(evidence.host,fps,wait,
                     visible.personal,visible.badge,visible.details,personal,badge,details,
-                    settled,(H.now-start)*1000,tostring(pass)))
+                    settled,finalText,finalVisible,stable,(H.now-start)*1000,tostring(pass)))
             end
         end
     end
@@ -197,15 +210,17 @@ return function(evidence, item, owner, enter, window, leave, showsBadge, visible
     assert(output:close())
     assert(key == rating:GetOwnedCopyKey(item.itemID,item.itemLink), "Captured ring identity changed")
     local function clock(value) return value and ("%.3f"):format(value) or "-" end
+    local finalText, finalVisible, stable = visible:finalPresentation()
     print(("decision entry=%s host=%s copy=%s item=%d mode=%s fps=%d window=%s load_cpu_ms=%s input_cpu_ms=%s " ..
         "native_ms=%s identity_ms=%s badge_facts_ms=%s section_ms=%s verdict_ms=%s glyph_ms=%s notification_ms=%s " ..
         "miss_ms=%s alt_cpu_ms=%s " ..
-        "personal_ms=%s alt_ms=%s detail_ms=%s settled_ms=%s drained_ms=%s scores=%d"):format(
+        "personal_ms=%s alt_ms=%s detail_ms=%s settled_ms=%s " ..
+        "final_text_ms=%s final_visible_ms=%s stable_visible_ms=%s drained_ms=%s scores=%d"):format(
         entry,evidence.host,item.key,item.itemID,visible.mode,fps,window,clock(evidence.loadMs),clock(input),
         clock(native),clock(firstIdentity),clock(firstFacts),clock(visible.section),clock(verdict),
         clock(visible.badge),clock(notice),clock(firstMiss and (firstMiss-start)*1000),clock(altCPU),
         clock(visible.personal),clock(visible.alt),clock(visible.details),
-        clock(settled),clock((H.now-start)*1000),evidence.read().scores-prior.scores))
+        clock(settled),clock(finalText),clock(finalVisible),clock(stable),clock((H.now-start)*1000),evidence.read().scores-prior.scores))
     assert(visible.badge, "No completed physical badge decision")
     rating.onComparisonMiss = notify
     local pass, delay = visible:result(repeated)

@@ -41,6 +41,74 @@ local function showsBadge(art, glyph, visual, viewport)
     return left ~= nil
 end
 
+-- Reconstruct the requested plain lines independently of the pooled visible
+-- rows. Native fallback lines keep the authored indentation.
+local function expectedText(lines, fallback)
+    local result = {}
+    for _, line in ipairs(lines) do
+        local values = line.values
+        local text = values[1]
+        if line.method == "AddDoubleLine" then text = text .. " " .. values[2] end
+        local indent = not fallback and line.style and line.style.indent
+        if indent then
+            local spaces = indent == 24 and "    " or indent == 12 and "  " or ""
+            text = spaces .. text:gsub("^ +", "")
+        end
+        result[#result + 1] = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cnIQ%d+:", ""):gsub("|r", ""):gsub("|T.-|t", "XX")
+    end
+    return table.concat(result, "\n")
+end
+
+-- The producer can be settled while an older section is still on screen.
+-- Retain transitions only. Determine the final presentation from drain,
+-- without imposing its text on earlier, valid partial answers.
+local function observePresentation(self, ms, text, bound, section, key, mode, queued, fallback)
+    if not self.personal then return end
+    assert(bound, "stale tooltip owner")
+    assert(self.currentPersonal and text and text ~= "", "missing visible personal advice")
+    assert(section and key and section.identity == key, "wrong tooltip section binding")
+    if not fallback then
+        local slot = section.slot
+        assert(slot and slot:IsVisible() and section.slotText and slot:GetText() == section.slotText,
+            "lost tooltip reservation")
+    end
+    local signature = section.signature
+    local target = mode and mode.signature
+    local changes = self.presentations
+    local prior = changes[#changes]
+    local published = not queued and signature ~= nil and signature == target
+    if prior and prior.text == text and prior.signature == signature and prior.key == key
+        and prior.published == published and prior.mode == mode and prior.fallback == fallback then return end
+    if published then
+        assert(text == expectedText(mode.lines, fallback), "visible text differs from signed presentation")
+    end
+    changes[#changes + 1] = {ms = ms, key = key, signature = signature, mode = mode,
+        published = published, text = text, fallback = fallback}
+end
+
+local function finalPresentation(self)
+    local changes = self.presentations
+    local final = changes[#changes]
+    assert(final and final.published, "final tooltip presentation not published")
+    assert(final.signature == final.mode.signature and final.text == expectedText(final.mode.lines, final.fallback),
+        "final tooltip content changed")
+    local firstText, firstVisible, stable
+    for _, event in ipairs(changes) do
+        local same = event.text == final.text
+        if same then firstText = firstText or event.ms end
+        if firstVisible then
+            assert(same and event.signature == final.signature and event.key == final.key,
+                "lost final tooltip presentation before drain")
+        end
+        if same and event.published and event.signature == final.signature and event.key == final.key then
+            firstVisible, stable = firstVisible or event.ms, stable or event.ms
+        else
+            stable = nil
+        end
+    end
+    return firstText, firstVisible, stable
+end
+
 local function newObserver(mode, negative)
     assert(mode == "held" or mode == "compact" or mode == "later")
     local seen = {mode = mode, alt = mode == "held" and 0 or nil}
@@ -130,6 +198,8 @@ local function newObserver(mode, negative)
         local personal, badge, details = self.personal - wait, self.badge - wait, self.details - wait
         return personal <= 250.000001 and badge <= 250.000001 and details <= 500.000001, personal, badge, details
     end
+    seen.presentations = {}
+    seen.observePresentation, seen.finalPresentation = observePresentation, finalPresentation
     return seen
 end
 
