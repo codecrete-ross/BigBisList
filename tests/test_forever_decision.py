@@ -75,7 +75,13 @@ assert(stats.frameTime == 2.25 and not ui.addonTimingStarted)
 ''')
 
     def test_matching_gear_fact_recovers_before_secondary_and_survives_alt_release(self):
-        self.replay(r'''
+        self.check_gear_fact(False)
+
+    def test_rebinding_the_badge_during_recovered_paint_restarts_the_selected_row(self):
+        self.check_gear_fact(True)
+
+    def check_gear_fact(self, rebind):
+        self.replay("local rebind = " + str(rebind).lower() + "\n" + r'''
 C_Container = {
     GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
     GetContainerItemID = function() return 900003 end,
@@ -118,8 +124,27 @@ showNative(tip, "item:900003", "GetBagItem", {0, 1})
 frames(5)
 includes(tip, "Waiting for item data")
 excludes(tip, "best owned")
+local paint, interrupted = addon.Widgets.PaintTooltipSection
+function addon.Widgets:PaintTooltipSection(tooltip, lines, signature, expanded, ...)
+    if rebind and expanded and not interrupted then
+        interrupted = assert(tip.__bigBisListState.job)
+        while not secondary do coroutine.yield() end
+    end
+    return paint(self, tooltip, lines, signature, expanded, ...)
+end
 pending = false
 addon:ScheduleItemTooltipRefresh(900002)
+if rebind then
+    frames(5)
+    assert(interrupted and primary == 1)
+    includes(tip, "Waiting for item data")
+    excludes(tip, "Damage best owned")
+    local offer = {owned=true, kind="bags", sourceId="0:1", itemId=900003, link="item:900003"}
+    function addon.AcquisitionHighlights:GetTooltipOffer() return offer end
+    addon:ScheduleItemTooltipRefresh(900003)
+    frames(3)
+    assert(interrupted.cancelled and tip.__bigBisListState.offer == offer)
+end
 frames(10)
 assert(parked and not tip.__bigBisListState.settled)
 includes(tip, "Damage best owned")
@@ -132,7 +157,7 @@ excludes(tip, "Blood Ritual Ring")
 alt(true)
 frames(5)
 includes(tip, "Blood Ritual Ring")
-assert(primary == 1)
+assert(primary == (rebind and 2 or 1))
 secondary = true
 H.settle()
 oneSection(tip)

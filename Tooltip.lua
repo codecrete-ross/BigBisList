@@ -1325,11 +1325,14 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
     local changed = revision ~= state.revision or ownership ~= state.ownership or player ~= state.player
         or state.input ~= input or state.offer ~= offer or state.mark ~= mark
         or state.updating ~= not not ui.ownershipUpdating or state.unverifiedBank ~= unverifiedBank
-    -- A badge can bind its offer while the selected row is still painting.
-    -- Cancel the old job as usual, then let the new offer produce its own
-    -- selected row before the other specs, even if compact advice was visible.
-    local interrupted = (state.primaryJob or state.expandPrimary) and (state.bag or state.managedBinding)
-        and (state.offer ~= offer or state.mark ~= mark)
+    -- A badge can rebind between formatting and painting the selected row.
+    -- Carry only the interrupted job's priority. The new offer must recheck
+    -- missing facts and produce its own results for both tooltip modes.
+    local rebound = (state.bag or state.managedBinding) and (state.offer ~= offer or state.mark ~= mark)
+    if rebound and state.recoveringJob and state.recoveringJob == state.job and sameGearInputs and not defenseChanged then
+        returning = true
+    end
+    local interrupted = (state.primaryJob or state.expandPrimary) and rebound
     local deferred = rehover and not changed and state.deferredOnHide
     state.deferredOnHide = nil
     if changed then
@@ -1603,7 +1606,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
             end
         end, function(job)
             if state.job ~= job then return end
-            state.job = nil
+            state.job, state.recoveringJob = nil, nil
             if job.state ~= "completed" then stopPrimaryExpansion(state) end
             if job.state == "failed" and current() and tooltipStillMatches(tooltip, state) then
                 state.pending, state.waiting, state.settled = {}, nil, true
@@ -1615,6 +1618,7 @@ local function refreshForeverTooltip(addon, tooltip, state, info, data, settings
             end
         end)
         state.job = rating:TagWork(job, "item tooltip advice", "hover", state.itemId)
+        state.recoveringJob = returning and state.job or nil
     end
     queue()
 end
