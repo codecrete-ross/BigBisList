@@ -8,14 +8,21 @@
 
 **Prove we can prevent the failures players already experienced.** Before changing the addon, run the proposed checks against the old packages. The Tier 1 tests once required the filter and Enchants to disappear. The new decision must reject that loss through the ordinary controls, accept a working example and reject the loss if it returns.
 
-[Enforcement design](enforcement.md) · [Historical evidence and expected decisions](regressions.md) · [First-phase work](todo.md#phase-1)
+[Enforcement design](enforcement.md) · [Historical evidence and expected decisions](regressions.md) · [First-phase work](todo.md#phase-1) · [Feedback and revisions](feedback.md)
 
 1. Give all 49 requirements executable checks or verified independent review decisions. Generate one scorecard with verified, partial, failing and unverified results. A missing required check blocks the decision it protects.
 2. Keep the verifier independent of the candidate. Prove it catches the historical failures, deliberate faults and attempts to weaken the tests. Require uncoached task review for interface changes.
 3. Prove the verifier can accept a legitimate guide update while detecting a bad one. Test the actual pipeline later on separate unseen inputs. Verify behavior, source changes and migration separately. Reject bad merges, stale first answers and incorrect environments.
 4. Require the result before advancing integration, main, the collector, installation or publication. Check direct writes as well as pull requests. Preserve each destination's own approval and verification requirements.
+5. Make [G7 · Feedback and revisions](feedback.md) mandatory. Prove that a discovery changes the affected guidance, checks and prior decisions. A routine correction must proceed without a new player decision. An attempt to weaken a requirement must stop.
 
 **Exit only after independent verification.** The first phase must demonstrate both prevention and a safe route for repairs. Existing failures stay visible. A repaired case cannot return, and broader success cannot offset a lost task. See the [exit decision](enforcement.md#exit-decision). Later work requires this evidence and the player's authorization.
+
+## Feedback throughout planning and development
+
+Apply G7 from the first planning discussion, including during Phase 1 itself. Record each discovery where the decision is made. At every handoff and checkpoint, reconcile the active requirements, documentation, implementation, tests and open work. Assign an owner, state the impact and keep unresolved evidence visible. No affected task is complete while its guidance conflicts or required evidence is stale.
+
+Within authorized work, correct guidance and add examples or checks when the existing intent is clear. Bring material changes to Planning for a player decision. Reopen any earlier result that depended on a disproven assumption and preserve unrelated evidence. Require a short retrospective and a demonstrated safeguard for significant defects that escaped review. The [feedback process](feedback.md) defines the responsibilities and the [review record](../review.md#a-reusable-review-record) captures the outcome.
 
 ## What changes about development
 
@@ -29,7 +36,7 @@ The unit of progress is one decision a player can make correctly. The first addo
 
 ### What to do when a failure returns
 
-If a new example breaks a rule that was already marked as covered, reopen that outcome. Find out why its earlier check passed. Identify the first point where the facts, the calculation or the visible answer diverged. Reproduce the same cause on an adjacent task and keep a control that detects it. A change limited to one label or one fixture needs evidence that the cause is confined there.
+If a new example breaks a rule that was already marked as covered, reopen that outcome. Find out why its earlier check passed. Identify the first point where the facts, the calculation or the visible answer diverged. Probe a related task where applicable. Retain the control if it fails, or independently verify where the defect stops if it passes. A change limited to one label or one fixture needs evidence that the cause is confined there.
 
 Report progress as a decision a player can now make, the case that still fails and the evidence for both. For example, “The bag and both hovers now name the paired weapon. Without a verified tank set the bag still shows a Protection arrow. The swap remains open.” Test totals belong with the supporting evidence.
 
@@ -54,7 +61,7 @@ If preparation and the cheapest correct decision already exceed the available bu
 
 | Work | Outcome that permits depending on it |
 | --- | --- |
-| [Phase 1 · 01–03 and G1–G6](todo.md#phase-1) | Independent controls stop the historical failures at the correct boundary and admit legitimate work. All 49 requirements have a result and an accountable owner. |
+| [Phase 1 · 01–03 and G1–G7](todo.md#phase-1) | Independent controls stop historical failures, admit legitimate work and reopen invalid decisions. All 49 requirements have a result and owner. G7 continues at every checkpoint. |
 | [04–06 · Decide a real swap](todo.md#swap) | Both hovers and the bag agree on one complete action in time. A missing baseline, partner or legal gain cannot produce a false mark. |
 | [07–09 · Choose a target](todo.md#target) | An unranked gain survives, a restriction gets the right reason, and an exact search reports the supported source without losing the list. |
 | [10–12 · Stay in one window](todo.md#window) | The player can filter several slots, read one build, prepare gear, return and explain the result. |

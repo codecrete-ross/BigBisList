@@ -19,6 +19,7 @@ Build one machine-readable index keyed by [F01–F49](../requirements.md). Keep 
 | Owner and scope | Responsible owner, supported profiles, stages, hosts, item types, entry points, shared dependencies and affected neighboring tasks. |
 | Independent expectation | Starting character, reference equipment, evidence, action, first and final result, a worthwhile positive case, a tempting false answer and expected treatment of incomplete inputs. |
 | Required evidence | Named executable cases, actual assertions, expected number of observations, timing limits, opposite controls, any uncoached review or player evidence and the decisions they govern. |
+| Feedback | Finding reference, affected requirements, evidence for changed scope, review decision, owner, reopened cases and the next check. |
 | Identity and history | Approved policy version, base and candidate commits, package members, build, source and fixture revisions, verifier identity, raw evidence references and previous disposition. Keep private inputs out of public reports. |
 
 Give each requirement a runnable decision. For work that needs judgment, automate checking that the correct independent review exists for the exact candidate, scope and task. Only a reviewer can judge whether an explanation is useful. Only the player can accept live gameplay.
@@ -26,6 +27,14 @@ Give each requirement a runnable decision. For work that needs judgment, automat
 Select required checks from the actual diff, both sides of renames, generated inputs and their consumers. Combine that set with the author's declared scope and the mandatory historical checks. Changes to shared logic expand the set. An unknown path or missing mapping requires broader verification or a stop. An author cannot opt out by omitting an F number.
 
 Compare what should have run with what actually ran, down to the assertion and witnessed item or interaction. An absent, skipped, inconclusive, stale or interrupted required check blocks the decision it protects. A successful process exit or matching test count alone earns no credit.
+
+## Reconcile new evidence at every decision
+
+[G7](feedback.md) applies to the planning brief, owner handoffs, development, verification and later player feedback. The [Phase 1 exercises](feedback.md#phase-1-proof) demonstrate it. Reconcile each finding with the independently identified scope. Check the changed requirements, documentation, tests, review decisions and owner acknowledgments against the current revision. A link alone cannot verify that an instruction is correct. Independent review must resolve conflicting meanings.
+
+When evidence undermines a prior pass, reopen the affected case before computing the next decision. Reject stale claims across connected tasks, including earlier phase results. Keep old receipts for their original scope and do not carry forward their invalidated conclusions. Review valid unchanged evidence separately. A new finding cannot add its own exception to the protected baseline.
+
+Bind each decision to the applicable finding, requirement, guidance and review revisions as well as the candidate. Compare them with the latest trusted record at the handoff or write, including retries. Refuse a stale decision even when the commit is unchanged. Confirm the impact independently and recheck only the affected claims before issuing a fresh decision.
 
 ## Keep the judge independent
 
@@ -39,7 +48,7 @@ Compare what should have run with what actually ran, down to the assertion and w
 
 | Gate | Evidence required before advancing |
 | --- | --- |
-| Requirements | Complete index, affected scopes and expected observations. Reject missing coverage or a candidate that silently weakens the rules. |
+| Requirements | Complete index, findings, consistent guidance and current evidence across affected scopes. Apply G7. Reject missing coverage, stale credit and silent weakening. |
 | Behavior | Frozen player examples, deliberate failures and verified recovery. Loss of a familiar task or stale first answer fails even if a later redraw is correct. |
 | Data | Independent publisher evidence, exact item and source, intact neighbors, stable positions, complete merge and both generated Guide files loaded by target Lua. |
 | Comparisons | Independently calculated legal actions, full equipped sets, gains and losses, alternate sets, partners, slots, effects and actual text and icons. |
@@ -89,6 +98,7 @@ Phase 1 passes only when an independent reviewer can reproduce all of the follow
 - The [confirmed historical failures](regressions.md#why-the-old-package-would-fail) reach their specified assertions on the affected packages and are rejected. Matching controls pass and reintroducing a fault fails again. For separately identified symptoms with insufficient historical inputs, require independently reviewed positive and negative controls. Keep the original report unverified. Never downgrade a confirmed case after a failed replay.
 - Removing a check, bypassing the reviewer, lowering a threshold, using stale evidence or omitting an affected scope prevents advancement. A clean control, a partial repair and a legitimate unrelated update can proceed. Reintroducing the repaired failure must stop the next advance even if another case improves. A no-op has no publication effect.
 - The actual promotion decisions deny the bad examples with zero unwanted writes. Independent evidence shows the protected destinations require those decisions across every writer. If settings changes need separate authorization, the affected path remains unproven until that happens.
+- The [G7 feedback exercises](feedback.md#phase-1-proof) show both a planning correction and a discovery after a prior pass. A missed dependency, unapproved reversal, ignored finding or incomplete required retrospective stops the affected decision. A legitimate routine correction proceeds. Recheck any G1–G6 result affected by the exercise.
 - Record independent sign-off against the exact evidence with all remaining product failures visible. The verifier can pass while the addon still fails. Subsequent work targets those failures. No later task can begin unless the player has authorized its scope.
 
 **Enforcement remains proposed and untested.** This document records no new test results, branch protections or authorization.

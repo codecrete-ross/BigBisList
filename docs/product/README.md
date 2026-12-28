@@ -49,6 +49,7 @@ Opening the relevant context requests answers automatically. Give equipped, owne
 
 - [Requirements F01–F49](requirements.md) define outcomes, checks and responsibilities. [Interaction inventory](../internal/forever-interactions.md) gives the control-level behavior. [Engineering ownership](../internal/agent-governance.md) identifies the module and verification route.
 - [Review guide](review.md) explains what evidence would establish a result. [Audit baseline](baseline.md) records historical failures and limits. [Proposed work order](tasks/todo.md) is deliberately unchecked.
+- [G7 · Feedback and revisions](tasks/feedback.md) is mandatory in Phase 1 and at every planning and development checkpoint. Reopen outcomes when their assumptions fail. Keep current guidance and evidence consistent.
 - Current explicit player decisions take precedence. Keep [prior approvals](../internal/approved-plans/index.md) intact. Record a material reversal with its reason, affected tasks and replacement. Resolve a genuine conflict before changing the expected behavior. Never infer a new rule from an existing test or screen.
 - [Release policy](../internal/release-process.md) and [installation procedure](../internal/forever-client-installation.md) retain their separate checks. Keep private captures, receipts and character evidence out of source control. Anniversary remains paused.
 

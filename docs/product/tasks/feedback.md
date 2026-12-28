@@ -1,0 +1,62 @@
+# G7 · Turn discoveries into verified changes
+
+[Development plan](plan.md) · [Phase 1 checklist](todo.md#phase-1) · [F46](../requirements.md#f46) · [Review record](../review.md#a-reusable-review-record)
+
+**Required in the revised plan. Implementation is paused.** Use this process while planning and at every later handoff, change, review and completion decision. Phase 1 must prove the process can stop an inconsistent change. Passing G7 once never exempts later work.
+
+## When something changes
+
+Whoever spots a gap records it and follows up until a named owner accepts it. Include player feedback, discoveries during planning, source or client changes, unexpected measurements, test failures and usability findings. Preserve the report even if it cannot yet be reproduced. Keep private captures, character data and exact logs out of public records.
+
+Use the affected task's [review record](../review.md#a-reusable-review-record), or the planning brief before a task exists. Give the finding a stable reference and link later decisions back to it. Reuse the original entry for duplicates. A chat message alone cannot close a finding.
+
+Record the player decision at risk, what was expected, what was observed, the version and evidence, uncertainty, affected requirements, owner, disposition and next check. While open, include the next review point. At closure, link the decision, changed material, checks and independent review. Keep a reason and supporting evidence for any decision to make no change.
+
+## Decide who can act
+
+| Finding | Response within the authorized scope |
+| --- | --- |
+| The addon violates a sound rule | Reopen the affected outcome. Preserve the failing example and correct the implementation when authorized. |
+| A document is stale | Correct it against the controlling decision. Check other active descriptions of the same behavior. |
+| A rule is ambiguous | Add examples and counterexamples when the existing decision resolves it. If reasonable interpretations change what a player should do, send the choice to Planning. |
+| A use case is missing | Extend the applicable requirement and checks or propose a new stable ID. Record the gap before adding scope. |
+| The current rule produces a poor experience | Show the failed player task, compare alternatives and identify the capability each preserves or loses. Reconsider the rule with Planning. |
+| A technical limit challenges a requirement | Record the workload, measured limit and alternatives tried. Keep the missed target visible. The limitation alone cannot lower the target. |
+| A test protects the wrong behavior | Preserve the old expectation and its history. Independently review its replacement against the controlling decision. Demonstrate that the replacement catches the original loss. |
+| A player reports unexpected behavior | Preserve the exact case privately. Separate the report, reproduction, cause and acceptance. Check adjacent tasks. If unresolved, retain the uncertainty, owner and next probe. |
+
+Owners may maintain documentation, technical explanations, examples and regression coverage within existing authority without a new player decision. A normal publisher revision can change evidence without changing a requirement. Substantive changes to expected results, tests, fixtures or enforcement require independent review even when the product promise stays the same.
+
+Planning owns intent. Return material changes in meaning, lost capabilities, weaker acceptance criteria and significant scope additions to Planning for an explicit player decision. Cite an existing explicit decision when it already settles the choice. No owner may approve their own exception. Hold the dependent decision while it is unresolved. Preserve unrelated authorized work and every standing pause.
+
+## Update what depends on the finding
+
+1. **Trace the impact.** Check the product definition and F entries, architecture and technical documentation, controls and interactions, source and scoring rules, examples and tests, active plans, handoffs and open work. For each affected area link its revision or explain why it still applies. A local spelling correction can have one short record.
+2. **Keep history.** Update current guidance and dependent checks together. Preserve original approvals and failed observations. Record material reversals, their rationale, affected tasks and the replacement in a decision record. Keep existing IDs stable. Give new requirements their own authority and provenance.
+3. **Reopen invalid claims.** Identify the precise assumption that changed. Reopen affected tasks and remove unsupported credit from the current scorecard, even for previously completed work. Keep the old result tied to its original version. A known wrong answer stays failing. Without valid proof mark the claim unverified or partial. Preserve independent evidence that remains applicable.
+4. **Propagate the decision.** Update the brief and affected work order. For active authorized owners, send the revision with its changed expectations and verify receipt against the actual references. For paused owners, record the queued revision without contacting or restarting them. Require acknowledgment before that owner resumes dependent work or anyone reuses their affected evidence. An unrelated task can proceed under its own authority.
+5. **Verify and close.** Check the original case, its opposite, affected consumers and at least one neighboring use case where relevant. If the neighboring case is sound, record the evidence that bounds the defect. Recheck the first visible answer and final result on the actual candidate. Require independent confirmation of the scope, decision and proof before restoring credit. A documentation correction alone can close a documentation error. It cannot close a product defect.
+
+If new evidence arrives after review, reopen the affected decision before anyone acts on it, even if the addon bytes are unchanged. Confirm the scope independently. Keep any still-valid approvals and record why they still apply. Seek another player decision only when the approved scope or meaning changed or the existing delivery rules require one.
+
+At each checkpoint, reconcile open findings with the proposed decision and the actual changes. Missing dispositions, conflicting active instructions, unsupported carryover, ignored affected work or a missing required review block the affected handoff or completion. A deferral needs a reason, owner, next review and explicit impact. It cannot waive a failed gate. If no rule or guidance changed, record why in the existing review. Avoid empty document edits.
+
+## Learn from defects that escaped review
+
+For each significant defect that passed earlier review, record a short retrospective before closing it. State why it occurred, why the checks missed it, whether the requirement contributed, which other tasks share the cause and what permanent safeguard now detects it. Name the owner and link the failing and passing examples. Keep the gap open if the cause or prevention remains unproven.
+
+## Phase 1 proof
+
+Use isolated cases with the actual proposed verifier. Run them once during a planning handoff and again after a task has already earned credit. Reuse them on later changes to the process. These cases specify expected results. No checks have run.
+
+| Challenge | Expected decision |
+| --- | --- |
+| An old instruction tells a reviewer to hide Enchants in Tier 1 | Block the inconsistent handoff. Apply the existing phase decision, correct active guidance and preserve the historic text. Require a reviewed check for usable preparation before claiming the task works. |
+| A previously accepted Protection assessment relied on the active Retribution set without a verified tank reference | Reopen the affected references, both weapon hovers, bag marks, list, equipment, Details, Compare, Wishlist and saved decisions. Reject stale first paint or reuse before the affected owner acknowledges the change. Preserve an independently proven unaffected case. |
+| A report invalidates a verified example after approval but before promotion, with no code change | Refuse the stale decision before the write, including on retry. Recheck the affected evidence, keep the earlier record and allow an unrelated valid change. |
+| An affected owner is paused | Preserve the queued correction. Block reuse of affected evidence until acknowledged and rechecked. Do not reopen independent decisions or restart the owner. |
+| A candidate calls a relaxed deadline a clarification | Reject it. Keep the prior failure visible. Require authority for the change and separate review of any altered expectation. |
+| A stale explanation is corrected or an approved source gains a precise drop | Accept a consistent correction without player escalation. Preserve valid unrelated comparisons. Reject a claim that the edit proves an improvement in gameplay. |
+| A serious escaped defect is closed after one label changes | Refuse closure with a missing retrospective, stale neighboring instruction or skipped control. Accept the complete evidence and reject a later recurrence. |
+
+The independent reviewer must show the intended rejection and a legitimate path through each case. Repeat with a missing impact link, a stale review and an unrelated valid update. The [Phase 1 decision](enforcement.md#exit-decision) stays open if a bad case advances, a valid correction cannot proceed or evidence is missing.

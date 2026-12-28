@@ -13,7 +13,10 @@ The [product definition](../../product/README.md) and
 [revised development sequence](../../product/tasks/plan.md) is a proposal.
 The player requested [enforcement as Phase 1](../../product/tasks/enforcement.md)
 and [proof against historical failures](../../product/tasks/regressions.md)
-before other development. This revised plan is unexecuted. No checks,
+before other development. [G7 · Feedback and revisions](../../product/tasks/feedback.md)
+is mandatory in the proposed first phase and throughout planning and development.
+It includes reopening invalid results and learning from escaped defects.
+This revised plan is unexecuted. No checks,
 branch restrictions or automation changes are authorized by this record.
 No new implementation plan has been approved. The [audit](../../product/baseline.md)
 distinguishes the installed Plan 40 interim package at

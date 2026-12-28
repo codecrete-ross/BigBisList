@@ -60,6 +60,8 @@ Approved sections · [M5] · [I42] · [W2] · [W3] · [W4] · [W7] · [W12] · [
 
 **Check.** Trace a proposed edit through every affected task. Reject an obsolete test protecting a lost workflow. Keep history immutable and explicitly record any removed capability. An independent reviewer must find and complete the task without coaching.
 
+**Ongoing review.** Apply [G7](tasks/feedback.md) from planning through later feedback. Record the finding, authority and affected work. Keep active guidance, examples and tests consistent. Reopen unsupported prior passes. Require independent proof of the correction and a prevention check for significant escaped defects. A routine clarification that preserves intent can proceed within existing authority.
+
 Approved sections · [M26] · [M38] · [M39] · [M40] · [M41] · [I2] · [I3] · [I10] · [I13] · [T10] · [W6] · [W23] · [W29] · [W30] · [R15] · [R23]
 
 ## Character

@@ -8,6 +8,10 @@ Use this review for a proposed change to a player task. Keep the record with the
 
 The proposed [first phase](tasks/enforcement.md) must show that these reviews can stop a change. Use the [historical challenges](tasks/regressions.md) to separate a detected defect from an unrelated failure. Require evidence for the exact candidate. The implementer cannot approve a weaker expectation. The scorecard must retain the failing case until a real change fixes it.
 
+## At every decision
+
+Use [G7](tasks/feedback.md) during planning, development and review. Attach new evidence to the existing decision. Reconcile affected instructions and earlier results before handoff or completion. If a significant defect escaped review, include its [retrospective and prevention](tasks/feedback.md#learn-from-defects-that-escaped-review). Preserve the original result and the reason it no longer suffices.
+
 ## Before a change
 
 Choose one decision the player should be able to make. Name its F numbers, the neighboring tasks that could break and the person responsible for the complete result. Identify the old behavior and the deliberate change. Resolve disagreements with current requirements before altering any expected result. A test can faithfully describe a bug.
@@ -26,6 +30,7 @@ Use one short record per workflow. Reuse an existing receipt by reference. Mark 
 | Observations | First response, final result, first wrong answer if any, disqualifying fact, interruptions, returns and adjacent surfaces |
 | Adversarial control | Which plausible defect was introduced in isolation, and which intended assertion caught it |
 | Cost | Cold, warm, invalidated, recovered and idle observations on equivalent inputs, including input callback and work after paint |
+| Findings | Reference, expected and observed behavior, affected rules and consumers, decision and rationale, authority, current guidance, reopened results and review evidence. Link related work or explain why none changed. |
 | Disposition | Supported scope, failed cases, untested scope, prior evidence invalidated, owner and evidence pointers. Record delivery, player acceptance and release separately. |
 
 **Example to use before editing a tooltip.** For F03, F15 and F22, a Ret Paladin carries a sword and a shield with Demonshear equipped. In the absence of a verified Protection set, neither hover can promise a personal Protection gain. Both must identify the partner if the opportunity needs both. Repeat with a verified Protection set and a known positive. Remove the partner. Intentionally hide one name or keep the obsolete glyph and prove the exercise detects it. These are expected outcomes. Record observations separately.
