@@ -35,6 +35,9 @@ if privateCharacter then
   os.getenv('BBL_SESSION_SYNDICATOR'),native)
  fixture.badgeProbe, fixture.expectedBadges = bundle.badgeProbe, bundle.expectedBadges
 end
+if bagReplay then
+ dofile("tests/fixtures/forever_bag_scenarios.lua")(fixture,arg[10]=="historical")
+end
 local playerSpec = fixture.playerSpec or (recordedRet and 'Retribution' or 'Protection')
 local fps,view=tonumber(arg[1]) or 60,arg[2] or 'Gear Guide'
 local replaySeconds=tonumber(arg[6]) or 45
@@ -119,6 +122,7 @@ local armor={Cloth=1,Leather=2,Mail=3,Plate=4,Shield=6}
 local weapons={Axe=0,Bow=2,Gun=3,Mace=4,Polearm=6,Sword=7,Staff=10,['Fist Weapon']=13,Dagger=15,Thrown=16,Crossbow=18,Wand=19}
 local nativeKeys={strength='ITEM_MOD_STRENGTH_SHORT',agility='ITEM_MOD_AGILITY_SHORT',stamina='ITEM_MOD_STAMINA_SHORT',intellect='ITEM_MOD_INTELLECT_SHORT',spirit='ITEM_MOD_SPIRIT_SHORT',armor='RESISTANCE0_NAME',block_value='ITEM_MOD_BLOCK_VALUE_SHORT',defense='ITEM_MOD_DEFENSE_SKILL_RATING_SHORT',spell_power='ITEM_MOD_SPELL_POWER_SHORT',dps='ITEM_MOD_DAMAGE_PER_SECOND_SHORT',attack_power='ITEM_MOD_ATTACK_POWER_SHORT'}
 
+if fixture.install then fixture.install(BigBiSListData.stat_rank) end
 local catalog=rating:GetCatalog(BigBiSListData.stat_rank)
 local nativeSaved=fixture.native
 local function facts(link)
@@ -217,6 +221,7 @@ if bagReplay then
   replayBags = dofile('tests/replay_forever_bags.lua')(H, addon, fixture, mode)
  end
 end
+if fixture.setup then fixture.setup(addon,character) end
 local guideRestoreOrder = arg[13] == 'guide-restore-inventory'
 local releaseStartupInventory, inventoryLedRestore
 local holdExact = arg[13] == 'guide-before-exact'
@@ -468,7 +473,7 @@ if os.getenv('BBL_TRACE_RESTORED_ADVICE') then
   if not valid and item then
    addTrace('native-miss',item)
    for key,observed in pairs(self.catalog.observed or {}) do
-    if not inputs.native[observed.statLink] and (not options or options.usesObservation(key,observed,inputs)) then
+    if not inputs.native[observed.statLink] and (not options or not options.usesObservation or options.usesObservation(key,observed,inputs)) then
      addTrace('new-observation',item,itemKey(observed.statLink),observed.slot)
     end
    end

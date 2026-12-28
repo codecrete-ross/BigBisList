@@ -1,4 +1,4 @@
--- Use the recorded level 59 inventory with one pinned storage host per process.
+-- Replay the original and the independent positive inventory on each pinned host.
 return function(H, addon, fixture, mode, host)
     local highlights, rating, ui = addon.AcquisitionHighlights, addon.ForeverGearRating, addon.UI
     local pinned = assert(os.getenv("BBL_FOREVER_UI_SOURCE"))
@@ -27,6 +27,7 @@ return function(H, addon, fixture, mode, host)
     end
     function storage.GetContainerItemQuestInfo() return {} end
     local function guid(location)
+        if fixture.guidFor then return fixture.guidFor(location) end
         local item = location.bagID and bagItem(location.bagID, location.slotIndex)
         if item then return ("Item-Broad-%d-%d-%d"):format(location.bagID, location.slotIndex, item.id) end
     end
@@ -206,6 +207,7 @@ return function(H, addon, fixture, mode, host)
         local earliest = H.now
         local first, last, missing = nil, nil, expectedCount
         local exposed, visibleBefore = {}, {}
+        local missingArt
         local fixtureRows, present, losses = 0, 0, 0
         local function findBadge(row)
             for _, child in ipairs({row:GetChildren()}) do
@@ -222,8 +224,12 @@ return function(H, addon, fixture, mode, host)
                     assert(bagItem(row:GetBagID(), row:GetID()).id == wanted, "The host changed the recorded identity of " .. source)
                     local badge = findBadge(row)
                     if badge then
-                        local expectedIcon = wanted == 20219 and 135873 or 135893
-                        H.expectBadgeArt(badge, badge.icon, expectedIcon)
+                        local expectedIcon, color = fixture.art(wanted)
+                        if badge.icon:IsVisible() then H.expectBadgeArt(badge, badge.icon, expectedIcon)
+                        else missingArt=source end
+                        local c=badge.background.colorTexture
+                        local actual=("%d/%d/%d"):format(c[1]*255+.5,c[2]*255+.5,c[3]*255+.5)
+                        assert(actual==color,"Wrong tier at "..source)
                         present = present + 1
                     elseif visibleBefore[source] then
                         losses = losses + 1
@@ -235,6 +241,8 @@ return function(H, addon, fixture, mode, host)
                         first, last = first or at, at
                         exposed[source], missing = true, missing - 1
                     end
+                else
+                    assert(not findBadge(row),"Unexpected badge at "..source)
                 end
             end
         end
@@ -304,11 +312,23 @@ return function(H, addon, fixture, mode, host)
             end
         end
         print(("broad-pinned build=%s host=%s mode=%s fps=%d rows=%d expected=%d first_ms=%s last_ms=%s missing=%d"
-            .. " present=%d losses=%d initial_comparisons=%d initial_scores=%d comparisons=%d scores=%d settled_frame=%s"):format(
-            build, host, mode, fps, fixtureRows, expectedCount, tostring(first), tostring(last), missing, present,
+            .. " hidden=%d present=%d losses=%d initial_comparisons=%d initial_scores=%d comparisons=%d scores=%d settled_frame=%s"):format(
+            build, host, mode, fps, fixtureRows, expectedCount, tostring(first), tostring(last), missing, missingArt and 1 or 0, present,
             losses, firstDrawComparisons, firstDrawScores, comparisons, scores, tostring(settled)))
         assert(#H.errors == 0, table.concat(H.errors, "\n"))
         assert(settled and present == expectedCount, "The pinned host did not settle all recorded badges")
+        assert(not missingArt, "The pinned host hid an earned glyph at "..tostring(missingArt))
+        local bindings={}
+        for source,row in pairs(rows()) do
+            local item=bagItem(row:GetBagID(),row:GetID())
+            if item then bindings[source]=item.id end
+        end
+        fixture.audit(addon,bindings,expected)
+        if fixture.historical then
+            assert(not first and not last and losses==0)
+            fixture.verifyHistory(addon)
+            return
+        end
         if savePath then
             local save = assert(io.open(savePath, "w"))
             save:write("return ", serialize({character = char, account = BigBiSListDB}), "\n")

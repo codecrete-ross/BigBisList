@@ -12,6 +12,42 @@ from tests.test_forever_guide_performance import SETUP
 from tools.forever_regression import TimingThresholdMiss
 from tools.project import ADDON_DIR
 
+CHECK_AVAILABLE = r"""
+local function checkAvailable(ui, onlySlot)
+    local check=assert(ui.currentWorkspaceTarget.request.upgradeScope)
+    assert(check.totals.remaining==0 and not check.job, "Availability was not checked")
+    local expected,seen={},{}
+    for _,row in ipairs(check.rows) do
+        local key=row.stat_identity or row.variant_id or tostring(row.item_id)
+        local assessed=check.results[key]
+        if assessed and assessed.action then
+            assert(check.states[key]=="compared" and assessed.action.gain>0)
+            expected[key]=true
+        end
+    end
+    local model=ui.renderModel
+    for _,entry in ipairs(model.entries) do
+        if entry.kind=="row" then
+            local row=entry.data
+            local key=row.stat_identity or row.variant_id or tostring(row.item_id)
+            assert(expected[key] and entry.availableAction and entry.availableAction.gain>0,
+                "Available now included unverified gear")
+            assert(not onlySlot or row.slot==onlySlot)
+            seen[key]=true
+        end
+    end
+    for key in pairs(expected) do assert(seen[key],"A verified action was hidden") end
+    if check.totals.held>0 then
+        local function notice(text) return text and text:find("unverified",1,true) end
+        local found=notice(model.resultText)
+        for _,entry in ipairs(model.entries) do
+            if entry.kind=="note" and notice(entry.text) then found=true end
+        end
+        assert(found,"No visible explanation for held items")
+    end
+end
+"""
+
 SERIALIZE = r'''
 local function literal(value)
     if type(value)=='string' then return string.format('%q',value) end
@@ -307,7 +343,7 @@ assert(not ui.gearWorkError and not rating.workScheduled)
 ''')
 
     def test_reopening_other_views_recovers_failed_preparation(self):
-        self.lua_run(r'''
+        self.lua_run(CHECK_AVAILABLE + r'''
 level=60;addon:RefreshTooltipPlayerContext()
 addon:SetContentMode('endgame');addon:SetSelection('Paladin','Retribution','PR','Upgrades')
 addon:GetCharacterDB().wishlist['9479']=true
@@ -332,9 +368,8 @@ for _,entry in ipairs({{'By Slot','GetPhaseRows'},{'Wishlist','GetWishlistRows'}
  ui:Close();ui:Open();H.settle()
  assert(not ui.gearWorkError and ui.renderModel,tab..' did not recover')
  if tab=='Upgrades' then
-  assert(ui:GetViewState('By Slot').availableNow and ui.renderModel.rowCount>0
-   and ui.renderModel.resultText:find('unresolved · Check upgrades',1,true), 'Missing upgrade check after recovery')
-  for _,entry in ipairs(ui.renderModel.entries) do assert(not entry.availableAction,'Unverified action after recovery') end
+  assert(ui:GetViewState('By Slot').availableNow and ui.renderModel.rowCount>0)
+  checkAvailable(ui)
  else
   assert(ui.renderModel.rowCount>0,tab..' lost its rows during recovery')
  end
@@ -2337,7 +2372,7 @@ assert(records[key] and records[key] ~= damaged, 'The unreadable saved page was 
             self.assertIn("candidate_scans=0 score_calls=0", result.stdout)
 
     def test_endgame_views_publish_populated_content_and_recover_when_hidden(self):
-        self.lua_run(r'''
+        self.lua_run(CHECK_AVAILABLE + r'''
 level=60
 addon:RefreshTooltipPlayerContext()
 addon:SetContentMode('endgame');addon:SetSelection('Paladin','Retribution','PR','By Slot')
@@ -2350,9 +2385,8 @@ for _,tab in ipairs({'Planner','By Slot','Wishlist'}) do
   local model = assert(ui.renderModel,tab..' has no model')
   if tab=='Planner' then
    assert(ui:GetViewState().availableNow and ui:GetWorkspaceLabel()=='BiS List')
-   assert(model.rowCount>0 and model.resultText:find('unresolved · Check upgrades',1,true),
-    'A cold Available now view must retain unresolved rows')
-   for _, entry in ipairs(model.entries) do assert(not entry.availableAction,'Unverified upgrade action') end
+   assert(model.rowCount>0)
+   checkAvailable(ui)
   else assert(model.rowCount>0,tab..' has no populated model') end
   assert(#ui.activeRenderFrames>0,tab..' has no rendered rows')
  end
@@ -2485,7 +2519,7 @@ addon.DetectPlayerSpec = function() return spec end
 addon:SetSelectedLevelingLevel(level, false)
 addon:RefreshTooltipPlayerContext()
 '''
-                model_checks = f"local reviewed = {{Head = {head}, Legs = {legs}}}\n" + r'''
+                model_checks = CHECK_AVAILABLE + f"local reviewed = {{Head = {head}, Legs = {legs}}}\n" + r'''
 local function checkSlots(model, leaders, onlySlot)
     local heading, seen = nil, {}
     for _, row in ipairs(model.entries) do
@@ -2560,9 +2594,7 @@ assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)
 ui:SetTab("Upgrades"); H.settle()
 assert(ui:GetSelection().tab == "By Slot" and ui:GetViewState().availableNow and ui.renderModel.complete)
 if level == 60 then
-    assert(ui.renderModel.rowCount > 0 and ui.renderModel.resultText:find("unresolved · Check upgrades",1,true))
-    assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)
-    for _, entry in ipairs(ui.renderModel.entries) do assert(not entry.availableAction) end
+    checkAvailable(ui,"Legs")
 else
     assert(ui.renderModel.resultText == "Availability is unavailable for this character.")
     assert(checkSlots(ui.renderModel, leaders, "Legs").Legs)

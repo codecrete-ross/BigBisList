@@ -3534,7 +3534,8 @@ function rating:ValidateSavedNative(dependencies, checkpoint, options)
         end
     end
     for key, observed in pairs(self.catalog and self.catalog.observed or {}) do
-        if not native[observed.statLink] and (not options or options.usesObservation(key, observed, dependencies)) then return false end
+        local uses = options and options.usesObservation
+        if not native[observed.statLink] and (not uses or uses(key, observed, dependencies)) then return false end
     end
     return true
 end

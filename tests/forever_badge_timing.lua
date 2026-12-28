@@ -63,6 +63,7 @@ return function(H, addon)
         end
     end
     function timing:complete(count)
+        assert(count>0, "A badge timing sample needs a positive control")
         if not active then return end
         local shown = 0
         for _, row in pairs(active.seen) do if row.complete then shown = shown + 1 end end

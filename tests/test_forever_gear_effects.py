@@ -1222,6 +1222,13 @@ local function revalidate(facts)
     return valid, deps.borrowed and deps.borrowed[toothLink]
 end
 assert(not revalidate(stale) and revalidate(toothRead))
+-- A caller that has no item-specific dependency predicate must invalidate
+-- on an untracked observation. It must not call a missing function.
+local catalog=rating.catalog
+local observed=catalog.observed
+catalog.observed={unknown={statLink="item:991234"}}
+assert(not rating:ValidateSavedNative({native={}},nil,{current=function() return true end}))
+catalog.observed=observed
 Item = {CreateFromItemID = function() end}
 rating.native[10837], loading = nil, true
 assert(not revalidate(stale), "A cold restore borrowed a snapshot that had erased the spell")

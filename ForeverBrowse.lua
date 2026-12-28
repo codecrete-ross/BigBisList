@@ -2510,6 +2510,31 @@ function UI:ScheduleRemainingGear(check)
     end)
 end
 
+-- Checked gear is shared across filters. Retain the item dependencies
+-- collected by earlier selections, including blocked comparisons. A late
+-- observation on either an owned copy or a checked candidate invalidates
+-- the personal page even if the published list is unchanged.
+local function restoreChecks(check, checkpoint, current)
+    local owned = check.target.owned
+    local saved, inputs = rating:GetSavedPreparedPage(owned,check.key,checkpoint,{
+        current=current,
+        usesObservation=function(_, item, dependencies)
+            local ids=dependencies.comparisonItems
+            return type(ids)~="table" or owned[item.id] or ids[item.id]
+        end,
+    })
+    if not saved or type(saved.assessments)~="table" or next(inputs.borrowed or {}) then return end
+    check.results, check.inputs = saved.assessments, inputs
+    if type(saved.holds)=="table" then
+        check.attempted={}
+        for key,reason in pairs(saved.holds) do
+            if type(reason)=="string" and reason~="Pending" and not completedAdvice(check.results[key]) then
+                check.attempted[key]=reason
+            end
+        end
+    end
+end
+
 function UI:CheckEndgameUpgrades(automatic)
     local target = self.currentWorkspaceTarget
     local request = target and target.request
@@ -2536,8 +2561,10 @@ function UI:CheckEndgameUpgrades(automatic)
             and addon.ForeverScoring.revision == check.scoring and request.factsRevision == check.facts
     end
     local function build(step)
-        local inputs = rating:BeginSavedInputCollection()
+        local inputs = rating:GetSavedInputs()
         rating:MergeSavedInputs(inputs, check.inputs, step)
+        inputs.comparisonItems={}
+        for id in pairs(check.inputs and check.inputs.comparisonItems or {}) do inputs.comparisonItems[id]=true end
         check.inputs = inputs
         local pending, seen, order, buckets = {}, {}, {}, {{},{},{},{}}
         local visible = {}
@@ -2570,13 +2597,18 @@ function UI:CheckEndgameUpgrades(automatic)
             local row = order[index]
             local key = gearIdentity(row)
             check.positions[key] = nil
+            inputs.comparisonItems[row.item_id]=true
             local result, waiting, reason
             if check.raid then
                 result, waiting, reason = self:RaidSwap(row, target.owned, true, target.filters.purpose)
             elseif checkable(row) and rating:HydrateSavedRow(row,step) then
                 local verdict = rating:GetGuideTargetVerdict(row, check.context, player, target.owned)
                 waiting = verdict.pending
-                if verdict.reference then reason = verdict.detail or "Preview only" end
+                if verdict.reference then reason = verdict.detail or "Preview only"
+                elseif verdict.swap and (verdict.swap.conditional or verdict.swap.blocker) then
+                    reason=rating:ComparisonConcern(rating:GetPublishedFacts(key),verdict.swap,
+                        rating:GetSwapExplanation(verdict.swap,true))
+                elseif verdict.kind=="unavailable" then reason=verdict.detail or "Stats needed" end
                 if verdict.kind ~= "loading" and verdict.kind ~= "unavailable" and not verdict.reference
                     and not next(waiting or {}) and verdict.swap and not verdict.swap.blocker
                     and not verdict.swap.conditional and not verdict.swap.buildUnknownSplit then
@@ -2613,7 +2645,7 @@ function UI:CheckEndgameUpgrades(automatic)
     end
     local function retain()
         local inputs = check.inputs
-        if not check.key or not inputs or not next(check.results) then return end
+        if not check.key or not inputs then return end
         local function current()
             return check.inputs == inputs and request.factsRevision == check.facts
                 and addon:GetGearReferenceKey(addon:GetTooltipPlayerContext(),target.selection.spec)
@@ -2626,8 +2658,15 @@ function UI:CheckEndgameUpgrades(automatic)
                 step()
                 completed[id] = result
             end
-            if current() then
-                rating:QueuePreparedPage(target.owned, check.key, {assessments=completed}, inputs, current)
+            local holds={}
+            for id,reason in pairs(check.attempted or {}) do
+                step()
+                -- Never persist an asynchronous wait as a completed decision.
+                if reason~="Pending" and reason~="Talents needed" and reason~="Current Defense unavailable"
+                    and reason~="Check gear" and not completed[id] then holds[id]=reason end
+            end
+            if current() and (next(completed) or next(holds)) then
+                rating:QueuePreparedPage(target.owned, check.key, {assessments=completed,holds=holds}, inputs, current)
             end
         end, current)
         rating:TagWork(save, "saved upgrade results", "completed comparisons", target.phase)
@@ -2641,7 +2680,19 @@ function UI:CheckEndgameUpgrades(automatic)
         self:UpdateUpgradeCheck()
         if job.state=="failed" then self:ReportGearWorkFailure(job.error) end
         if valid() and job.endReason~="filters changed" then
-            self:ScheduleBrowseDisplay("upgrade results")
+            local state=self:GetViewState(target.tab)
+            if check.raid or state.availableNow or state.sort=="best_upgrade" or target.filters.hideWorseThanOwned
+                or not self.renderModel or self.renderModel.endgameRequest~=request then
+                self:ScheduleBrowseDisplay("upgrade results")
+            else
+                -- In the ordinary guide order only the personal cells change.
+                -- Rebuilding the table here would disturb focus and scroll.
+                for _,row in ipairs(self.activeRenderFrames or {}) do
+                    if row.boundData and row.columnLayout and row.columnLayout.personal and self:IsCurrentRenderFrame(row) then
+                        self:UpdateRowOwnership(row, row.boundData)
+                    end
+                end
+            end
         end
     end)
     check.job.stepReserveMs=.08
@@ -3031,10 +3082,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             if not check or check.key~=key or check.facts~=revision or check.scoring~=addon.ForeverScoring.revision
                 or not key and check.revision~=self.browseDisplayRevision then
                 check = {results={},key=key,target=target,facts=revision,scoring=addon.ForeverScoring.revision}
-                if key then
-                    local saved, inputs = rating:GetSavedPreparedPage(target.owned,key,checkpoint,{current=current})
-                    if saved and type(saved.assessments)=="table" then check.results, check.inputs = saved.assessments, inputs end
-                end
+                if key then restoreChecks(check,checkpoint,current) end
             end
             check.context, check.rows, check.revision = context, rows, self.browseDisplayRevision
             if not check.job then
@@ -3067,9 +3115,11 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                 checkpoint()
                 local id = gearIdentity(row)
                 local result = assessments[id]
-                if type(result) ~= "table" or not checkable(row) then
+                if not completedAdvice(result) or not checkable(row) then
                     unknown=unknown+1
-                    projected[#projected+1]=row
+                    -- A hold is not a verified acquisition action. Preserve
+                    -- these identities in the full list and in the count.
+                    if not availableNow then projected[#projected+1]=row end
                 else
                     gains[row.variant_id or tostring(row.item_id)]=result.gain
                     if result.action then
@@ -3083,7 +3133,11 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             end
             rows, opportunities = projected, {gains=gains}
             if availableNow then available=actions end
-            status = unknown>0 and (unknown.." unresolved · Check upgrades") or nil
+            if availableNow then
+                status = unknown>0 and (unknown.." unverified · Turn off Available now to inspect") or nil
+            else
+                status = nil
+            end
         end
         local headings
         if self:TopThreeActive(filters) then
@@ -3103,11 +3157,14 @@ function UI:RenderPreparedEndgame(target, context, prepare)
         if #rows == 0 then
             local searchNotice = searchState == "failed" and "Gear could not be refreshed."
                 or searchState == "pending" and (status or "Finishing display")
-            local message = searchNotice or available and "No available upgrades match your filters."
+            local message = searchNotice or available and (status or "No available upgrades match your filters.")
                 or complete and search ~= "" and "No matching equipment."
                 or status or not complete and "Preparing recommendations…"
                 or "No recommendations match your filters."
-            model.resultText = searchNotice or model.resultText
+            -- Keep the count compact. Show the longer explanation in the
+            -- list itself so it fits even when no actions qualify.
+            if availableNow and available and data.packagedRowsOnly then model.resultText=nil
+            else model.resultText = searchNotice or model.resultText end
             if not coldNotice then self:AddListRenderEntry(model, {kind = "note", text = message, height = 28}) end
         end
         model.workspaceKey, model.packed, model.endgame, model.complete, model.preparedOwned =
@@ -5298,10 +5355,7 @@ function UI:RaidCheckScope(selection, filters)
     local check = request.upgradeScope
     if not check or check.key ~= key or check.facts ~= revision or check.scoring ~= addon.ForeverScoring.revision then
         check = {target=target, facts=revision, key=key, scoring=addon.ForeverScoring.revision, results={}, raid=true}
-        if key then
-            local saved, inputs = rating:GetSavedPreparedPage(target.owned, key, function() end, {current=target.current})
-            if saved and type(saved.assessments) == "table" then check.results, check.inputs = saved.assessments, inputs end
-        end
+        if key then restoreChecks(check,function() end,target.current) end
         request.upgradeScope = check
     end
     if not check.job then

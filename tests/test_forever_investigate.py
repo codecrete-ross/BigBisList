@@ -236,6 +236,10 @@ held-work tooltip publication jobs=2 slices=4 cancelled=1""".splitlines())
     def test_broad(self):
         normal = "broad-pinned mode=reload missing=0 losses=0 expected=15 present=15 comparisons=0 scores=0 last_ms=0"
         self.assertEqual(list(broad_draw(normal)),[])
+        self.assertEqual(list(broad_draw(normal+" hidden=1")),["badge-loss"])
+        empty = normal.replace("=15", "=0")
+        self.assertEqual(list(broad_draw(empty)),["badge-loss"])
+        self.assertEqual(list(broad_draw(empty.replace("mode=reload", "mode=historical"))),[])
         delayed = normal.replace("last_ms=0","last_ms=483.33")
         self.assertEqual(list(broad_draw(delayed,False)),[])
         self.assertEqual(list(broad_draw(delayed)),["saved-first-draw"])

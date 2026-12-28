@@ -14,7 +14,7 @@ return function(H, addon, fixture, mode)
     local now, redraws, queued = 0, 0, false
     local vendor, merchantOffer
     if mode == "vendor-change" then
-        merchantOffer = {id=15411, link="item:15411"} -- Mark of Fordring is absent from this inventory.
+        merchantOffer = assert(fixture.merchant)
         MerchantFrame = CreateFrame("Frame", nil, UIParent)
         MerchantFrame.selectedTab = 1
         MerchantFrame:Hide()
@@ -109,7 +109,8 @@ return function(H, addon, fixture, mode)
         assert(broken, "the damaged-record replay needs a confirmed positive")
     end
     fixture.bags[0][21] = fixture.badgeProbe -- Explicit probe in addition to the recorded inventory.
-    if mode == "chest-control" then fixture.equipment[5] = nil end
+    local emptyChest=mode=="chest-control" or mode=="proof-empty"
+    if emptyChest then fixture.equipment[5] = nil end
     local readLink = C_Container.GetContainerItemLink
     local partial = mode == "partial"
     C_Container.GetContainerItemLink = function(bag, slot)
@@ -142,7 +143,7 @@ return function(H, addon, fixture, mode)
         for bag = 0, 4 do
             for slot = 1, C_Container.GetContainerNumSlots(bag) do
                 local item = fixture.bags[bag] and fixture.bags[bag][slot]
-                if item and rating:IsPotentialGear(item.id,item.link) then
+                if item then
                     local button = CreateFrame("Button", nil, panel)
                     button.GetBagID = function() return bag end
                     button.GetID = function() return slot end
@@ -165,13 +166,7 @@ return function(H, addon, fixture, mode)
         local badge = button:GetChildren()
         return badge and badge:IsVisible() and badge.visualKey ~= nil
     end
-    local function expectedArt(id)
-        local icon = (id == 276739 or id == 20219) and 135873 or 135893
-        local color = (id == 276739 or id == 10203) and "30/255/0"
-            or (id == 1203 or id == 10804 or id == 11755 or id == 274642 or id == 17774 or id == 11927) and "255/128/0"
-            or "166/173/184"
-        return icon, color
-    end
+    local expectedArt = fixture.art
     local function heldBadge(button, managedButton)
         if not shownBadge(button, managedButton) then return false end
         local badge = managedButton and button.widget or button:GetChildren()
@@ -197,7 +192,7 @@ return function(H, addon, fixture, mode)
         local initial = os.clock()
         local expected = {}
         for source, itemId in pairs(fixture.expectedBadges) do expected[source] = itemId end
-        if mode == "chest-control" then expected["0:10"], expected["0:21"] = 10203, 276739 end
+        if emptyChest then expected["0:10"], expected["0:21"] = 942010, 942021 end
         local exposure = {native = {}, managed = {}}
         local exposureTimes, drawErrors, timingMisses = {}, {}, {}
         local allDrawn = false
@@ -225,7 +220,10 @@ return function(H, addon, fixture, mode)
         local function observe(frame)
             for kind, buttons in pairs({native = native, managed = managed}) do
                 for index, button in ipairs(buttons) do
-                    if expected[button.source] and not exposure[kind][index] and heldBadge(button, kind == "managed") then
+                    local shown = shownBadge(button, kind=="managed")
+                    if shown and not expected[button.source] then error("Unexpected badge at "..button.source) end
+                    if exposure[kind][index] and not shown then error(kind.." lost badge at "..button.source) end
+                    if shown and heldBadge(button, kind=="managed") and not exposure[kind][index] then
                         exposure[kind][index] = frame
                         exposureTimes[frame] = (H.now - started) * 1000
                     end
@@ -236,7 +234,7 @@ return function(H, addon, fixture, mode)
                     timing:seen(button.source, exposure.native[index] ~= nil, exposure.managed[index] ~= nil)
                 end
             end
-            if timing:complete(countExpected) then
+            if not fixture.historical and timing:complete(countExpected) then
                 allDrawn = true
                 local measured = timing:report(mode, fps, (loadWait or 0)*1000)
                 if enforceDeadline then
@@ -281,7 +279,7 @@ return function(H, addon, fixture, mode)
             now = H.now - started
             if partial and now >= 0.75 then
                 partial, readableFrame, loadWait = false, frame, now
-                H.fireEvent("GET_ITEM_INFO_RECEIVED", 11669, true)
+                H.fireEvent("GET_ITEM_INFO_RECEIVED", fixture.bags[1][2].id, true)
                 H.fireEvent("BAG_UPDATE_DELAYED")
             end
             local repaint = queued
@@ -318,11 +316,22 @@ return function(H, addon, fixture, mode)
                 for source in pairs(ready) do
                     if not paints["native/"..source] or not paints["managed/"..source] then complete = false end
                 end
-                if allDrawn and complete and frame - first.settled >= 3 then break end
+                if (fixture.historical or allDrawn) and complete and frame - first.settled >= 3 then break end
             end
         end
         assert(visible and #(H.errors or {}) == 0, table.concat(H.errors or {}, "\n"))
         assert(not (ui.frame and ui.frame:IsVisible()), "addon window opened during bag replay")
+        local hosts={}
+        for index,button in ipairs(managed) do
+            assert(button.source==native[index].source and native[index].item.id==button.item.id)
+            hosts[button.source]=button.item.id
+        end
+        fixture.audit(addon,hosts,expected)
+        if fixture.historical then
+            assert(first.settled and not next(ready) and not firstDraw)
+            fixture.verifyHistory(addon)
+            return
+        end
         if mode == "mixed" then assert(currentBadgeComparisons > 0, "No missing current badge was compared") end
         -- Check the held copy, spec glyph and evidence tier for this exact inventory.
         for kind, buttons in pairs({native = native, managed = managed}) do
@@ -442,7 +451,7 @@ return function(H, addon, fixture, mode)
             print(string.format("unseen vendor item=%d fps=%d first_earned_frame=%s elapsed_ms=%.2f scores=%d spec=%s",
                 merchantOffer.id, fps, tostring(firstDraw), (H.now-at)*1000, scores-scoreCount, tostring(mark and mark.spec.name)))
             assert(entry and mark and mark.spec.name == "Retribution" and vendor:GetChildren().corner.symbol:GetTexture() == 135873,
-                "the offered Mark of Fordring never displayed its Retribution badge")
+                "the stronger two-hander never displayed its Retribution badge")
             timing:report("offer", fps)
             if enforceDeadline then
                 checkExposureDeadline("new merchant comparison", assert(firstDraw), 10, 4.25)
@@ -510,9 +519,8 @@ return function(H, addon, fixture, mode)
             local retained, capChecks, repeated = {}, {}, 0
             local independent = {["0:3"]=true, ["0:6"]=true, ["1:2"]=true, ["2:10"]=true}
             for i, button in ipairs(managed) do
-                -- Removing this chest also removes 1% hit. With the fixture's
-                -- Precision talent the Neck and Trinket setups straddle the
-                -- dungeon hit cap. The four independent positive decisions have stable inputs.
+                -- Removing the chest also removes 1% Hit. Recheck the Neck
+                -- and Trinket separately from four Hit-independent gains.
                 if ready[button.source] and independent[button.source] then retained[i] = button.source end
             end
             local compare = rating.GetStorageComparison
@@ -620,6 +628,7 @@ return function(H, addon, fixture, mode)
                 recordTimingMiss("changed badge settlement", completeFrame, observationLimit)
             end
         end
+        if mode=="proof" or mode=="proof-empty" then fixture.verifyWinners(addon,emptyChest) end
         local measuresBagTiming = mode == "mixed" or mode == "partial" or mode == "vendor-change"
             or mode == "chest-change" or mode == "chest-after" or mode == "chest-overlap"
         if enforceDeadline and measuresBagTiming then

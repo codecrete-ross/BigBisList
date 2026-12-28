@@ -346,6 +346,14 @@ assert(not retains(mark), "A situation-only cue inherited the current owned shor
                         self.replay_recorded_bags(60, "chest-after", "character.lua")
                     self.assertIs(type(result.exception), AssertionError)
 
+    def test_original_bag_exclusions_and_independent_equipped_gains(self):
+        pin = acquisition.ADDON_DIR / "docs/internal/forever-api-builds.json"
+        build = json.loads(pin.read_text(encoding="utf-8"))["live"]["build"].rsplit(".", 1)[1]
+        for client in ("71139", build):
+            for mode in ("historical", "proof", "proof-empty"):
+                with self.subTest(client=client, mode=mode):
+                    self.replay_recorded_bags(60, mode, "-", build=client)
+
     def test_recorded_inventory_draw_deadlines(self):
         with TemporaryDirectory() as directory:
             cache = str(Path(directory) / "character.lua")

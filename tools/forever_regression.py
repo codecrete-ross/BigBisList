@@ -4846,7 +4846,8 @@ def code(out, runtime, inputs, archive, order, lua, capture):
             key["school_replay"] = digest(ROOT / "tests/replay_forever_school_presentation.lua")
         elif name.startswith("bags-"):
             key["replay"] = digest(ROOT / "tests/replay_forever_bags.lua")
-            key["fixture"] = digest(ROOT / "tests/fixtures/forever_ret59_gear.lua")
+            key["timing"] = digest(ROOT / "tests/forever_badge_timing.lua")
+            key["fixtures"] = [digest(path) for path in BAG_WORKLOADS]
             if name in equipment_modes:
                 key["seed"] = digest(equipment_seed)
         elif name in {"my-gear-physical-slots", "my-gear-slots-settings", "my-gear-rank-calculation"}:
@@ -6019,9 +6020,9 @@ def ring_inspector_controls(out, lua, runtime, inputs):
         "            self.deferredEndgameSelection = nil\n",
     )])
     premature_empty = mutation_copy(runtime, out, "show-false-empty-ring-search", "ForeverBrowse.lua", [(
-        '            local message = searchNotice or available and "No available upgrades match your filters."\n',
+        '            local message = searchNotice or available and (status or "No available upgrades match your filters.")\n',
         '            local message = searchState == "pending" and "No matching equipment."\n'
-        '                or searchNotice or available and "No available upgrades match your filters."\n',
+        '                or searchNotice or available and (status or "No available upgrades match your filters.")\n',
     )])
     repaint = mutation_copy(runtime, out, "repaint-departed-ring-comparison", "ComparisonUI.lua", [(
         "    if leavingWorkspace then return true end\n", "",
@@ -10100,6 +10101,11 @@ assert(#H.errors == 0, table.concat(H.errors, "\n"))
     return cases
 
 
+BAG_WORKLOADS = tuple(ROOT / "tests/fixtures" / name for name in (
+    "forever_ret59_gear.lua", "forever_level56_gear.lua", "forever_badge_winners.lua", "forever_bag_scenarios.lua",
+))
+
+
 def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
     cases, pending = [], []
     current = evidence["client"]
@@ -10112,14 +10118,16 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
             pending.append("Broad pinned first draw on 71139 requires its verified client source")
     driver = ROOT / "tests/replay_forever_preparation.lua"
     replay = ROOT / "tests/replay_forever_broad_pinned.lua"
-    fixture = ROOT / "tests/fixtures/forever_ret59_gear.lua"
-    facts = ROOT / "tests/fixtures/forever_level56_gear.lua"
     callers = (
         "Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua", "Blizzard_UIPanels_Game/Mainline/ContainerFrame.xml",
         "Blizzard_ProjectConstants/Camelot/ProjectConstants.lua", "Blizzard_ItemButton/Mainline/ItemButtonTemplate.lua",
         "Blizzard_ObjectAPI/Mainline/ItemLocation.lua", "Blizzard_GameTooltip/Mainline/GameTooltip.lua",
         "Blizzard_APIDocumentationGenerated/ContainerDocumentation.lua",
     )
+    draw = "    drawSituation(badge, badge.icon, mark, layout, r, g, b)"
+    hidden_glyph = mutation_copy(runtime, out, "broad-badge-hidden-glyph", "AcquisitionHighlights.lua", [
+        (draw, draw + '\n    if entry.sourceId == "0:2" then badge.icon:Hide() end'),
+    ])
     repeat = mutation_copy(runtime, out, "broad-badge-repeat-score", "AcquisitionHighlights.lua", [(
         "local restored = item.owned and restoreUnavailableStorageAdvice(item, inputs, current, step)",
         "local restored = false",
@@ -10152,7 +10160,8 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
     )])
 
     def scenarios(client, host):
-        regular = [("seed", runtime, None), ("reload", runtime, None)]
+        regular = [("historical", runtime, None), ("seed", runtime, None), ("reload", runtime, None),
+                   ("hidden-glyph", hidden_glyph, "The pinned host hid an earned glyph at 0:2")]
         if host == "native":
             regular.extend((("native-open-route", runtime, None), ("native-startup-route", runtime, None),
                             ("native-startup-held", runtime, None)))
@@ -10187,14 +10196,14 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
         contract = {"client": client}
         members = [pinned_ui_fixture(contract, file, source)[0] for file in callers]
         key = {**evidence, **contract, "native_callers": [digest(member) for member in members], "fps": 60,
-               "driver": digest(driver), "model": digest(replay), "inventory": [digest(fixture), digest(facts)]}
+               "driver": digest(driver), "model": digest(replay), "inventory": [digest(path) for path in BAG_WORKLOADS]}
         for host in ("native", "baganator"):
             save = out / f"broad-bags-{build}-{host}.lua"
             seeded = False
             for mode, package, reason in scenarios(client, host):
                 name = case_name(build, host, mode, reason)
                 info = {"case": name, "build": build, "host": host, "mode": mode}
-                cold = mode in ("seed", "late-reference")
+                cold = mode in ("historical", "seed", "late-reference")
                 if not cold and not seeded:
                     checkpoint({**info, "status": "blocked by seed", "detected_as_expected": False})
                     continue
@@ -10204,7 +10213,7 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                 native_open = mode == "native-open-route"
                 native_startup = {"native-startup-route": "1", "native-startup-held": "held",
                                   "native-startup-held-warmup": "held"}.get(mode)
-                entry = "seed" if cold else "reload"
+                entry = "historical" if mode == "historical" else "seed" if cold else "reload"
                 metrics = [lua, driver, "60", "Gear Guide", cached, target, "-", "180", build,
                            "-", "default", entry, package, "-", "bags", "-", "fixed", "-", host]
                 record, output = run_once(out, name, metrics, {**key, **info, "fault": reason,
@@ -10218,7 +10227,12 @@ def broad_pinned_badge_cases(out, lua, runtime, evidence, env):
                 observed = re.search(r"^broad-pinned (.+)$", text, re.MULTILINE)
                 measured = dict(pair.split("=", 1) for pair in observed[1].split()) if observed else None
                 valid = measured and all(measured[k] == str(v) for k, v in (
-                    ("build", build), ("host", host), ("mode", entry), ("fps", 60), ("missing", 0)))
+                    ("build", build), ("host", host), ("mode", entry), ("fps", 60), ("missing", 0),
+                    ("rows", 57), ("hidden", int(mode == "hidden-glyph")),
+                    ("expected", 0 if mode == "historical" else 15)))
+                if valid and reason is None:
+                    case = "historical\t57\t32\t0" if mode == "historical" else "constructed\t57\t32\t15"
+                    valid = "bag-workload\t" + case in text and measured["expected"] == measured["present"]
                 opening = re.search(rf"^broad-opening-frame\t{build}\t{host}\t{entry}\t([0-9.]+)\t([0-9.]+)$",
                                     text, re.MULTILINE)
                 valid = valid and opening

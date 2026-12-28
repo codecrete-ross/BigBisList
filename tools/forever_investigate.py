@@ -72,7 +72,9 @@ def alerts(row):
 
 def broad_draw(line, eligible=True):
     row = metrics(line)
-    if row["losses"] or row["missing"] or row["expected"] != row["present"]:
+    historical = "mode=historical " in line
+    if (row["losses"] or row["missing"] or row.get("hidden") or row["expected"] != row["present"]
+            or (row["expected"] != 0 if historical else row["expected"] <= 0)):
         yield "badge-loss"
     if "mode=reload " in line:
         if eligible and (row.get("last_ms") is None or row["last_ms"] > 0):

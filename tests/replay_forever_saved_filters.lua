@@ -116,6 +116,23 @@ return function(H, addon, spec, fps, repairShortlist)
             and state.groupBy == "slot" and state.sort == "stat_rank" and state.sortDirection == "asc"
             and ui:GetSelection().tab == "By Slot" and ui.currentWorkspaceTarget.request == request,
             "Clear all changed the selected view or its prepared request")
+        -- Clearing the scope can reveal additional candidates. Observe the
+        -- active automatic check all the way through its final publication.
+        local order=table.concat(publications[#publications].ids,",")
+        for _ = 1, fps*180 do
+            local check=request.upgradeScope
+            if not (check and (check.queued or check.job) or ui.guideStage or ui.browseDisplayPending
+                or ui.layoutScheduled or request.displayProjection and request.displayProjection.job) then break end
+            H.now=H.now+1/fps
+            H.tick()
+            assert(#H.errors==0,table.concat(H.errors,"\n"))
+        end
+        assert(not request.upgradeScope or not (request.upgradeScope.queued or request.upgradeScope.job),
+            "Automatic comparisons did not settle")
+        for index=start+1,#publications do
+            assert(table.concat(publications[index].ids,",")==order,"Automatic comparisons moved rows")
+        end
+        assert(#publications==start+1,"Automatic comparisons republished the whole unfiltered table")
         local before = #publications
         for _ = 1, fps * 2 do H.now = H.now + 1/fps; H.tick() end
         assert(#publications == before, "The untouched captured table changed after settlement")
