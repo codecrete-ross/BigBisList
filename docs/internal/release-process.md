@@ -207,8 +207,8 @@ work belongs in release
 evidence and repository history. The `manual-changelog` field is CurseForge
 configuration terminology; CurseForge automatically reads it from the pushed
 Git tag through the repository webhook, builds the release file, and publishes
-that tag's changelog. Publishing is complete after the repository commands
-above; there is no manual CurseForge follow-up step.
+that tag's changelog. The repository commands submit the release. Verify
+automatic ingestion separately. There is no manual CurseForge upload step.
 
 Do not manually upload generated zip files, edit a published CurseForge
 changelog, or change release metadata through the CurseForge author UI. If
@@ -216,11 +216,24 @@ packaging metadata or release notes need correction, update the repository and
 ship the correction through a subsequent normal release.
 
 Verify that the GitHub body matches `RELEASE_NOTES.md`, that the tag points at
-the validated commit, and that the hosted release gate succeeds. A read-only
-check of the automatically published CurseForge file should show the current
-minor line's sections and no older minor line; report ingestion as unverified
-if the new file is not yet available. This check does not introduce a manual
-publishing or correction step.
+the validated commit, and that the hosted release gate succeeds.
+
+### Verify the published Forever file
+
+For [F44](../product/requirements.md#f44), check the public CurseForge
+project, version and file identity. Verify the notes against the current
+minor line with no older entries. Download the actual published addon and
+compare its packaged members with the expected contents of the validated
+tag, accounting for documented packaging substitutions such as the version
+token. Check for missing, extra and mismatched members. Save the evidence
+with the release. A matching filename, release body or upload status cannot
+establish content equality.
+
+If the file or its contents cannot be verified, keep ingestion pending and
+automatic activation blocked. A mismatched package is a failed check. Retain
+the failure and use the normal repository correction process. Verification
+does not add a manual publishing step. This is an acceptance requirement.
+Check the evidence before relying on automation to enforce it.
 
 <a id="weekly-forever-data-releases"></a>
 ## Forever collection and data releases
@@ -277,15 +290,19 @@ The 71427 projection at push 115062 covers 298 identities, including two Head of
 
 ### Release controls
 
-The accepted main tag owns release generation. The collector requires matching gameplay and artifact evidence, a successful public tag check and published release before one-time initialization. An explicit disable or interrupted activation needs review. Recovery uses the saved publication state to check the same PR, actual merge tree, tag, release and CurseForge file. Missing ingestion evidence stays pending. Never rerun the former weekly publisher alongside the collector.
+The accepted main tag owns release generation. The collector requires matching gameplay and artifact evidence, a successful public tag check, published release and [verified downloaded file](#verify-the-published-forever-file) before one-time initialization. An explicit disable or interrupted activation needs review. Recovery uses the saved publication state to check the same PR, actual merge tree, tag, release and CurseForge file. Missing ingestion evidence stays pending. Never rerun the former weekly publisher alongside the collector.
 
 ### Source review and historical recovery
 
 Each run records Wowhead, Icy Veins, and Method responses and revisions.
-Wowhead defines the packaged BiS List. The other sources remain in the
-cross-check report with their additional claims, grade differences, and author
-information. The visible replay verifies both factions, exact links, physical
-positions, source order, situation filters, and saved views.
+For Pre-Raid, Wowhead defines the packaged rankings. The other sources remain
+in the comparison report with additional claims, grade differences and author
+information. For [Tier 1](adr/2026-12-22-forever-raid-guide-sources.md),
+verify each selectable publisher, build, slot ranking and outfit separately.
+Preserve coverage gaps and attribution. The visible replay checks both
+factions, exact links, physical positions, source order, situation filters
+and saved views. [Product acceptance for changing guides](../product/requirements.md#f41)
+distinguishes fixed behavior, updated source evidence and migration checks.
 
 The pinned checkout also runs the independent exact-item winner replay,
 including when the client build and generated data are unchanged. The winner
@@ -320,9 +337,11 @@ python -m tools.forever_weekly prepare --state-dir $state --date $pacificDate --
 The optional comparison build stages its equipment evidence separately.
 
 The first release uses the release-preparation PR and requires gameplay
-acceptance for the final packaged digest. Keep automatic publication dormant
-until the release from `main`, its tag, strict qualification, package and
-gameplay receipt agree. Only then may the publisher initialize
+acceptance for the final packaged digest. Complete release preparation,
+including the version in `Config.lua` and generated data, before identifying
+that digest. If it changes, renew gameplay acceptance for the new artifact.
+Keep automatic publication dormant until the release from `main`, its tag,
+strict qualification, package, verified ingestion and gameplay receipt agree. Only then may the publisher initialize
 `FOREVER_LIVE_BASELINE_TAG` and `FOREVER_DATA_AUTO_RELEASE`. Respect later
 disablement. Any day with verified shipped changes can produce one data-only
 patch per cycle from the published baseline. Require branch checks and keep
@@ -343,7 +362,7 @@ python -m tools.forever_weekly verify-merge --state-dir $state --baseline-tag $b
 python -m tools.forever_weekly publish --state-dir $state --baseline-tag $baseline
 ```
 
-Inspect the hosted tag check and the public CurseForge file. An unchanged run keeps its version.
+Inspect the hosted tag check and [verify the published file](#verify-the-published-forever-file) for each data patch. An unchanged run keeps its version.
 Blocked runs retain the report and independently verified equipment evidence where available.
 If a run stops after merge or tag push, resume verification and publication on the original merge
 SHA. The publisher checks an existing tag and its release notes before resuming.

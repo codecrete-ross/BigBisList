@@ -4,6 +4,19 @@ This is the canonical guidance for AI agents and automation working in this
 repository. The files here are internal development material and are excluded
 from CurseForge packaging.
 
+Start with the [Forever product definition](docs/product/README.md) and
+[feature requirements](docs/product/requirements.md). Check the
+[current implementation status](docs/internal/approved-plans/status.md)
+before acting. An explicit player pause overrides automatic starts and
+handoffs until the player lifts it. Documentation and planning do not
+authorize implementation.
+
+For a behavior change, identify the affected F numbers, the decision the
+player must make, the opposite case and the neighboring actions to preserve.
+Use the [outcome review](docs/product/review.md) before changing a test
+expectation or claiming completion. Keep current requirements and operating
+guidance consistent. Preserve original approvals.
+
 Use the [change owners and verification map](docs/internal/agent-governance.md)
 to find the accountable module, input evidence and check for a change. Use its
 completion criteria for player-facing plans and reviews.

@@ -1,0 +1,175 @@
+# Forever workflow checklist
+
+**Paused.** This is the proposed sequence for the existing work. These boxes record no approval or execution. See [the design](plan.md), [the evidence record](../review.md) and [the baseline](../baseline.md).
+
+Each numbered entry describes the player outcome, prerequisites, likely review surfaces and the check that would disprove it. Use the smallest change that proves one case. For a matrix, complete one profile, interaction or transition at a time and retain the remaining rows explicitly. Exit a checkpoint only for the scope demonstrated. One known failure cannot be cleared by success in a neighboring case. At 05, 06, 08, 09 and 12 run the applicable [first-use task](../review.md#first-use-without-coaching) as soon as it becomes playable. Reserve new examples for 13.
+
+An owner here is a responsibility within the existing assignments. Use the [module map](../../internal/agent-governance.md) to find the files and targeted checks. Checklists do not replace fixed approvals, formal coverage, the [release gate](../../internal/release-process.md) or the player's decisions.
+
+## Evidence
+
+**Start from trustworthy examples.**
+
+- [ ] **01 · Reconcile the baseline**
+  - First after explicit authorization. Planning and integration · status, handoff and package receipts. [F01](../requirements.md#f01) [F45](../requirements.md#f45) [F46](../requirements.md#f46) [F48](../requirements.md#f48)
+  - Record the authorized scope and applicable decisions. Reconcile the documentation with the authorized branch and verify the complete handoff. Compare the installed, shared and preserved draft members against their own revisions and builds. Identify local edits and active ownership separately.
+  - **Verify.** Reject a swapped receipt, unmatched TOC and wrong old writer. Never discard uncommitted work or confer evidence on another package.
+
+- [ ] **02 · Build the answer key**
+  - After 01. Comparison owner · ForeverGearRating, ForeverScoring, item winners. [F03](../requirements.md#f03) [F15](../requirements.md#f15) [F16](../requirements.md#f16) [F17](../requirements.md#f17) [F18](../requirements.md#f18) [F19](../requirements.md#f19)
+  - Choose independent complete equipped Ret and Protection sets. Calculate legal hand, ring and trinket placements and permanent Defense, costs and both purpose deltas. Freeze gain, loss, held, bank and set cases.
+  - **Verify.** Reproduce the original two hovers first. A missing partner, wrong physical slot, temporary Defense or same-rounded wrong delta must fail the intended check.
+
+- [ ] **03 · Prove the observer can fail**
+  - After 01. Verification owner · native and Baganator fixtures, observations. [F21](../requirements.md#f21) [F23](../requirements.md#f23) [F39](../requirements.md#f39) [F40](../requirements.md#f40) [F43](../requirements.md#f43) [F47](../requirements.md#f47)
+  - Inventory actual locations independently of callbacks. Capture first text, complete action, icon or justified absence, frame cost and drain on the correct host. Keep a bounded, opt-in local explanation for an exact case.
+  - **Verify.** Remove a callback, obscure the icon, make a stale answer arrive first and put a bad assertion before the intended one. A missing witness is unresolved. Check privacy and disabled cost.
+
+**Checkpoint.** An incorrect answer, a bad input and a broken test are distinguishable before a wide run.
+
+## Swap
+
+**Decide what to do with one drop.**
+
+- [ ] **04 · Compare the right two hands**
+  - After 02. Comparison owner · ForeverGearRating, ForeverScoring, comparison replay. [F03](../requirements.md#f03) [F15](../requirements.md#f15) [F17](../requirements.md#f17) [F18](../requirements.md#f18)
+  - On either hover, lead with Ret. Name the entering and outgoing partners, purpose, active or verified alternate reference and relevant locations. Recheck against both worn and best owned.
+  - **Verify.** Verify Demonshear with both items, one missing, one banked, no alternate set, then an associated set. Changing the viewed spec alone cannot create a gain.
+
+- [ ] **05 · Share one answer under the frame limit**
+  - After 03, 04. Runtime owner · Tooltip, AcquisitionHighlights, BadgeDependencies, scheduler. [F20](../requirements.md#f20) [F21](../requirements.md#f21) [F22](../requirements.md#f22) [F23](../requirements.md#f23) [F39](../requirements.md#f39) [F40](../requirements.md#f40)
+  - Observe one shared result on the actual native and Baganator buttons and compact and expanded tips. Account for the callback and all remaining work. Separate missing facts from scheduling time.
+  - **Verify.** Race badge first and tooltip first, hold and release Alt, move the copy, close one consumer and deliver a late event. Require the right glyph and loss within budget. Any stale first paint fails.
+
+- [ ] **06 · Challenge the decision with paired slots**
+  - After 02, 05. Comparison owner · ComparisonUI, DetailsSources, equipment replay. [F16](../requirements.md#f16) [F17](../requirements.md#f17) [F18](../requirements.md#f18) [F19](../requirements.md#f19) [F20](../requirements.md#f20) [F32](../requirements.md#f32)
+  - Inspect Ring 2 while Ring 1 is the correct replacement. Display useful worn gains, competing bank alternatives, both purposes, set and cap losses and the actual retained piece.
+  - **Verify.** Verify both orders, an equal-looking loser, conflicting purposes, unique items, 440 to 430 Defense and six-piece losses. Interrupt a second offer. Check exact reference, first visible delta and return anchor.
+
+**Checkpoint.** The same complete, timely answer survives both hovers, both bag hosts and an interrupted reference change. An unsafe or late path must be redesigned before using it as the pattern.
+
+## Target
+
+**Find and understand relevant gear.**
+
+- [ ] **07 · Reconcile screening and eligibility**
+  - After 01, 03. Gear list owner · ForeverBrowse, DataIndex, eligibility fixtures. [F06](../requirements.md#f06) [F11](../requirements.md#f11) [F21](../requirements.md#f21) [F49](../requirements.md#f49)
+  - Freeze all 394 Ret identities. Check the denominator before filters and carry separate counts for comparisons, active work, holds, exclusions and components. Compare class, slot and type rules independently.
+  - **Verify.** Keep all 213 unranked and 21 unranked helms accounted for. Distinguish wrong class 272403 and bow 278219 from a legal user waiting on an effect. No score credit for a visit or failure.
+
+- [ ] **08 · Prove unranked gear can win**
+  - After 04, 07. Gear list owner · ForeverBrowse, comparison consumer, badge replay. [F11](../requirements.md#f11) [F14](../requirements.md#f14) [F17](../requirements.md#f17) [F19](../requirements.md#f19) [F21](../requirements.md#f21) [F22](../requirements.md#f22) [F26](../requirements.md#f26)
+  - Use complete outfits, a gain absent from guide ranks, a useful set partner and a legal loss. Prioritize useful candidates, defer unresolved ones with reasons and separate components.
+  - **Verify.** The gain must appear in the list and on the eligible owned copy despite an uncertain route. Verify the opposite control. Cancel while work is pending. Resume the same selection with completed results intact. Separately switch builds and reject late results from the old build. No skipped or counted-twice result.
+
+- [ ] **09 · Trace a source to the exact search**
+  - After 01, 07. Item data owner · acquisition importer, ForeverBrowse, search replay. [F12](../requirements.md#f12) [F24](../requirements.md#f24) [F25](../requirements.md#f25) [F27](../requirements.md#f27)
+  - Follow a clear group drop from retained source through canonical fields, generated data and exact search for 14624 from Ret with Rings active. Show level, stats and effect gaps independently. Restore prior context.
+  - **Verify.** Check name, ID and link in both specs, a partial area, a conflicting boss and a different family. A blocked named claim cannot erase a verified group. Preserve the filter, return position and explanation.
+
+**Checkpoint.** The screen identifies an unusable item immediately, finds an unlisted legal gain, and keeps known facts when a different claim is uncertain.
+
+## Window
+
+**Use the same workspace everywhere.**
+
+- [ ] **10 · Select more than one slot and change phase**
+  - After 01, 07. Interface owner · UI, ForeverBrowse, selection and focus replays. [F02](../requirements.md#f02) [F04](../requirements.md#f04) [F13](../requirements.md#f13) [F32](../requirements.md#f32) [F33](../requirements.md#f33) [F34](../requirements.md#f34)
+  - Keep direct multi-slot selection distinct from grouping and inspecting. Retain Head and Wrist, active filter chips, local choices, search, position and focus through all six phase directions.
+  - **Verify.** Check minimum, intermediate and wide sizes, keyboard and pointer, busy and model-unavailable states. Cross the scheduled unlock and try an unknown clock. Reject a hidden constraint or false live label.
+
+- [ ] **11 · Read the correct grade and outfit**
+  - After 10. Published guide owner · PublishedGear producer, DataIndex, Widgets. [F07](../requirements.md#f07) [F08](../requirements.md#f08) [F09](../requirements.md#f09) [F10](../requirements.md#f10) [F20](../requirements.md#f20) [F35](../requirements.md#f35)
+  - Keep publisher, exact variant and build bound through list, outfit, equipped pane, hover, Compare and Wishlist. Verify the two different standings of 226976 and separate 22091.
+  - **Verify.** Use missing and partial sources, a tie and a filtered gap. Verify true colors and readable text on recycled rows. Reject renumbering or substituting a publisher, slot or build.
+
+- [ ] **12 · Prepare gear and two spare doses**
+  - After 10. Preparation owner · ForeverEnhancements, UI, recipe fixtures. [F02](../requirements.md#f02) [F29](../requirements.md#f29) [F30](../requirements.md#f30) [F31](../requirements.md#f31) [F33](../requirements.md#f33)
+  - Reach Enchants and Consumables from each phase. Show what is applied, carried and missing and the named origin of any reference. Resolve eligible options, costs, recipe and material links.
+  - **Verify.** Check a satisfied Head, missing Wrist, active aura and one carried spare with stale bank. No inherited endgame choice at level 49. Follow a missing material. Return to the same slots and anchor.
+
+**Checkpoint.** A fresh reviewer can find each task, predict what it does and recover the same state without instruction. Preserve both original screenshots for later comparison.
+
+## Continuity
+
+**Preserve context and validated work.**
+
+- [ ] **13 · Recover after a detour**
+  - After 06, 09, 11, 12. Interface owner · UI, Core, Minimap, interaction replays. [F13](../requirements.md#f13) [F14](../requirements.md#f14) [F20](../requirements.md#f20) [F21](../requirements.md#f21) [F32](../requirements.md#f32) [F33](../requirements.md#f33) [F34](../requirements.md#f34) [F35](../requirements.md#f35) [F36](../requirements.md#f36)
+  - Combine tasks on unseen examples without coaching. Test planner order with time and currency fixed, exact Wishlist changes, hide and restore, keyboard, Settings, launcher and command recovery. Name where the next action goes.
+  - **Verify.** Check an incompatible filter, collapsed exact hit, cancel, resize and relog. Record help, wrong turns, visible reasons and clipping. A scripted route cannot prove discovery.
+
+- [ ] **14 · Move real copies safely**
+  - After 05, 08. Inventory owner · AcquisitionHighlights, BaganatorBank, equipment and host replays. [F22](../requirements.md#f22) [F23](../requirements.md#f23) [F37](../requirements.md#f37) [F39](../requirements.md#f39) [F40](../requirements.md#f40) [F47](../requirements.md#f47)
+  - Track duplicate copies, stale bank, remote or grouped storage, competing overlays and an equipped set across combat and late events. Retry without another hover.
+  - **Verify.** Test transfer, recycling, interruption and an unchanged return. Require one final inventory scan per completed change, none intermediate and zero repeat scores for valid returns. Observe ten quiet minutes after settling.
+
+- [ ] **15 · Upgrade an existing populated save**
+  - After 06, 11, 14. Persistence owner · ForeverGuide, Config, previous-writer replays. [F13](../requirements.md#f13) [F35](../requirements.md#f35) [F37](../requirements.md#f37) [F38](../requirements.md#f38) [F39](../requirements.md#f39) [F40](../requirements.md#f40) [F43](../requirements.md#f43)
+  - Use the actual installed writer and candidate reader in fresh processes. Test unchanged, display-only, source-only, order and numerical edits separately. Keep unaffected comparisons, visible positions and badges on first eligible paint.
+  - **Verify.** Change Armor, corrupt a row and interrupt migration. Reopen and relog. Reject stale slots and blanket resets. Require scoring counters with positive controls and verify the saved-row deadline.
+
+**Checkpoint.** The first answer is correct on return, including across older saves and racing consumers. The original package, complete outfit and invalidated case remain separate controls.
+
+## Breadth
+
+**Check the range of supported play.**
+
+- [ ] **16 · Verify build and leveling boundaries**
+  - After 01, 07. Client and data owners · API pins, client export, leveling audit. [F04](../requirements.md#f04) [F05](../requirements.md#f05) [F06](../requirements.md#f06) [F27](../requirements.md#f27) [F28](../requirements.md#f28)
+  - Reconcile the release target with verified build inputs. Bound each inaccessible join with independent extraction and hotfix checks. Review 28 profiles, class, talent, level, race, faction, route minima and future upgrades.
+  - **Verify.** Test Balance Druid and the reopened tank cases. Require provenance for any corrected or excluded item. Keep the 13 unidentified rows unresolved unless identified. Preserve the reviewed no-new-gap rule.
+
+- [ ] **17 · Verify all sources and preparations**
+  - After 08, 09, 11, 12, 16. Item data owner · guide routes, enhancements, acquisition audit. [F08](../requirements.md#f08) [F09](../requirements.md#f09) [F19](../requirements.md#f19) [F24](../requirements.md#f24) [F25](../requirements.md#f25) [F26](../requirements.md#f26) [F27](../requirements.md#f27) [F29](../requirements.md#f29) [F30](../requirements.md#f30) [F31](../requirements.md#f31)
+  - Enumerate all categories including exact variants, components, quest starters, methods, prices, suppliers, modifiers, recipes and materials. Trace each fact to visible advice or a named hold.
+  - **Verify.** Test the five Deathbone pieces and set thresholds, different family 228000, token 279025, both faction branches, ingredient 238786 and unsupported effects. No invented exchange or dropped valid alternate.
+
+- [ ] **18 · Verify each consumer on the same candidate**
+  - After 13, 14, 15, 16, 17. Independent verification · winner, display, interaction and timing harnesses. [F06](../requirements.md#f06) [F16](../requirements.md#f16) [F18](../requirements.md#f18) [F20](../requirements.md#f20) [F22](../requirements.md#f22) [F23](../requirements.md#f23) [F34](../requirements.md#f34) [F39](../requirements.md#f39) [F40](../requirements.md#f40) [F47](../requirements.md#f47)
+  - Cover each supported slot family with a geared gain, loss and uncertainty. Cross both host families, cache and combat states, native displays and simultaneous readers. Preserve rolling coverage obligations.
+  - **Verify.** Check current and pinned preview APIs separately, cold and reused cases at 20, 60 and 144 FPS, delayed reads, input, complete visible result, drain and idle. A lost glyph or suppressed work cannot count as faster.
+
+**Checkpoint.** Report each supported scope, explicit hold and failed outcome separately. Passing examples do not extend automatically to all characters, clients or publishers.
+
+## Updates
+
+**Make a routine guide change routine.**
+
+- [ ] **19 · Separate stable examples from moving data**
+  - After 01, 03. Update owner · guide update tests, fixtures, receipt checks. [F38](../requirements.md#f38) [F41](../requirements.md#f41) [F42](../requirements.md#f42) [F43](../requirements.md#f43) [F48](../requirements.md#f48)
+  - Inventory tests tied to today's grade, ID, ordinal, generation, unrelated visible rows or environment. Keep historical behavior fixed and build a separate source-derived expectation and writer transition for each.
+  - **Verify.** Reproduce each Dec 24–27 failure class. Change Wrist without masking a ring assertion. A legitimate promotion must pass untouched tests. An invalid writer and a real collision must fail for the right reason.
+
+- [ ] **20 · Verify a changed publication through the UI**
+  - After 09, 11, 15, 19. Update owner · source intake, guide merge, generator, visible replay. [F07](../requirements.md#f07) [F08](../requirements.md#f08) [F09](../requirements.md#f09) [F24](../requirements.md#f24) [F41](../requirements.md#f41) [F42](../requirements.md#f42) [F43](../requirements.md#f43)
+  - Bind the actual article, revision, content and observation time. Preserve independent edits, hold linked incomplete sections and keep last verified neighbors. Check stable IDs and positions, both Guide files loaded by Lua 5.1 and the changed display.
+  - **Verify.** With tests frozen, run Dec 24–27, a previously unseen publication, two independent edits and an unchanged cycle. Include cached responses, partial outages and deliberate collisions. No manual digest additions or skipped checks.
+
+- [ ] **21 · Recover each publishing step in isolation**
+  - After 20. Update owner · publication journal, weekly validator, disposable Git destinations. [F41](../requirements.md#f41) [F42](../requirements.md#f42) [F43](../requirements.md#f43) [F44](../requirements.md#f44)
+  - Exercise interruptions around branch, PR, merge, tag, release and ingestion. Honor disablement on every retry. Verify the downloaded contents and notes, including after a lost acknowledgment.
+  - **Verify.** Reject a wrong member with the right filename, moved baseline and stale evidence. Preserve pending work. Exactly one result per meaningful change and none for a no-op. Existing scheduler alone supplies separate real intake evidence after resumption.
+
+**Checkpoint.** Use disposable destinations and retained evidence. Keep production publishing disabled. A real scheduled result remains distinct from all simulations.
+
+## Delivery
+
+**Make each release decision separately.**
+
+- [ ] **22 · Qualify a single reviewed candidate**
+  - After 01 and the affected workflow checks. Integration owner · package manifest, verification workflow. [F01](../requirements.md#f01) [F33](../requirements.md#f33) [F39](../requirements.md#f39) [F40](../requirements.md#f40) [F45](../requirements.md#f45) [F46](../requirements.md#f46) [F48](../requirements.md#f48)
+  - Use the local prerelease procedure for the exact revision. Tie generation, winners, applicable pins, captures, controls, old writers, costs and gaps to that package. Unfinished broad coverage and publication rehearsals do not delay local review or delivery. Required checks and observed functional regressions still block replacement.
+  - **Verify.** Show real populated output beside both untouched originals with narrow, fallback, busy, gear, search, preparation, unranked and bag or tooltip states. Disclose simulation. Any material redesign returns to review.
+
+- [ ] **23 · Authorize and verify replacement**
+  - After 22 and separate player decision. Delivery owner and player · installation playbook. [F38](../requirements.md#f38) [F45](../requirements.md#f45) [F48](../requirements.md#f48)
+  - Only after explicit approval of the exact design and replacement, check the current client and prior receipt, rehearse install and rollback, confirm unchanged live inventory, install once and read back as ordinary player.
+  - **Verify.** Reject an incorrect predecessor, package or design. The player verifies native behavior on the exact delivered digest. Preserve rollback. A delivery receipt cannot satisfy gameplay or public approval.
+
+- [ ] **24 · Verify public release and later automation**
+  - For public release, after 16–18, 23 and separate release authority. For automation, also require 20–21. Release and update owners · release playbook. [F41](../requirements.md#f41) [F43](../requirements.md#f43) [F44](../requirements.md#f44) [F45](../requirements.md#f45)
+  - Prepare the release version and generated files before fixing the gameplay digest. Use the exact artifact verified in 23. If preparation changes its gameplay digest, repeat 22–23 with the required approvals and obtain fresh acceptance. Apply strict FullData including build, leveling, timing, coverage and gameplay. Require first-launch approval. Verify main, numeric tag, notes, downloaded contents and ingestion before authorized activation.
+  - **Verify.** Observe the first real changed cycle separately from the accepted published baseline, including merge, downloaded package and notes. Respect disablement, held reviews and data-only scope. A no-op creates no release.
+
+**Checkpoint.** Each decision needs its own evidence and authority. Never use a successful data cycle to replace the local installation.

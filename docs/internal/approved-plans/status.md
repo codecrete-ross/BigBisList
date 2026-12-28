@@ -1,5 +1,28 @@
 # Implementation status
 
+## Current decision · December 28, 2026 UTC
+
+**Implementation is paused by the player.** Plans 31, 35, 39, 40 and 41
+confirmed the stop. Historical approval, an installation receipt, a passing
+check or a later milestone does not lift the pause. Preserve working changes,
+existing assignments, evidence, schedules and pending retries. Resume only
+the scope the player explicitly authorizes through Planning.
+
+The [product definition](../../product/README.md) and
+[requirements](../../product/requirements.md) are recorded. The
+[revised development sequence](../../product/tasks/plan.md) is a proposal.
+No new implementation plan has been approved. The [audit](../../product/baseline.md)
+distinguishes the installed Plan 40 interim package at
+[52729d5a](https://github.com/codecrete-ross/BigBisList/commit/52729d5a8ccf0afb02996d9483985e6f28c8b4ce)
+from the unqualified Plan 41 draft at
+[1b1e06b1](https://github.com/codecrete-ross/BigBisList/commit/1b1e06b110e7f0bdbe6117e60c523bd05ea53504).
+No delivery, gameplay acceptance, release or automatic activation follows.
+
+## Historical reports and standing handoff procedure
+
+The entries below describe their respective checkpoints. Apply the current
+decision above before interpreting an earlier instruction to start or continue.
+
 At handoff, record the implementation chat and the repository path, branch and starting commit. Update this record when the implementation chat sends its report or the player supplies live results. Keep the [approved texts and chat links](index.md) intact. Include local and live verification separately, outstanding work and reasons, and relevant commits, PRs and evidence.
 
 The shared Forever development branch is `codex/forever-integration`. It gathers the ongoing Forever plans and their checks. The installation receipt identifies the exact player build. [Integration branch and source history](../adr/2026-12-10-consolidate-forever-development.md) · [Current installation](../../../.migration/receipts/current-forever-install.json)
@@ -10,13 +33,13 @@ The shared Forever development branch is `codex/forever-integration`. It gathers
 
 Planning retained the exact approved text, original links, both player screenshots, the interactive study and the later delivery decision privately. The public archive uses internal links and the illustration caption. The returned prompt matched the sent text. The owner verified all 117 blocks across three documents and 23 reference digests, including the section elided by the conversation display. The [evidence and delivery decision](../adr/2026-12-27-forever-independent-gear-evidence.md) defines how to verify progress with the player examples.
 
-**Development is underway.** Begin with the two weapon hovers, Deathbone Chestplate, visible bag badges and the December 27 Retribution window. Check the full catalog and changing guide inputs in parallel. The Plan 41 design still needs a populated comparison and a separate player decision before any installation. Gameplay, timing, strict release qualification and automatic publishing remain open.
+**Initial development before the pause.** The original directions began with the two weapon hovers, Deathbone Chestplate, visible bag badges and the December 27 Retribution window. They also called for parallel checks of the full catalog and changing guide inputs. The Plan 41 design still needs a populated comparison and a separate player decision before any installation. Gameplay, timing, strict release qualification and automatic publishing remain open.
 
 **December 27 usability revision.** The player approved [one gear window for every phase](41-one-gear-window-for-every-phase.md) and [the recommendation checks](41-one-gear-window-for-every-phase.md#how-a-gear-recommendation-earns-its-place). The existing owner confirmed receipt of both documents and verified all 25 supporting files. Planning verified all 56 new blocks against the approved text and checked the original 117 again. The [decision](../adr/2026-12-27-forever-independent-gear-evidence.md#one-gear-window-for-every-phase) covers Leveling, Pre-Raid and Tier 1. The initial study remains illustrative. The private archive preserves the exact text, links, visuals, approvals and incident records. This repository uses internal links and the illustration caption.
 
 The installed build's simulated Retribution list contained 394 entries. The button counted 367 gear entries, 24 reached the comparison function and 19 returned results. None of the 213 unranked entries reached comparison. Of those, 133 lacked both supported stat inputs, 69 depended on client data absent from the replay and the remaining 11 had incomplete records or restrictions. This sample used simulated equipment. It cannot establish the player's live results. Check each original identity and all 21 unranked helms, then exercise changes in guide content without assuming those counts stay fixed.
 
-**In progress.** The original regressions and interim installation remain documented separately. The owner reproduced the missing controls and two misleading weapon hovers offline. Initial development checks on simulated native bags and Baganator distinguished the corrected paired advice from both earlier packages. These checks do not establish gameplay acceptance. The shared window, per-item results, independent usability review, full verification and player review are pending. The current installed package stays in place. No further installation, gameplay acceptance, public release or automatic publishing follows from this approval.
+**Checkpoint before the pause.** The original regressions and interim installation remain documented separately. The owner reproduced the missing controls and two misleading weapon hovers offline. Initial development checks on simulated native bags and Baganator distinguished the corrected paired advice from both earlier packages. These checks do not establish gameplay acceptance. The shared window, per-item results, independent usability review, full verification and player review are pending. The current installed package stays in place. No further installation, gameplay acceptance, public release or automatic publishing follows from this approval.
 
 ## Fast, accurate gear comparisons
 

@@ -77,6 +77,13 @@ applies Lifestealing `1898`. [Dedicated guide](https://www.wowhead.com/forever/g
 
 ## Runtime and verification
 
+The Pre-Raid scope above describes the source of these recommendations.
+[Preparation requirements](../product/requirements.md#f29) keep Enchants
+and Consumables reachable in every phase. Label a Pre-Raid reference.
+Use only applicable advice for the actual level, item, spec and purpose.
+Worn and carried facts remain useful even without a matching recommendation.
+The historical runtime description below is not a phase visibility rule.
+
 The Camelot TOC loads the generated catalog after PublishedGear and the
 runtime after the existing item display module. The workspace warms only
 the existing six personal gear views. Enhancements draws the selected

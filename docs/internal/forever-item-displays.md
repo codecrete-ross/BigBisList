@@ -16,6 +16,18 @@ The 1.60.1.71427 export at `28a0b3411eda620d36866662e04400b8d27cdd2f` matches th
 
 [ForeverItemDisplays.lua](../../ForeverItemDisplays.lua) reads visible client controls and supplies item identity and copy context. [AcquisitionHighlights.lua](../../AcquisitionHighlights.lua) owns row recycling, saved badge verdicts, and subscriber lifetime. [Tooltip.lua](../../Tooltip.lua) owns stationary advice, including pending and unavailable links. Public controls are independent and enabled by default. Source inspections use the same legal loadout comparison as the visible glyph and Alt details.
 
-A provisional acquisition route suppresses badges and published ranks. On external hovers, the exact item can still receive a personal comparison when the separate scoring catalog has complete stats and effects. Passive Guide rows do not request new comparisons. [Discovery controls](../../tests/test_forever_discovery.py) · [Buyback controls](../../tests/test_forever_acquisition_highlights.py)
+Use the [current gear evidence decision](adr/2026-12-27-forever-independent-gear-evidence.md)
+and [F22–F25](../product/requirements.md#f22). An uncertain acquisition
+route limits claims about obtaining the item. Preserve an exact publisher
+rank with its attribution and warning. Neither a guide pick nor a route
+earns a personal mark. A verified, usable owned copy can earn one through
+an independently proven complete gain against the correct reference.
+Clear a stale mark when the copy or reference changes. Keep previews,
+bank-dependent actions and immediate actions distinct.
+
+The context requests a comparison. Painting a row or badge consumes valid
+results without starting a new search. Verify the physical icon and first
+useful text, including cases where a callback never arrived.
+[Discovery controls](../../tests/test_forever_discovery.py) · [Buyback controls](../../tests/test_forever_acquisition_highlights.py)
 
 [Test replay](../../tests/replay_forever_item_displays.lua) exercises the display adapters and detects missing link fallback, row reuse, and incorrect ownership. Include these displays and controls in ongoing Forever coverage. Verify Pix Xizzix against the private 17-item replay and keep private captures out of the repository. The player supplies in-game acceptance.

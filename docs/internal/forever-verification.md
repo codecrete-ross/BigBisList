@@ -1,5 +1,12 @@
 # Running Forever verification
 
+Check the [current execution decision](approved-plans/status.md) before
+starting or resuming work. During a player pause, preserve the evidence and
+existing owners. A milestone never authorizes a restart. The handoff and
+resume procedures below apply only within currently authorized work.
+Use the [product checks](../product/review.md) to define what a functional
+result must show.
+
 [Plan 27d](approved-plans/27d-accelerate-verification-and-implementation.md)
 keeps one FullData decision for each frozen candidate. The target is 30–60 minutes
 for a routine qualification. Report cold generation, verified reuse and overall

@@ -4,6 +4,21 @@ Start here after reading `AGENTS.md`. Use the owner, input and verification
 path for the behavior being changed. Higher-level release and installation
 decisions belong to the linked playbooks.
 
+The [Forever requirements](../product/requirements.md) define the player's
+outcome. The table below identifies where to check it. Use the
+[review record](../product/review.md) with the change. Record the affected
+F numbers, reference gear, expected action, a tempting false action, retained
+neighboring tasks and the failure that would disprove the change. Give an
+independent reviewer only the player's goal before revealing the expected
+path. Keep implementation status and unverified behavior explicit.
+
+If the test, old screen and current rule disagree, classify the discrepancy
+first. Reproduce it with frozen inputs. Check current guide content against
+source evidence and verify the actual previous-to-current transition in
+separate cases. Do not edit an expectation just to make today's data pass.
+When behavior deliberately changes, update the rule and its operating
+instructions together and retain the reason in an ADR.
+
 ## Change owners and verification
 
 | Change | Owner and valid inputs | Verification entry point |
@@ -13,7 +28,7 @@ decisions belong to the linked playbooks.
 | Personal comparisons and retained records | `ForeverScoring.lua` owns scoring. `ForeverGearRating.lua` owns comparison keys and contexts. `ForeverGuide.lua` owns the portable prepared views, saved comparisons and reuse. `Config.lua` owns saved-variable schema and migration. | Run `python -m tools.forever_item_winners --lua <lua51> --self-test` and the affected controls in `tests/replay_forever_preparation.lua`. Follow [retention and cross-session verification](adr/2026-12-02-retain-valid-forever-comparisons.md). |
 | Lists, selection, visible item facts and inspectors | `ForeverBrowse.lua` owns prepared requests, viewport binding and paint scheduling. `UI.lua` binds pooled rows, presents item art and rarity and manages interaction. `Widgets.lua` owns reusable painting and tooltip sections. `ComparisonUI.lua` and `DetailsSources.lua` own the respective layouts. | Run `python -m unittest tests.test_forever_bis_list tests.test_ui_gear_workflow` and the affected scroll, search, slot picker and saved-view replays. [Runtime quality review](adr/2026-12-02-forever-runtime-quality.md) |
 | Standing hover and storage badge | `Tooltip.lua` owns the tooltip identity and rendered advice. `AcquisitionHighlights.lua` owns verified bag and bank bindings and their shared comparison subscribers. `BadgeDependencies.lua` tracks invalidation from exact comparison inputs. | Run `python -m unittest tests.test_forever_tooltips tests.test_forever_badge_lifecycle`. Replay native and actual Baganator live and cached rows using `tests/replay_forever_idle.lua` and the private fixtures. |
-| Source intake, generation and a weekly candidate | Registered normalized evidence lives under `data/raw`. Review decisions and datasets live under `data/canonical/forever`. The importer and generator own shipped Lua. `tools.forever_weekly` owns source checkpoints, review holds and disposable patch preparation. | Use the [data and weekly release workflow](release-process.md#weekly-forever-data-releases) and the importer, cache and weekly recovery tests. Use `python tools/generate_lua.py --flavor forever --check` on generated changes. |
+| Source intake, generation and a weekly candidate | Registered normalized evidence lives under `data/raw`. Review decisions and datasets live under `data/canonical/forever`. The importer and generator own shipped Lua. `tools.forever_weekly` owns source checkpoints, review holds and disposable patch preparation. | Use the [data and weekly release workflow](release-process.md#forever-collection-and-data-releases) and the importer, cache and weekly recovery tests. Use `python tools/generate_lua.py --flavor forever --check` on generated changes. |
 | Public gate and local installation | `scripts/check-release.ps1` owns release checks. The Mac builds the package at the verified commit. The Windows installer verifies the staged and installed file sets and the ordinary player's access. | Run the [authoritative release gate](release-process.md#automated-release-gate). Follow the [Forever G-drive procedure](forever-client-installation.md) for preflight, rollback rehearsal and ordinary-player file reads. |
 
 The root is the CurseForge addon layout. Forever loads `BigBiSList_Camelot.toc`,

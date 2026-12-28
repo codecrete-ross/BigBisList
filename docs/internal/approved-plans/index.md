@@ -1,5 +1,12 @@
 # Approved-plan index
 
+This is the historical approval register. Read [current status](status.md)
+and the [product definition](../../product/README.md) before a handoff.
+A pause takes precedence over the procedure below. The
+[December 28 proposal](../../product/tasks/plan.md) is not an implementation
+approval. On a later authorized handoff, include the affected F numbers
+and the current requirements alongside all approved source documents.
+
 The [Mac planning chat](thread://01a22f0d-b3fb-7e13-8eb3-190c2582075f?hostId=local) receives implementation reports. Earlier approvals are in the [Windows planning chat](thread://01a21513-ef71-7f83-b0ea-8528a6656dc2?hostId=local).
 
 ## From approval to completion

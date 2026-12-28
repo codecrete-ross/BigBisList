@@ -1,5 +1,9 @@
 # Forever interaction inventory
 
+These are the intended [Forever player tasks](../product/README.md).
+See the [dated evidence](../product/baseline.md) for the gap between
+earlier packages and this inventory. Verify outcomes on an exact candidate.
+
 This is the expected behavior used for offline inspection. The harness can record which controls appeared and which scripts were installed. A callback alone does not establish the result. The player checks real text, pointer routing, double clicks, modifier behavior and animation in the client.
 
 ## Conventions
@@ -13,22 +17,22 @@ Item gestures apply to icons, names, row space and cells in all item workspaces.
 | Launcher | Minimap icon with help. Left toggles the window, right opens Settings, drag moves it | Closing retains browsing state. Appearance restores a hidden launcher |
 | Window | Title drag, corner resize, View, settings cog and close | Lock stops move and resize. View changes density and opens Appearance. Close and native Escape keep saved state |
 | Context | Class, specialization and purpose menus show the chosen values. Use character returns to detected context | Update rows and explanations together. Omit unavailable builds and purposes |
-| Progression | Endgame or Leveling with tier selection or level field, arrows and current level | Selected and live tiers have text indicators. Enter commits the level, Escape restores the last value. Tab transfers focus to the other visible input |
+| Progression | Leveling, Pre-Raid and Tier 1 share the same task controls. Show level input when relevant | Distinguish selected from verified regional live phase. Omit an uncertain live claim. Enter accepts the level, Escape restores it, Tab advances focus |
 | Priorities | Stat priority panel and Spec guide button | Show the current specialization and qualifications. Closing returns to the same gear view |
-| Tabs | BiS List, My Gear, Enhancements and Wishlist or the Leveling equivalent | Reopen the remembered view. Do not expose unavailable tabs for the tier |
-| Browse toolbar | Group menu with jump entries, slot picker, Guide source, Top 3 and Available now or New this tier | Filter the complete model. Universal search suspends incompatible constraints. Pending and no-match states must remain distinguishable |
-| Search | Edit box, clear icon, Enter, Escape and debounce | Change the query once. Clear restores the browsing context and prior availability choice. A slot destination clears an unrelated query |
+| Tasks | Gear, Enchants, Consumables and Wishlist remain reachable in each phase | Preserve compatible filters, precise selection, position and focus. Restore local choices on return. Explain limits in place |
+| Browse toolbar | Visible multi-slot paper-doll filter, separate grouping and jump actions, publisher and build, Top 3, Available now or New this tier where applicable | Keep Head and Wrist together on phase changes. Grouping cannot replace filtering. Search preserves the return context. Expose every active constraint |
+| Search | Search by name, exact ID or link. Keep clear, Enter, Escape and debounce | Exact lookup reaches the broader catalog and explains exclusions without changing the active spec. Clearing the query restores choices and anchor. Distinguish pending from no match |
 | Filters | Drawer, checkbox labels, multi-select lists, chips, overflow, Clear all | Checked values and chips match applied constraints. A chip removes its own constraint. Closing an overlay retains choices |
-| Upgrade calculation | Check upgrades with progress, cancel and resume. Status and retry controls name the work | Preserve completed valid results. Passive browsing and disclosure must not start personal scoring |
+| Personal advice | Context changes, opening, selection and hover request answers. Compare remaining names scope, progress, cancel and resume | Count valid new and reused results separately from pending, excluded and held items. Drawing, scrolling, expanding or reading the paper doll must not start scoring. Never auto-equip |
 | Columns | Sortable labels highlight and show direction. Informational labels have no sort action | Clicking the active column reverses it. Checked Ascending and Descending menu entries set explicit directions. Guide order is the initial published order |
 | Grouped lists | Slot, activity, dungeon, raid, boss, set and Wishlist section chevrons, title and count share one hit region | Toggle that section. Expand all and Collapse all cover nested and offscreen rows. Hide empty controls. Jump opens ancestors. Hidden selected items retain Details |
 | Group actions | Compare slot, Addon picks and ties are separate buttons | Open Compare, change alternatives or disclose ties without also toggling the heading. Back restores group state |
 | Item identity | Quality name and icon share the item tooltip and advice. Row space selects the item | Open Details. Re-selecting the same item does not reset inspector scroll. An empty slot has no item action |
 | Item cells | Grade, assessment, route and ownership labels | Open the relevant explanation in Details. Unresolved comparisons remain explicit. Truncated routes retain requirements in Details |
 | Item utilities | Star, compare command, right click reference, Hide and Restore | Star changes membership once. Hide removes applicable rows. Hidden items are recoverable in Settings. Do not offer an unusable reference |
-| My Gear | Paper doll slots, summary, readiness counts, Browse slot, Details and Compare | Select the physical copy. Browse slot opens the matching filtered list. Compare keeps the worn baseline. Bank uncertainty stays visible |
+| Equipped gear | Adjacent character pane with physical slots, visible build-specific grades, inspection, Details and Compare | Keep inspecting a copy distinct from the multi-slot filter. Show the actual replacement even when another ring was selected. Preserve bank uncertainty and a model-free fallback |
 | Compare | Reference and candidate rows, star, ownership and purpose menus, sort, phases, paging, Back | Keep the physical or selected reference. Name hover shows the item. Cell clicks reveal explanations. Back from Details returns to comparison before the originating list |
-| Enhancements | Category buttons, build and supply choices, spell or item identity, source and applied cells | Revalidate build on specialization change. Show the applicable acquisition or application advice. Exclude invalid options |
+| Enchants and Consumables | Applicable build, spell, item, application, quantities, materials and source in each phase | Label any Pre-Raid-only reference. Recheck eligibility after changes. Distinguish active effects, carried stock and bank knowledge. Keep tasks available when comparison is unsupported |
 | Wishlist | Saved versions, relevance menu, grouping and ownership | Include class context. Unsaving changes membership once. Empty list offers browsing |
 | Details | Header actions and dedicated disclosure buttons above read-only text and phase cells | Explain Guide and personal evidence separately. Only headers toggle. Phase hovers preserve source and qualification. Back or the Details toggle restores the list |
 | Settings | Section navigation, toggle rows, bulk selectors, build and encounter choices, Restore and Back | Labels activate the associated checkbox once. Changes update the relevant views. Back restores selection and viewport |
