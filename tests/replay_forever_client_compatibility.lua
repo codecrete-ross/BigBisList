@@ -14,15 +14,12 @@ local ui = H.load("forever", true)
 local addon, model = BigBiSList, BigBiSListData.character_scoring
 local scoring, rating = addon.ForeverScoring, addon.ForeverGearRating
 addon.DetectPlayerSpec = function() return spec end
-local trees = {}
-for _, trait in pairs(model.traits) do trees[#trees + 1] = trait.tree_id end
 
 local function character(key, actor, id, chosenLevel, chosenRanks)
     class, spec = key:match("([^/]+)/(.+)")
     race, faction, raceID = actor[1], actor[2], tonumber(id)
     level = chosenLevel
     H.useReferenceTalents(class, spec, chosenRanks)
-    C_Traits.GetConfigInfo = function() return {treeIDs = trees} end
     scoring:Invalidate()
 end
 

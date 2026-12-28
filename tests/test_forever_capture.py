@@ -26,6 +26,59 @@ def document(*records):
 
 
 class VisibleCaptureTests(unittest.TestCase):
+    def test_reordered_source_replaces_only_the_ranked_prefix(self):
+        def claim(item, slot="Head", **kwargs):
+            return dict(kind="ranked", phase="PR", item=item, slot=slot, **kwargs)
+
+        claims = [claim(2), claim(1), claim(3, "Feet")]
+        page = dict(publisher="Wowhead", profile="Paladin/Retribution", claims=claims)
+        sources = {"sources": [dict(page, publisher="Method", claims=[]), page]}
+        with TemporaryDirectory() as directory:
+            original = Path(directory) / "ranks.json"
+            original.write_text('{"Retribution":{"Head":[1,2],"Feet":[3]}}', encoding="utf-8")
+            with patch.object(publications, "FROZEN", original):
+                ranks = publications.published("Retribution", sources)
+                def historical(order):
+                    return publications.historical_membership("Retribution", order, ranks)
+                previous = "1:Head,2:Head,5:Head,3:Feet"
+                self.assertEqual(historical("2:Head,1:Head,5:Head,3:Feet"), previous)
+                self.assertNotEqual(historical("2:Head,1:Head,3:Feet"), previous)
+                for broken in (previous, "2:Head,1:Head,5:Head", "2:Head,2:Head,5:Head,3:Feet",
+                               "2:Head,1:Head,3:Feet,5:Head", "2:Head,1:Feet,3:Feet"):
+                    with self.subTest(broken=broken), self.assertRaises(ValueError):
+                        historical(broken)
+                claims[0]["suffix"] = 2
+                with self.assertRaisesRegex(ValueError, "variant"):
+                    publications.published("Retribution", sources)
+
+    def test_source_dependent_first_draw_rejects_a_stale_grade_or_bad_ledger(self):
+        claim = dict(item=3, slot="Head", name="Test Helm", kind="ranked", phase="PR",
+                     acquisition={"text": "Blacksmithing"}, grade="Good - Hit")
+        sources = {"sources": [dict(publisher="Wowhead", profile="Paladin/Retribution", claims=[claim])]}
+        lines = []
+        for phase in ("unchanged reload", "clear one", "clear all"):
+            for draw in ("publication", "first eligible draw"):
+                full = phase == "clear all"
+                key = f"Retribution\t{phase}\t{draw}"
+                lines.append(f"table-evidence\t{key}\t2\t1\t1\t2\t7")
+                lines.append(f"table-publication\t{key}\ttrue\tphase\tItem|Wowhead|For you|Where to go|Owned|"
+                             f"\t{int(full)}\t{2 if full else 0} results\t1")
+                if full:
+                    lines.append(f"table-cell\t{key}\t1\t3\tTest Helm\tGood\tCrafted Craft: Blacksmithing\tMissing\t100003\tcolor")
+        def accepts(log):
+            return publications.verify(log, "Retribution", source=sources)["passed"]
+        original = "\n".join(lines)
+        self.assertTrue(accepts(original))
+        claim["grade"] = "Alternative BiS"
+        self.assertFalse(accepts(original))
+        changed = original.replace("Good", "Alternative BiS")
+        self.assertTrue(accepts(changed))
+        for before, after in (("Alternative BiS", "BiS"), ("Test Helm", "Other Helm"), ("Missing", "Equipped"),
+                              ("Blacksmithing", "Vendor"), ("2\t1\t1\t2", "2\t2\t1\t2")):
+            broken = changed.replace(before, after, 1)
+            self.assertNotEqual(broken, changed)
+            self.assertFalse(accepts(broken), before)
+
     def test_eighth_row_and_shortened_craft_sources_are_checked_before_comparison(self):
         for spec, last in publications.EIGHTH.items():
             rows = [[str(i), str(i), f"Helm {i}", "Option", "World drop", "Missing"] for i in range(1, 8)]

@@ -2016,6 +2016,7 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
     -- Large endgame views repeat the same keys and scalar values across thousands of rows.
     -- Keep the exact score change outside the reusable result layout.
     -- Numeric keys stay literal even when their value equals the delta.
+    local exactList = not compactView and type(value)=="table" and type(value.assessments)=="table"
     local deltaText
     local delta = comparison and addon.IsReadableValue(rootValue.delta) and rootValue.delta
     local function atom(value, isValue)
@@ -2066,6 +2067,12 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
             if value == math.huge then return reference .. "+" end
             if value == -math.huge then return reference .. "-" end
             if value ~= value then invalid = true; return end
+            -- The Lua writer shortens numeric literals in ordinary tables.
+            -- Preserve the exact noninteger values without having to unpack
+            -- every key and flag in a validated list before its first draw.
+            if exactList and value~=math.floor(value) then
+                return reference.."n"..("%.17g"):format(value)
+            end
             return value
         elseif kind == "boolean" or kind == "nil" then return value
         elseif kind ~= "table" then invalid = true; return end
@@ -2212,7 +2219,7 @@ local function encodeRecord(value, owned, key, inputs, checkpoint, compactAdvice
                         score = type(score) == "number" and math.abs(score) < math.huge and score or nil}
                 end
                 projection.savedPhasePaint = {source = source, location = location, step = nextStep, where = where,
-                    sourceSummary = row.source_summary}
+                    sourceSummary = row.source_summary, futurePhase = row.future_phase or false}
             end
             local id = tonumber(indexes[row]:sub(2))
             viewport[id] = projection
@@ -2539,8 +2546,9 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame, br
         local count = 0
         for key, field in pairs(fields) do
             -- Nested tables checkpoint on entry. Batch scalar reads inside
-            -- one saved row or display projection to avoid a clock read per string.
-            if checkpoint and (not (endgame or browseProjection) or count % 8 == 0) then checkpoint() end
+            -- one saved row, assessment or display projection. The checked
+            -- list uses ordinary tables but the same bounded reader as rows.
+            if checkpoint and (not (onDamagedRow or browseProjection) or count % 8 == 0) then checkpoint() end
             count = count + 1
             local resolved = decode(key, checkpoint)
             -- Rebuild the derived path cache from its sources when needed.
@@ -2563,6 +2571,11 @@ local function decodeRecord(record, owned, onDamagedRow, comparison, endgame, br
         if code:sub(1, 1) == reference then return code end
         if code == "+" then return math.huge end
         if code == "-" then return -math.huge end
+        if code:sub(1,1)=="n" then
+            local n=tonumber(code:sub(2))
+            if not n or n~=n or math.abs(n)==math.huge then bad=true; return end
+            return n
+        end
         local index = tonumber(code)
         if not index or index < 1 or index ~= math.floor(index) then bad = true; return end
         if decoded[index] ~= nil then return decoded[index] end
@@ -4264,14 +4277,21 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         or next(owned.unreadableEquipmentSlots or {}) or not scopedInventoryReady(self, inventory, groups)
         or item.stats_unavailable then
         addon.UI:CountPerformance("comparisonDeferred")
-        return compare()
+        if compare then return compare() end
+        return
     end
     local cache = savedCache()
-    if not cache then return compare() end
+    if not cache then
+        if compare then return compare() end
+        return
+    end
     local checkpoint = self:GetWorkCheckpoint()
     local copies = comparisonCopies(inventory, checkpoint)
     local heldId = held and copies.ids[held]
-    if held and not heldId then return compare() end
+    if held and not heldId then
+        if compare then return compare() end
+        return
+    end
     local rechecking = cache.effectStats ~= nil
     local stamp = comparisonInputs(self, context, inventory, copies, groups, checkpoint, rechecking)
     local inputs = stamp.inputs
@@ -4313,6 +4333,9 @@ function rating:CompareOnce(context, item, link, question, held, compare, groups
         if saved.comparisonEmpty then return false end
         return saved
     end
+    -- A missing callback requests only a previously validated result.
+    -- A cache miss must not reserve a job or persist an empty comparison.
+    if not compare then return (restore()) end
     local function getResult()
         local saved, damage = restore()
         if saved ~= nil then return saved end

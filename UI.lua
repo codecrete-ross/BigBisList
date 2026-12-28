@@ -1561,14 +1561,18 @@ end
 function UI:GetViewState(tabName)
     local char = BigBiSList:GetCharacterDB()
     char.viewState = char.viewState or {}
-    local key = self:GetViewKey(tabName)
-    if BigBiSList.isForever and self:IsLevelingMode() and key == "enhancements" then
+    -- Resolve the same selection once for the tab, phase and filters. A
+    -- settings preview still takes precedence over the character's tab.
+    local selection = self.settingsSelection or char.selection
+    local key = self:GetViewKey(tabName or selection.tab)
+    local phase = BigBiSList.isForever and BigBiSList:GetEffectivePhaseKey(selection)
+    if phase == LEVELING_PHASE_KEY and key == "enhancements" then
         if not char.viewState.levelingEnhancements then
             char.viewState.levelingEnhancements = copyStateValues(BigBiSList.defaults.char.viewState.enhancements)
         end
         return char.viewState.levelingEnhancements
     end
-    if self:IsRaidTier() then
+    if phase == "raid-1" then
         local state = BigBiSList:GetViewState(key)
         if state then return state end
     end
@@ -7604,7 +7608,7 @@ function UI:PersonalColumn(data, ownership)
             return reason or "Not checked"
         end
         local service = BigBiSList.ForeverGearRating
-        if scope.raid and result and result.purposes then
+        if result and result.purposes then
             return self:RaidPurposeText(result)
         end
         if scope.raid and result and result.setNote and not result.delta then return "Set change" end

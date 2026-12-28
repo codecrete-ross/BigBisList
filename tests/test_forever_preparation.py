@@ -1504,6 +1504,7 @@ assert(not rating:ReadAdvice(owned, "item-advice", "ring", current))
 
     def test_previous_writer_rebinds_saved_positive_and_negative_in_fresh_processes(self):
         setup = r'''
+dofile("tests/fixtures/forever_cache_generation_52729d5a.lua")
 GetBuildInfo = function() return "1.60.1", "71619" end
 local bundle=assert(BigBiSListData.guide_index)
 local calls=0
@@ -1543,6 +1544,7 @@ assert(calls==2, "Unknown compiler generation borrowed either answer")
 
     def test_equivalent_ring_rebuild_keeps_71427_comparisons(self):
         self.lua_run(r"""
+dofile("tests/fixtures/forever_cache_generation_52729d5a.lua")
 GetBuildInfo = function() return "1.60.1", "71427" end
 local bundle = assert(BigBiSListData.guide_index)
 local current = bundle.generation
@@ -1755,8 +1757,61 @@ end
 assert(read()=="1,2,3,4,5,6,7,8,9,10,11,13,14,15","Corrupt zones incorrectly rejected a possible match")
 ''')
 
+    def test_current_publication_reuses_only_proven_inputs(self):
+        # Do not substitute the vintage generation here. Exercise the actual
+        # writer, its lossless checked results and an unseen publication.
+        setup = """
+GetBuildInfo = function() return "1.60.1", "71619" end
+local page = BigBiSListData.published_gear
+local function change(value)
+    return (value:sub(1,1) == "a" and "b" or "a") .. value:sub(2)
+end
+local owned = ui:GetOwnedSnapshot()
+local context = rating:GetContext("Paladin", "Retribution", "LEVELING", 49, owned)
+local item = context.catalog.items["9479"]
+local inputs = {progression=ui:GetProgressionCacheKey(), quests={}, recipes={}, standings={}, native={}, observed={}}
+local function current() return true end
+local calls = 0
+local function ask(miss)
+    local result = rating:CompareOnce(context, item, "item:9479", "changing-guide", nil, miss)
+    H.settle()
+    return result
+end
+local function score()
+    calls = calls + 1
+    return {delta=0.1+0.2}
+end
+"""
+        old = self.lua_run(setup + """
+assert(ask(nil)==nil)
+assert(ask(score).delta==0.1+0.2 and calls==1)
+assert(rating:SavePreparedPage(owned, "changing-list",
+    {assessments={ring={gain=0.1+0.2, loss=-8.2457759999999212}}}, inputs, current))
+""" + SERIALIZE)
+        for case, change, rescored in (
+                ("unchanged", "", False),
+                ("route", "page.signature=change(page.signature)", False),
+                ("numerical", "page.signature=change(page.signature); "
+                 "page.comparison_signature=change(page.comparison_signature)", True),
+                ("unproven", "page.signature=change(page.signature); page.comparison_signature=nil", True)):
+            with self.subTest(case=case):
+                self.lua_run(setup + change + "\naddon:GetCharacterDB().guideComparisons=" + old + f"""
+local restored = rating:GetSavedPreparedPage(owned, "changing-list")
+if {str(case == "unchanged").lower()} then
+    local ring = assert(restored).assessments.ring
+    assert(ring.gain==0.1+0.2 and ring.loss==-8.2457759999999212)
+else
+    assert(not restored, "stale list survived a publication change")
+end
+local cached = ask(nil)
+assert((cached==nil)=={str(rescored).lower()})
+assert(ask(score).delta==0.1+0.2)
+assert(ask(score).delta==0.1+0.2 and calls=={int(rescored)})
+""")
+
     def test_prior_acquisition_revision_keeps_comparisons(self):
         setup = """
+dofile("tests/fixtures/forever_cache_generation_52729d5a.lua")
 GetBuildInfo = function() return "1.60.1", "71619" end
 local owned = ui:GetOwnedSnapshot()
 local context = rating:GetContext("Paladin", "Retribution", "LEVELING", 49, owned)
@@ -1817,6 +1872,7 @@ assert(calls==1, "Unexpected compiler identity reused a comparison")
 
     def test_ironfeather_transition_reuses_numbers_but_refreshes_presentation(self):
         setup = SETUP + """
+dofile("tests/fixtures/forever_cache_generation_52729d5a.lua")
 GetBuildInfo = function() return "1.60.1", "71427" end
 local catalog = BigBiSListData.published_gear
 local owned = ui:GetOwnedSnapshot()
@@ -1865,6 +1921,7 @@ assert(rating:ReadBadge("badge/2/routes","old") == nil)
 
     def test_build_scoped_guide_generation_preserves_historical_advice(self):
         self.lua_run(r'''
+dofile("tests/fixtures/forever_cache_generation_52729d5a.lua")
 local source = BigBiSListData.runtime_indexes
 local bundle = assert(BigBiSListData.guide_index)
 local newSource, newCompiler = source.guide_signature, bundle.generation

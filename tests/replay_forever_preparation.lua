@@ -112,6 +112,8 @@ print('toc_parse_ms='..parseMs..' toc_execute_ms='..executeMs)
 
 local addon=BigBiSList;local ui=addon.UI
 local rating=addon.ForeverGearRating
+local bootSearch=view=='Gear Guide' and variant=='search' and not privateCharacter and not recordedRet
+    and dofile('tests/fixtures/forever_level56_boots.lua')
 local verified=addon.ForeverScoring:IsBuildSupported(BigBiSListData.character_scoring,clientBuild,'Paladin/'..playerSpec)
 print('scoring_build_verified='..tostring(verified))
 local nativeReads, infoReads, callbacks, redraws=0,0,0,0
@@ -818,10 +820,11 @@ for frame=1,fps*replaySeconds do
   local query=model and model.targetQuery
   local viewportVisible=false
   visibleListEntries(function(entry)
-   if view=='Gear Guide' and variant=='search' and not privateCharacter and not recordedRet then
+   if bootSearch then
     assert(model.exactSearch and entry.data.item_link=='item:12021', 'Guide published a generic row before exact lookup')
     assert(entry.data.guide_route_level == 56 and entry.data.targetVerdict and entry.data.targetVerdict.kind == 'reference'
-     and entry.data.stat_rank and entry.data.stat_rank.rank == 21 and entry.data.stat_rank.score,
+     and entry.data.stat_rank and entry.data.stat_rank.rank == bootSearch.rank
+     and math.abs(entry.data.stat_rank.score - bootSearch.score) < 1e-8,
      'Exact Guide row lost its level, verdict, rank or score')
    end
    viewportVisible=true
@@ -1221,3 +1224,4 @@ if privateCharacter and os.getenv('BBL_REQUIRE_EXACT_REUSE') then
 end
 
 if savedGearShape then savedGearShape.finish(ui, equipment[1].id) end
+if bootSearch then bootSearch.verify(rating) end

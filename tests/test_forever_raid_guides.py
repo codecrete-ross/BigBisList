@@ -376,6 +376,34 @@ assert(calls==CALLS,"search scored an unchanged copy again")
             restored = "addon:GetCharacterDB().guideComparisons=" + saved + "\n"
             run(self, restored + probe.replace("CALLS", "0"), setup)
             if gains[0] > 0:
+                # A personal gain remains visible if the source is disputed.
+                # Keep the contested route out of acquisition credit. A row
+                # in a default-collapsed source group does not count as shown.
+                disputed = r"""
+local routes = addon.RaidAcquisitionPaths
+function addon:RaidAcquisitionPaths(id)
+    if id~="TARGET" then return routes(self,id) end
+    local route={}
+    for k,v in pairs(assert(routes(self,id)[1])) do route[k]=v end
+    route.verified=false
+    return {route}
+end
+""".replace("TARGET", str(incoming))
+                visible = r"""
+local foundGain=false
+ui:VisitListEntries(ui.renderModel,0,math.huge,function(e)
+    if e.kind=="row" and e.data.stat_identity==key then
+        assert(e.data.discoveryPending and not e.data.published_pick and not addon:RaidConfirmed(key))
+        assert(e.data.raidDelta==r.delta and e.data.raidReplaces=="Ring 1")
+        foundGain=true
+    end
+end)
+assert(foundGain,"Provisional source hid the verified personal gain")
+"""
+                check = probe.replace("ui:SetFilter", visible + "ui:SetFilter", 1)
+                for prefix,calls in (("", "1"), (restored, "0")):
+                    with self.subTest(disputed=True, calls=calls):
+                        run(self, prefix + disputed + check.replace("CALLS", calls), setup)
                 # Inject a corrupt projection downstream of the saved answer.
                 # Both mutations preserve the rounded value shown in the cell.
                 for mutation in ("row.raidDelta=row.raidDelta+0.000001", 'row.raidReplaces="Ring 2"'):

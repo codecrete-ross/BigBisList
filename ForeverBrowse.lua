@@ -2399,7 +2399,12 @@ local function endgameDisplayData(ui, request)
 end
 
 local function checkable(row)
-    return not row.discoveryOnly and not row.discoveryPending and not row.future_phase and not row.catalogOnly
+    if row.discoveryOnly or row.discoveryPending or row.catalogOnly then return false end
+    -- A published row can have no stat placement. Check the saved row
+    -- flag directly, falling back to the full record for older writers.
+    local saved = rating:GetSavedPhasePresentation(row)
+    if saved and saved.savedPhasePaint.futurePhase~=nil then return not saved.savedPhasePaint.futurePhase end
+    return not row.future_phase
 end
 
 -- The iterator, evidence and visible results have different denominators.
@@ -2525,6 +2530,20 @@ local function restoreChecks(check, checkpoint, current)
     })
     if not saved or type(saved.assessments)~="table" or next(inputs.borrowed or {}) then return end
     check.results, check.inputs = saved.assessments, inputs
+    local selection = check.target.selection
+    if not check.raid and rating:GetEndgamePurpose(selection.class,selection.spec)~="damage" then
+        -- Older writers stored only the winning purpose. Reproject from
+        -- saved opportunities without discarding other decisions.
+        check.results, check.legacyResults = {}, {}
+        for id, result in pairs(saved.assessments) do
+            checkpoint()
+            if type(result.purposes)=="table" and type(result.actionsByPurpose)=="table" then
+                check.results[id]=result
+            else
+                check.legacyResults[id]=result
+            end
+        end
+    end
     if type(saved.holds)=="table" then
         check.attempted={}
         for key,reason in pairs(saved.holds) do
@@ -2533,6 +2552,85 @@ local function restoreChecks(check, checkpoint, current)
             end
         end
     end
+end
+
+-- A best-owned opportunity can have different outgoing pieces for each
+-- purpose. Retain the per-purpose decisions when projecting the shorter list.
+local function personalAssessment(ui, target, row, verdict)
+    local swap = verdict.swap
+    local function actionFor(value)
+        if not rating:ReliableGain(value) then return end
+        local candidate = {}
+        for field, data in pairs(row) do candidate[field]=data end
+        candidate.planner_swap, candidate.hasCurrent = value, not row.future_phase
+        local action = ui:GetNextUpgradeActions({candidate}, target)[1]
+        if action then
+            return {reason=action.reason, source=action.source, priority=action.priority, gain=action.gain}
+        end
+    end
+    local result = {gain=verdict.gain, delta=swap.delta, loss=rating:PreparedOwnedLoss(row,verdict),
+        action=actionFor(swap)}
+    if swap.purposes and #swap.purposes>1 then
+        result.purposes, result.holds, result.actionsByPurpose = {}, {}, {}
+        for _, entry in ipairs(swap.purposes) do
+            local value = entry.result
+            if value and not value.conditional and not value.blocker and not value.buildUnknownSplit
+                and not next(value.pending or {}) and type(value.delta)=="number" then
+                result.purposes[entry.id] = value.delta
+                if swap.purpose and entry.id==swap.purpose.id then
+                    result.actionsByPurpose[entry.id] = result.action
+                else
+                    result.actionsByPurpose[entry.id] = actionFor(value)
+                end
+            else
+                result.holds[entry.id] = value and rating:ComparisonConcern(row,value) or "Check gear"
+            end
+        end
+    end
+    return result
+end
+
+-- An older list page retained the winning delta but not the other
+-- purpose. Only recover a fully validated pair of saved decisions. A miss
+-- goes through the ordinary candidate queue, never a score in the renderer.
+local function recoverPurposes(ui, check, row, old, checkpoint)
+    local target = check.target
+    local player = addon:GetTooltipPlayerContext()
+    if not player or player.spec~=target.selection.spec or player.class~=target.selection.class
+        or player.level~=60 or not rating:HydrateSavedRow(row,checkpoint) then return end
+    local item, pending = rating:GetRowItem(row)
+    local group = item and rating:GetComparisonGroup(item)
+    if not group or pending=="loading" or target.owned[item.id] then return end
+    local base = rating:GetContext(player.class,player.spec,"PR",60,target.owned)
+    if not base then return end
+    local build, missing = rating:WithCharacterBuild(base,true)
+    if not build or missing then return end
+    local swap = {purposes={}}
+    for _,context in ipairs(rating:GetPurposeContexts(build)) do
+        local value = rating:CompareOnce(context,item,row.item_link,"owned",nil,nil,{[group]=true})
+        if not value then return end
+        local purpose = context.purpose
+        -- Old list pages used the Lua writer's numeric strings. These
+        -- identify the primary purpose only. Never reuse their precision.
+        if type(value.delta)=="number" and not value.conditional and not value.blocker and not value.buildUnknownSplit
+            and (value.delta==old.delta or tonumber(tostring(value.delta))==old.delta) then
+            if swap.purpose then return end
+            swap.purpose,swap.delta=purpose,value.delta
+        end
+        swap.purposes[#swap.purposes+1]={id=purpose.id,result=value}
+    end
+    if #swap.purposes~=2 or not swap.purpose then return end
+    local result=personalAssessment(ui,target,row,{swap=swap,gain=rating:ReliableGain(swap)})
+    if completedAdvice(result) then return result end
+end
+
+local function selectedAssessment(result, selected)
+    if not result or not result.purposes or not selected then return result end
+    local purpose = next(selected)
+    if not purpose or next(selected,purpose) then return result end
+    local delta = result.purposes[purpose]
+    if not delta then return nil, result.holds and result.holds[purpose] or "Check gear" end
+    return {delta=delta, gain=delta>0 and delta or nil, action=result.actionsByPurpose[purpose], loss=result.loss}
 end
 
 function UI:CheckEndgameUpgrades(automatic)
@@ -2612,12 +2710,7 @@ function UI:CheckEndgameUpgrades(automatic)
                 if verdict.kind ~= "loading" and verdict.kind ~= "unavailable" and not verdict.reference
                     and not next(waiting or {}) and verdict.swap and not verdict.swap.blocker
                     and not verdict.swap.conditional and not verdict.swap.buildUnknownSplit then
-                    local candidate = {}
-                    for field,value in pairs(row) do candidate[field]=value end
-                    candidate.planner_swap, candidate.hasCurrent = verdict.swap, not row.future_phase
-                    local action = self:GetNextUpgradeActions({candidate}, target)[1]
-                    result = {gain=verdict.gain, delta=verdict.swap.delta, loss=rating:PreparedOwnedLoss(row,verdict),
-                        action=action and {reason=action.reason, source=action.source, priority=action.priority, gain=action.gain}}
+                    result = personalAssessment(self,target,row,verdict)
                 end
             end
             if not valid() then return end
@@ -2630,7 +2723,8 @@ function UI:CheckEndgameUpgrades(automatic)
             check.attempted = check.attempted or {}
             if completedAdvice(result) then
                 check.results[key], check.attempted[key] = result, nil
-                self:RecordGearCheck(check,key,"compared")
+                local projected, hold = selectedAssessment(result,check.selectedPurposes)
+                self:RecordGearCheck(check,key,projected and "compared" or "held",hold)
             else
                 if result and result.setNote then check.results[key]=result; reason="Set change" end
                 local loading = next(waiting or {})~=nil
@@ -3085,13 +3179,20 @@ function UI:RenderPreparedEndgame(target, context, prepare)
                 if key then restoreChecks(check,checkpoint,current) end
             end
             check.context, check.rows, check.revision = context, rows, self.browseDisplayRevision
+            check.selectedPurposes=filters.purposes
             if not check.job then
                 self:ResetGearChecks(check)
                 for _,row in ipairs(rows) do
                     checkpoint()
                     local id = gearIdentity(row)
                     local reason = check.attempted and check.attempted[id]
-                    local status = not checkable(row) and "excluded" or completedAdvice(check.results[id]) and "compared"
+                    if check.legacyResults and check.legacyResults[id] then
+                        check.results[id]=recoverPurposes(self,check,row,check.legacyResults[id],checkpoint)
+                        check.legacyResults[id]=nil
+                    end
+                    local projected, hold = selectedAssessment(check.results[id],check.selectedPurposes)
+                    reason = hold or reason
+                    local status = not checkable(row) and "excluded" or completedAdvice(projected) and "compared"
                         or reason=="Pending" and "pending" or reason and "held" or "remaining"
                     self:RecordGearCheck(check,id,status,reason)
                 end
@@ -3114,7 +3215,7 @@ function UI:RenderPreparedEndgame(target, context, prepare)
             for _,row in ipairs(rows) do
                 checkpoint()
                 local id = gearIdentity(row)
-                local result = assessments[id]
+                local result = selectedAssessment(assessments[id],filters.purposes)
                 if not completedAdvice(result) or not checkable(row) then
                     unknown=unknown+1
                     -- A hold is not a verified acquisition action. Preserve
@@ -5291,8 +5392,10 @@ function UI:ScreenRaidItem(row, check)
     local rules = tier.restrictions[key]
     local facts = rating:GetPublishedFacts(key)
     local classes = rules and rules.classes
-    if classes and not applies(classes, row.class) or facts and facts.classes and not applies(facts.classes, row.class) then
-        return "excluded", table.concat(classes or facts.classes, "/") .. " only"
+    local restricted = classes and not applies(classes,row.class) and classes
+        or facts and facts.classes and not applies(facts.classes,row.class) and facts.classes
+    if restricted then
+        return "excluded", #restricted>0 and table.concat(restricted,"/").." only" or "Class ineligible"
     end
     if guide and guide[5] or facts and facts.excluded then return "excluded","Reference only" end
     local player = check.player
@@ -5323,6 +5426,16 @@ function UI:ScreenRaidItem(row, check)
     return "remaining","Not checked"
 end
 
+-- Value for this character and where to get the item are independent.
+-- A useful unranked piece belongs in the open list even if the route
+-- is provisional. It still earns no acquisition or publisher credit.
+local function personalAlternative(result)
+    if not result then return false end
+    if result.setNote or result.setsByPurpose or result.delta and result.delta>=0 then return true end
+    for _,n in pairs(result.purposes or {}) do if n>=0 then return true end end
+    return false
+end
+
 function UI:IncludeRaidItem(row, filters, state, check)
     if not check or not filters.guideOnly or (filters.search or "") ~= ""
         or filters.alternativeSlots and filters.alternativeSlots[row.slot] or state.groupBy~="slot" then return true end
@@ -5331,12 +5444,7 @@ function UI:IncludeRaidItem(row, filters, state, check)
     if check.states[key]=="excluded" then return false end
     if row.raidClaim then return true end
     if check.states[key]=="equipped" then return true end
-    if check.states[key]=="compared" then
-        local result = check.results[key]
-        if result.setNote or result.setsByPurpose or result.delta and result.delta>=0 then return true end
-        for _,n in pairs(result.purposes or {}) do if n>=0 then return true end end
-        return false
-    end
+    if check.states[key]=="compared" then return row.personalAlternative end
     row.raidTradeoff=isTradeoff(check.reasons[key])
     row.raidNeedsFacts=not row.raidTradeoff
     return true
@@ -5382,6 +5490,7 @@ function UI:ProjectRaidCheck(row, filters, check, state)
     row.raidReason = check.reasons[key]
     local result = check.states[key]=="compared" and check.results[key] or nil
     if not result and check.results[key] and check.results[key].setNote then result = check.results[key] end
+    row.personalAlternative = personalAlternative(result)
     row.raidDelta, row.raidReplaces, row.raidPurposes, row.raidSetNote = nil, nil, nil, nil
     if not result and not (check.attempted and check.attempted[key]) then check.unchecked=true end
     if result then
@@ -5500,7 +5609,12 @@ function UI:RaidSwap(row, owned, evaluate, selectedPurpose)
     local reference = base and rating:GearReferenceContext(base,player)
     if not reference then return nil,nil,"Need "..row.spec.." gear" end
     local context = rating:ForPurpose(reference, purpose, player)
-    if not context or context.missingBuild then return nil,nil,"Talents needed" end
+    if not context then return nil,nil,"Model unavailable" end
+    if context.missingBuild then
+        local reason = context.missingBuild=="talents" and "Talents needed"
+            or context.missingBuild=="equipment" and "Check worn gear" or "Build unverified"
+        return nil,nil,reason
+    end
     local result = rating:CompareTooltipItem(context, candidate, false, nil, false, {skipPlacement = true})
     if result and result.status ~= "loading" and not result.blocker and not result.conditional and not result.buildUnknownSplit
         and type(result.delta) == "number" and not next(result.pending or {}) then
@@ -6037,7 +6151,7 @@ function UI:RenderRaidTier(selection, filters)
                         if (sort=="best_upgrade" and (values[id] and "Compared" or "No estimate")
                             or sort~="stat_rank" and "Sorted" or listed and "Published" or row.raidClaim and "Guide references"
                             or row.raidTradeoff and "Tradeoffs" or row.raidNeedsFacts and "Needs evidence"
-                            or row.discoveryPending and "Provisional" or "Unranked") == kind then
+                            or row.discoveryPending and not row.personalAlternative and "Provisional" or "Unranked") == kind then
                             if not outfitList and kind~="Sorted" then
                                 heading = heading or section(kind, name .. "/" .. kind, parent, (kind == "Provisional" or kind=="Needs evidence" or kind=="Tradeoffs") and (filters.search or "") == "")
                                 if kind=="Published" and grouping=="slot" then

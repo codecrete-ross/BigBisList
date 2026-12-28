@@ -73,7 +73,8 @@ return function(H, addon, spec, fps, repairShortlist)
             end
         end
         publications[#publications + 1] = {phase = phase, serial = ui.renderModelSerial, complete = model.complete, ids = actual}
-        print("captured-publication", spec, phase, tostring(model.complete), count, table.concat(actual, ","), table.concat(painted, ","))
+        local tag=phase:match("^purpose/") and "purpose-publication" or "captured-publication"
+        print(tag, spec, phase, tostring(model.complete), count, table.concat(actual, ","), table.concat(painted, ","))
     end
     function ui:PublishGuidePage(page)
         local serial = self.renderModelSerial
@@ -90,9 +91,34 @@ return function(H, addon, spec, fps, repairShortlist)
         end
         error("The captured filter did not publish after " .. phase)
     end
-    return function()
+    return function(exercisePurposes)
         assert(#publications > 0 and ui.renderModel.complete, "No complete saved table was published")
         local request = ui.currentWorkspaceTarget.request
+        if exercisePurposes then
+            local score = addon.ForeverScoring.ScoreLoadout
+            local calls=0
+            function addon.ForeverScoring:ScoreLoadout(...)
+                calls=calls+1
+                return score(self,...)
+            end
+            local function choose(label, value, expected)
+                phase="purpose/"..label
+                local before=#publications
+                ui:SetBrowsePurpose(value)
+                settle(before)
+                for j=before+1,#publications do
+                    assert(publications[j].complete and table.concat(publications[j].ids,",")==expected,
+                        "Available now included an unsupported purpose or dropped a verified gain on "..label)
+                end
+            end
+            local threat="280045:Back,17045:Ring"
+            choose("survival","survival","")
+            choose("both","threat",threat)
+            choose("threat","survival",threat)
+            choose("default","__clear",threat)
+            addon.ForeverScoring.ScoreLoadout=score
+            assert(calls==0,"Changing comparison purposes rescored a retained choice")
+        end
         local start = #publications
         phase = "clear one"
         local clearWorse

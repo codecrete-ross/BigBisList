@@ -545,9 +545,16 @@ function H.useReferenceTalents(className, spec, recorded)
     for entry, trait in pairs(model.traits) do
         nodes[trait.node_id], definitions[trait.definition_id] = tonumber(entry), trait.spell_id
     end
+    local trees, present = {}, {}
+    for _,entry in ipairs(profile.entries) do
+        local tree = assert(model.traits[tostring(entry)].tree_id)
+        if not present[tree] then
+            trees[#trees+1],present[tree]=tree,true
+        end
+    end
     C_ClassTalents = {GetActiveConfigID = function() return 1 end}
     C_Traits = {
-        GetConfigInfo = function() return {treeIDs = {1100}} end,
+        GetConfigInfo = function() return {treeIDs = trees} end,
         GetGroupDisplayInfoByTreeID = function() return {{groupID = 1, displayName = spec}} end,
         GetGroupCurrencyInfo = function() return {{traitNodeGroupID = 1, currencyInfos = {{spent = 31}}}} end,
         GetNodeInfo = function(_, node)

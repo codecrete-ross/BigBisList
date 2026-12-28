@@ -9467,7 +9467,8 @@ CAPTURE_PUBLICATIONS = {
 }
 
 
-def captured_publications(log, spec, *, shortlist_repair=False):
+def captured_publications(log, spec, *, shortlist_repair=False, source=None, archived=False):
+    ranks = None if archived else captured_table.published(spec, source)
     expected = CAPTURE_PUBLICATIONS[spec]
     pending_phase = "pending shortlist repair"
     if shortlist_repair:
@@ -9482,10 +9483,24 @@ def captured_publications(log, spec, *, shortlist_repair=False):
         if shortlist_repair and phase == "unchanged reload" and settled == "false":
             phase = pending_phase
         key = hashlib.sha256(items.encode()).hexdigest()
-        seen = int(count), key
-        records.append({"phase": phase, "count": seen[0], "membership_sha256": key,
+        comparable, issue = items, None
+        try:
+            if int(count) != (items.count(",") + 1 if items else 0):
+                raise ValueError("Membership disagrees with row count")
+            if not archived and phase == "clear all":
+                comparable = captured_table.historical_membership(spec, items, ranks)
+            elif not archived and spec == "Protection" and phase in ("clear one", "unchanged reload"):
+                # Both are Threat gains in this fixed inventory. The drape
+                # adds 3 spell power and 18 AP. Preserve the verified ring too.
+                if not items.startswith("280045:Back,"):
+                    raise ValueError("Recovered drape missing from the filtered results")
+                comparable = items.split(",", 1)[1]
+        except ValueError as exc:
+            issue = str(exc)
+        seen = (comparable.count(",") + 1 if comparable else 0), hashlib.sha256(comparable.encode()).hexdigest()
+        records.append({"phase": phase, "count": int(count), "membership_sha256": key, "issue": issue,
                         "match": observed_spec == spec and (settled == "true") == (phase != pending_phase)
-                        and expected.get(phase) == seen})
+                        and issue is None and expected.get(phase) == seen})
     order = list(dict.fromkeys(row["phase"] for row in records))
     result = {"reference": CAPTURE_PUBLICATION_REFERENCE, "expected": expected, "observed": records,
               "passed": order == list(expected) and all(row["match"] for row in records)}
