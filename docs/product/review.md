@@ -4,6 +4,10 @@
 
 Use this review for a proposed change to a player task. Keep the record with the change or its existing evidence. Do not create a parallel reporting system. Preserve private evidence locally. This procedure cannot authorize a paused task, an installation or a release.
 
+## Enforcement before implementation
+
+The proposed [first phase](tasks/enforcement.md) must show that these reviews can stop a change. Use the [historical challenges](tasks/regressions.md) to separate a detected defect from an unrelated failure. Require evidence for the exact candidate. The implementer cannot approve a weaker expectation. The scorecard must retain the failing case until a real change fixes it.
+
 ## Before a change
 
 Choose one decision the player should be able to make. Name its F numbers, the neighboring tasks that could break and the person responsible for the complete result. Identify the old behavior and the deliberate change. Resolve disagreements with current requirements before altering any expected result. A test can faithfully describe a bug.

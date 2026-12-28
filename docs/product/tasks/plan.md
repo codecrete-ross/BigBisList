@@ -4,9 +4,22 @@
 
 [Purpose](../README.md) · [49 requirements](../requirements.md) · [Evidence standard](../review.md) · [Ordered work and checks](todo.md) · [Existing status](../../internal/approved-plans/status.md)
 
+## Phase 1 comes first
+
+**Prove we can prevent the failures players already experienced.** Before changing the addon, run the proposed checks against the old packages. The Tier 1 tests once required the filter and Enchants to disappear. The new decision must reject that loss through the ordinary controls, accept a working example and reject the loss if it returns.
+
+[Enforcement design](enforcement.md) · [Historical evidence and expected decisions](regressions.md) · [First-phase work](todo.md#phase-1)
+
+1. Give all 49 requirements executable checks or verified independent review decisions. Generate one scorecard with verified, partial, failing and unverified results. A missing required check blocks the decision it protects.
+2. Keep the verifier independent of the candidate. Prove it catches the historical failures, deliberate faults and attempts to weaken the tests. Require uncoached task review for interface changes.
+3. Prove the verifier can accept a legitimate guide update while detecting a bad one. Test the actual pipeline later on separate unseen inputs. Verify behavior, source changes and migration separately. Reject bad merges, stale first answers and incorrect environments.
+4. Require the result before advancing integration, main, the collector, installation or publication. Check direct writes as well as pull requests. Preserve each destination's own approval and verification requirements.
+
+**Exit only after independent verification.** The first phase must demonstrate both prevention and a safe route for repairs. Existing failures stay visible. A repaired case cannot return, and broader success cannot offset a lost task. See the [exit decision](enforcement.md#exit-decision). Later work requires this evidence and the player's authorization.
+
 ## What changes about development
 
-The unit of progress is one decision a player can make correctly. The first example is a player hovering a weapon while deciding whether to keep the matching shield. An implementation that changes the tooltip text but leaves a false bag arrow has failed that example.
+The unit of progress is one decision a player can make correctly. The first addon workflow after Phase 1 is a player hovering a weapon while deciding whether to keep the matching shield. An implementation that changes the tooltip text but leaves a false bag arrow has failed that example.
 
 - **Keep one accountable owner for the player task.** That owner carries the answer from evidence to the first useful display, through state changes and back. Existing specialists can investigate independent inputs or challenge the result. They do not each define a different meaning of “upgrade.”
 - **Choose expected answers before changing the implementation.** Freeze a failure, a positive and a close counterexample. Record the source and independent calculation. Give an independent reviewer only a goal. Prove the test can detect a wrong answer. Do not adopt the last screen, a plan illustration or the current candidate's own arithmetic as its expected answer.
@@ -41,7 +54,7 @@ If preparation and the cheapest correct decision already exceed the available bu
 
 | Work | Outcome that permits depending on it |
 | --- | --- |
-| [01–03 · Establish the evidence](todo.md#evidence) | An independent expected result, known failure and usable populated controls exist. Version and environment mistakes are caught early. |
+| [Phase 1 · 01–03 and G1–G6](todo.md#phase-1) | Independent controls stop the historical failures at the correct boundary and admit legitimate work. All 49 requirements have a result and an accountable owner. |
 | [04–06 · Decide a real swap](todo.md#swap) | Both hovers and the bag agree on one complete action in time. A missing baseline, partner or legal gain cannot produce a false mark. |
 | [07–09 · Choose a target](todo.md#target) | An unranked gain survives, a restriction gets the right reason, and an exact search reports the supported source without losing the list. |
 | [10–12 · Stay in one window](todo.md#window) | The player can filter several slots, read one build, prepare gear, return and explain the result. |
@@ -50,10 +63,10 @@ If preparation and the cheapest correct decision already exceed the available bu
 | [19–21 · Survive source changes](todo.md#updates) | Independent update checks survive valid revisions, reject corrupt ones and recover without manual test edits or duplicate publication. |
 | [22–24 · Qualify and deliver separately](todo.md#delivery) | The precise candidate has its own evidence and any required player decisions. Public release, activation and a subsequent real scheduled change are distinct. |
 
-The checklist names actual dependencies. Local review and replacement use the affected workflow checks and existing prerelease policy. The breadth and publication work can continue independently. Public release requires the strict checks and player acceptance on the final artifact. A team can prepare independent evidence, usability cases and disposable update inputs alongside the first workflow after authorization. A failed checkpoint stops claims that depend on it. It does not block unrelated authorized work, erase test history or change the existing local prerelease policy.
+Phase 1 applies to every later task. After it passes, the checklist names the additional dependencies. Local review and replacement use the affected workflow checks and existing prerelease policy. The breadth and publication work can continue independently. Public release requires the strict checks and player acceptance on the final artifact. Within Phase 1, independent evidence, usability challenges and disposable update inputs can be prepared in parallel once authorized. Later checks must use the actual candidate. A failed checkpoint stops claims that depend on it. Preserve earlier evidence and the existing prerelease policy. No branch or approval can silently skip Phase 1.
 
 ## Resume and handoff boundaries
 
-If the player later authorizes resumption, reconcile the actual shared tip, paused Plan 41 state, other owners' changes, current installation receipt and verified client at that time. Preserve the original work and evidence and choose a candidate only after the comparison. Bring the reviewed documentation changes into the authorized development line before editing behavior. Apply the documentation changes alone and reconcile newer control text and status entries without overwriting them. Verify that the contributor instructions lead to the same 49 requirements and the revised handoff includes the full applicable approvals. Use the verified development source for the addon. Reuse the existing Plan 41 owner for its revised scope. Plan 31 retains scheduled intake, Plan 35 independent defect evidence, Plan 39 presentation and release work and Plan 40 performance. A separate newly approved plan would follow the existing registration procedure.
+If the player later authorizes resumption, reconcile the actual shared tip, paused Plan 41 state, other owners' changes, current installation receipt and verified client at that time. Preserve the original work and evidence and choose a candidate only after the comparison. Bring the reviewed documentation changes into the authorized development line before creating the first enforcement checks. Apply the documentation changes alone and reconcile newer control text and status entries without overwriting them. Verify that the contributor instructions lead to the same 49 requirements and the revised handoff includes the full applicable approvals. Use the verified development source for the addon. Reuse the existing Plan 41 owner for its revised scope. Plan 31 retains scheduled intake, Plan 35 independent defect evidence, Plan 39 presentation and release work and Plan 40 performance. A separate newly approved plan would follow the existing registration procedure.
 
 Coordinate overlapping files before editing. Serialize heavy work and use one combined source and qualification sequence on approved infrastructure. Never use a background milestone or a planning document to lift a pause. The original [delivery and handoff rules](../../internal/adr/2026-12-23-complete-plan-handoffs-and-visual-review.md), [release playbook](../../internal/release-process.md) and [verified installation procedure](../../internal/forever-client-installation.md) still apply.

@@ -6,33 +6,63 @@ Each numbered entry describes the player outcome, prerequisites, likely review s
 
 An owner here is a responsibility within the existing assignments. Use the [module map](../../internal/agent-governance.md) to find the files and targeted checks. Checklists do not replace fixed approvals, formal coverage, the [release gate](../../internal/release-process.md) or the player's decisions.
 
-## Evidence
+## Phase 1
 
-**Start from trustworthy examples.**
+**Prove enforcement before feature work.** Follow the [enforcement design](enforcement.md) and [historical challenges](regressions.md). Tasks 01–03 belong to this phase. G1–G6 add enforcement without renumbering the original tasks. Every task from 04 onward depends on G6, even where a row lists only its other prerequisites. All tasks remain paused.
 
 - [ ] **01 · Reconcile the baseline**
   - First after explicit authorization. Planning and integration · status, handoff and package receipts. [F01](../requirements.md#f01) [F45](../requirements.md#f45) [F46](../requirements.md#f46) [F48](../requirements.md#f48)
   - Record the authorized scope and applicable decisions. Reconcile the documentation with the authorized branch and verify the complete handoff. Compare the installed, shared and preserved draft members against their own revisions and builds. Identify local edits and active ownership separately.
   - **Verify.** Reject a swapped receipt, unmatched TOC and wrong old writer. Never discard uncommitted work or confer evidence on another package.
 
+- [ ] **G1 · Register every player requirement**
+  - After 01. Planning and verification · [all 49 requirements](../requirements.md). [F01](../requirements.md#f01) [F46](../requirements.md#f46) [F48](../requirements.md#f48)
+  - Map each requirement to its owner, scenarios, shared dependencies, required observations, limits, reviews and decisions. Generate the per-candidate scorecard from evidence and record existing failures by case. Derive scope from the actual change.
+  - **Verify.** Remove a requirement, skip an assertion and omit an affected consumer. Reject all three. A changed baseline cannot hide a case. Check all four status values and the transition from failing to verified and back.
+
 - [ ] **02 · Build the answer key**
-  - After 01. Comparison owner · ForeverGearRating, ForeverScoring, item winners. [F03](../requirements.md#f03) [F15](../requirements.md#f15) [F16](../requirements.md#f16) [F17](../requirements.md#f17) [F18](../requirements.md#f18) [F19](../requirements.md#f19)
+  - After G1. Comparison owner · ForeverGearRating, ForeverScoring, item winners. [F03](../requirements.md#f03) [F15](../requirements.md#f15) [F16](../requirements.md#f16) [F17](../requirements.md#f17) [F18](../requirements.md#f18) [F19](../requirements.md#f19)
   - Choose independent complete equipped Ret and Protection sets. Calculate legal hand, ring and trinket placements and permanent Defense, costs and both purpose deltas. Freeze gain, loss, held, bank and set cases.
   - **Verify.** Reproduce the original two hovers first. A missing partner, wrong physical slot, temporary Defense or same-rounded wrong delta must fail the intended check.
 
 - [ ] **03 · Prove the observer can fail**
-  - After 01. Verification owner · native and Baganator fixtures, observations. [F21](../requirements.md#f21) [F23](../requirements.md#f23) [F39](../requirements.md#f39) [F40](../requirements.md#f40) [F43](../requirements.md#f43) [F47](../requirements.md#f47)
+  - After G1. Verification owner · native and Baganator fixtures, observations. [F21](../requirements.md#f21) [F23](../requirements.md#f23) [F39](../requirements.md#f39) [F40](../requirements.md#f40) [F43](../requirements.md#f43) [F47](../requirements.md#f47)
   - Inventory actual locations independently of callbacks. Capture first text, complete action, icon or justified absence, frame cost and drain on the correct host. Keep a bounded, opt-in local explanation for an exact case.
   - **Verify.** Remove a callback, obscure the icon, make a stale answer arrive first and put a bad assertion before the intended one. A missing witness is unresolved. Check privacy and disabled cost.
 
-**Checkpoint.** An incorrect answer, a bad input and a broken test are distinguishable before a wide run.
+- [ ] **G2 · Replay the historical failures**
+  - After 02, 03. Independent verification · [H1–H9](regressions.md#why-the-old-package-would-fail). [F02](../requirements.md#f02) [F03](../requirements.md#f03) [F04](../requirements.md#f04) [F10](../requirements.md#f10) [F11](../requirements.md#f11) [F13](../requirements.md#f13) [F15](../requirements.md#f15) [F21](../requirements.md#f21) [F22](../requirements.md#f22) [F23](../requirements.md#f23) [F24](../requirements.md#f24) [F27](../requirements.md#f27) [F39](../requirements.md#f39) [F40](../requirements.md#f40)
+  - Challenge the proposed checks with the unmodified historical packages and recorded starting states. Fix the required reproductions and remaining unverified reports in advance. Pair each refusal with a successful control and a reintroduced fault. Retain the old checks that rewarded the wrong behavior as evidence.
+  - **Verify.** Require the intended assertion and exact denial reason. A crash, removed widget name, missing receipt or earlier unrelated failure earns no detection credit. Keep simulations and player reports distinct.
+
+- [ ] **G3 · Prove that healthy guide changes survive**
+  - After 03. Update owner and independent reviewer · [change and recovery cases](regressions.md#failures-that-did-not-ship). [F38](../requirements.md#f38) [F41](../requirements.md#f41) [F42](../requirements.md#f42) [F43](../requirements.md#f43) [F44](../requirements.md#f44)
+  - Supply independently validated good and corrupt examples. Separate frozen behavior, source checks and previous-writer transitions. Exercise the verifier on December 24–27, one unseen input, two edits and a no-op without editing the tests. Save a second unseen source for 20.
+  - **Verify.** Allow real grade and source edits. Reject 89 collisions, stale first paint and wrong environment for distinct reasons. Confirm one permitted action per meaningful change in isolation, none for a no-op, and no retry while disabled. Real pipeline proof belongs to 19–21.
+
+- [ ] **G4 · Prevent self-approval and require usable controls**
+  - After G1, 03. Independent reviewer · [first-use review](../review.md#first-use-without-coaching). [F32](../requirements.md#f32) [F33](../requirements.md#f33) [F34](../requirements.md#f34) [F45](../requirements.md#f45) [F46](../requirements.md#f46) [F48](../requirements.md#f48)
+  - Separate trusted expectations and review authority from candidate changes. Test how an independent reviewer records uncoached attempts on populated narrow and wide examples, including incomplete, incorrect and assisted results.
+  - **Verify.** Reject a candidate-supplied pass, a relaxed threshold, deleted test, replaced fixture, missing human judgment, expired exception or review for another package. Confirm a correctly reviewed change can pass.
+
+- [ ] **G5 · Block advancement at the destination**
+  - After G2, G3, G4. Integration and release owners · [seven gates and every writer](enforcement.md#where-the-decision-must-stop-work). [F41](../requirements.md#f41) [F43](../requirements.md#f43) [F44](../requirements.md#f44) [F45](../requirements.md#f45) [F48](../requirements.md#f48)
+  - Cover integration, direct and scheduled changes, main, installation, tags and publication. Require trusted evidence for the exact base and candidate. Rehearse with disposable destinations. Verify effective restrictions separately under the authority granted.
+  - **Verify.** Demonstrate refusal before a write through every applicable route. Check stale results, moved base, missing job, omitted review and a valid update. Post-push detection alone fails this task.
+
+- [ ] **G6 · Independently verify the enforcement decision**
+  - After G2–G5. Independent reviewer and Planning · [exit criteria](enforcement.md#exit-decision). [F01](../requirements.md#f01) [F43](../requirements.md#f43) [F45](../requirements.md#f45) [F46](../requirements.md#f46) [F48](../requirements.md#f48)
+  - Reconcile each historical and controlled result with its exact evidence, scorecard and stop or proceed decision. Record the remaining product failures and who owns them.
+  - **Verify.** Test partial repair, unrelated update, interrupted retirement and reintroduction against the protected record. Reject a revived failure. A clean change can advance. An incomplete verifier, unexplained discrepancy or missing decision keeps the checkpoint open.
+
+**Checkpoint.** Require G6 before downstream implementation. This accepts the ability to detect and stop defects. It confers no product, delivery or release approval. Every later checkpoint reruns the applicable checks on the actual work.
 
 ## Swap
 
 **Decide what to do with one drop.**
 
 - [ ] **04 · Compare the right two hands**
-  - After 02. Comparison owner · ForeverGearRating, ForeverScoring, comparison replay. [F03](../requirements.md#f03) [F15](../requirements.md#f15) [F17](../requirements.md#f17) [F18](../requirements.md#f18)
+  - After G6, 02. Comparison owner · ForeverGearRating, ForeverScoring, comparison replay. [F03](../requirements.md#f03) [F15](../requirements.md#f15) [F17](../requirements.md#f17) [F18](../requirements.md#f18)
   - On either hover, lead with Ret. Name the entering and outgoing partners, purpose, active or verified alternate reference and relevant locations. Recheck against both worn and best owned.
   - **Verify.** Verify Demonshear with both items, one missing, one banked, no alternate set, then an associated set. Changing the viewed spec alone cannot create a gain.
 
@@ -144,7 +174,7 @@ An owner here is a responsibility within the existing assignments. Use the [modu
 - [ ] **20 · Verify a changed publication through the UI**
   - After 09, 11, 15, 19. Update owner · source intake, guide merge, generator, visible replay. [F07](../requirements.md#f07) [F08](../requirements.md#f08) [F09](../requirements.md#f09) [F24](../requirements.md#f24) [F41](../requirements.md#f41) [F42](../requirements.md#f42) [F43](../requirements.md#f43)
   - Bind the actual article, revision, content and observation time. Preserve independent edits, hold linked incomplete sections and keep last verified neighbors. Check stable IDs and positions, both Guide files loaded by Lua 5.1 and the changed display.
-  - **Verify.** With tests frozen, run Dec 24–27, a previously unseen publication, two independent edits and an unchanged cycle. Include cached responses, partial outages and deliberate collisions. No manual digest additions or skipped checks.
+  - **Verify.** With tests frozen, run real intake through display on Dec 24–27, the separate publication withheld from G3, two independent edits and an unchanged cycle. Include cached responses, partial outages and deliberate collisions. No manual digest additions or skipped checks.
 
 - [ ] **21 · Recover each publishing step in isolation**
   - After 20. Update owner · publication journal, weekly validator, disposable Git destinations. [F41](../requirements.md#f41) [F42](../requirements.md#f42) [F43](../requirements.md#f43) [F44](../requirements.md#f44)
@@ -158,7 +188,7 @@ An owner here is a responsibility within the existing assignments. Use the [modu
 **Make each release decision separately.**
 
 - [ ] **22 · Qualify a single reviewed candidate**
-  - After 01 and the affected workflow checks. Integration owner · package manifest, verification workflow. [F01](../requirements.md#f01) [F33](../requirements.md#f33) [F39](../requirements.md#f39) [F40](../requirements.md#f40) [F45](../requirements.md#f45) [F46](../requirements.md#f46) [F48](../requirements.md#f48)
+  - After G6 and the affected workflow checks. Integration owner · package manifest, verification workflow. [F01](../requirements.md#f01) [F33](../requirements.md#f33) [F39](../requirements.md#f39) [F40](../requirements.md#f40) [F45](../requirements.md#f45) [F46](../requirements.md#f46) [F48](../requirements.md#f48)
   - Use the local prerelease procedure for the exact revision. Tie generation, winners, applicable pins, captures, controls, old writers, costs and gaps to that package. Unfinished broad coverage and publication rehearsals do not delay local review or delivery. Required checks and observed functional regressions still block replacement.
   - **Verify.** Show real populated output beside both untouched originals with narrow, fallback, busy, gear, search, preparation, unranked and bag or tooltip states. Disclose simulation. Any material redesign returns to review.
 

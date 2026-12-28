@@ -4,7 +4,7 @@
 
 A Retribution Paladin with Demonshear hovers a new shield. They need to know which weapon goes with it, whether they have that weapon, what comes off and which set would benefit. Without a verified Protection set, show the possible pairing as a preview. A Protection upgrade arrow over current Retribution gear could cause the player to discard the wrong item.
 
-This is the current product definition for Forever. It describes intended behavior. For the evidence and actual delivery state, see the [audit baseline](baseline.md) and [implementation status](../internal/approved-plans/status.md). **Implementation is paused.** The [development proposal](tasks/plan.md) carries no authorization to resume.
+This is the current product definition for Forever. It describes intended behavior. For the evidence and actual delivery state, see the [audit baseline](baseline.md) and [implementation status](../internal/approved-plans/status.md). **Implementation is paused.** The [development proposal](tasks/plan.md) starts with [enforcement](tasks/enforcement.md). The [historical cases](tasks/regressions.md) define what it must catch before further addon work. No restart is authorized.
 
 ## Start with the player's decision
 

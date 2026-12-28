@@ -11,6 +11,10 @@ the scope the player explicitly authorizes through Planning.
 The [product definition](../../product/README.md) and
 [requirements](../../product/requirements.md) are recorded. The
 [revised development sequence](../../product/tasks/plan.md) is a proposal.
+The player requested [enforcement as Phase 1](../../product/tasks/enforcement.md)
+and [proof against historical failures](../../product/tasks/regressions.md)
+before other development. This revised plan is unexecuted. No checks,
+branch restrictions or automation changes are authorized by this record.
 No new implementation plan has been approved. The [audit](../../product/baseline.md)
 distinguishes the installed Plan 40 interim package at
 [52729d5a](https://github.com/codecrete-ross/BigBisList/commit/52729d5a8ccf0afb02996d9483985e6f28c8b4ce)
