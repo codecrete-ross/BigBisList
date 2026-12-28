@@ -404,8 +404,10 @@ The usable Alliance level-49 reference includes both Sword of Serenity and
 Thrash Blade. Thrash uses the extra-attack family estimate for its confirmed
 additional swing. The Guide route
 checks use quest acceptance levels and prerequisites. At a choice, the
-guaranteed rewards are included in the baseline and winning choices are
-evaluated independently for each specialization in the character's level scope.
+choice baseline removes surrendered copies and adds guaranteed rewards first.
+Evaluate choices independently for each specialization in the character’s level
+scope. The individual choice mark uses the change from that common baseline.
+Keep whole-quest gains separate under [F50](../product/requirements.md#f50).
 [Client-derived Thrash effect](https://wow-forever.gg/db/spells/21919-thrash/)
 [November 13 Blizzard hotfixes](https://us.forums.blizzard.com/en/wow/t/wow-forever-hotfixes-november-13-2026/2403040/10)
 
