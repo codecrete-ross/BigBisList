@@ -85,6 +85,20 @@ def candidate_page(prior, observed, held):
     return True
 
 
+def merged_revisions(prior, observed, accepted):
+    """Carry the actual capture of each edit, including a previously merged edit."""
+    revisions = dict(prior.get("section_revisions", {}))
+    incoming = observed.get("section_revisions", {})
+    for section in accepted:
+        name = "/".join("" if part is None else str(part) for part in section)
+        revision = incoming.get(name, observed["revision"])
+        if revision == prior["revision"]:
+            revisions.pop(name, None)
+        else:
+            revisions[name] = revision
+    return revisions
+
+
 def merge_sections(prior, observed, held, *, tier):
     previous, incoming = group(prior["claims"]), group(observed["claims"])
     old_sets, new_sets = prior.get("outfits",[]), observed.get("outfits",[])
@@ -143,12 +157,16 @@ def merge_sections(prior, observed, held, *, tier):
     # Preserve the provenance of held sections. Never replace the original
     # page with a partial capture or attach a new revision to a stale claim.
     if rows == observed["claims"] and page.get("outfits",[]) == new_sets:
+        revisions = dict(observed.get("section_revisions", {}))
         for field in ("author", "revision", "body", "capture", "article_digest", "sections"):
             if field in observed:
                 page[field] = observed[field]
     else:
-        page["section_revisions"] = {**prior.get("section_revisions", {}),
-            **{"/".join(str(v or "") for v in s): observed["revision"] for s in accepted}}
+        revisions = merged_revisions(prior, observed, accepted)
+    if revisions:
+        page["section_revisions"] = revisions
+    else:
+        page.pop("section_revisions", None)
     return page
 
 
@@ -299,8 +317,11 @@ def publication_input(path, current, before, after, held):
             for field in ("author","revision","body","capture","article_digest"):
                 if field in page:
                     merged[field] = page[field]
-            merged["section_revisions"] = {**page.get("section_revisions",{}),
-                **{"/".join(str(v or "") for v in s):target["revision"] for s in edits}}
+            revisions = merged_revisions(page, target, edits)
+            if revisions:
+                merged["section_revisions"] = revisions
+            else:
+                merged.pop("section_revisions", None)
         if path == RAID:
             merged["sections"] = {**page["sections"], **raid.section_manifest(merged)}
             merged["review"] = digest({k:v for k,v in merged.items() if k!="review"})

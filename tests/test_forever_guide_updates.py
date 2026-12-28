@@ -25,13 +25,14 @@ class SemanticChanges(unittest.TestCase):
     def test_grade_only_and_failed_neighbor(self):
         page = deepcopy(self.original)
         row = next(r for r in page["claims"] if r["kind"] == "ranked")
-        row["grade"] = "Great"
+        changed = "Great" if row["grade"] != "Great" else "Good"
+        row["grade"] = changed
         page["sections"] = raid.section_manifest(page)
         doc, held = self.observe(page)
         self.assertEqual(len(held), 83)
         compiled = raid.compile_guides(doc)
         target = compiled["profiles"][self.profile]["Wowhead"]
-        self.assertEqual(next(r["grade"] for r in target["claims"] if r["kind"]=="ranked"), "Great")
+        self.assertEqual(next(r["grade"] for r in target["claims"] if r["kind"]=="ranked"), changed)
         self.assertEqual(doc["profiles"][self.profile]["Method"], self.before["profiles"][self.profile]["Method"])
         self.assertNotEqual(updates.semantic(updates.RAID, doc), updates.semantic(updates.RAID, self.before))
 
@@ -59,7 +60,7 @@ class SemanticChanges(unittest.TestCase):
         first, second = [next(r for r in page["claims"] if r["slot"] == slot and r["kind"] == "ranked")
                          for slot in ("Head", "Chest")]
         page["claims"].remove(first)
-        second["grade"] = "Good"
+        second["grade"] = "Good" if second["grade"] != "Good" else "Great"
         page["sections"] = raid.section_manifest(page)
         doc, held = self.observe(page)
         changed = doc["profiles"][self.profile]["Wowhead"]
@@ -76,7 +77,7 @@ class SemanticChanges(unittest.TestCase):
         doc, _ = self.observe(page)
         self.assertEqual(doc, self.before)
         row = next(r for r in page["claims"] if r["kind"] == "ranked")
-        row["link"] = "item:226997"
+        row["link"] = "item:226997" if row["item"] != 226997 else "item:226998"
         page["sections"] = raid.section_manifest(page)
         doc, held = self.observe(page)
         self.assertEqual(doc, self.before)
@@ -101,11 +102,17 @@ class SemanticChanges(unittest.TestCase):
 
     def test_pre_raid_and_branch_pin(self):
         before = load_json(ROOT / updates.PRE)
-        page = deepcopy(before["sources"][0])
-        page["claims"][0]["grade"] = "Great"
+        index, ordinal = next((i, j) for i, source in enumerate(before["sources"])
+                              if source["publisher"] == "Wowhead" for j, claim in enumerate(source["claims"])
+                              if claim["kind"] == "ranked")
+        page = deepcopy(before["sources"][index])
+        row = page["claims"][ordinal]
+        row["grade"] = "Great" if row["grade"] != "Great" else "Good"
         merged, _ = updates.merge_pre(before, {"sources": [page]}, ROOT)
-        self.assertEqual(merged["sources"][0]["claims"][0]["grade"], "Great")
-        self.assertEqual(before["sources"][1:], merged["sources"][1:])
+        self.assertNotEqual(before, merged)
+        expected = deepcopy(before)
+        expected["sources"][index]["claims"][ordinal]["grade"] = row["grade"]
+        self.assertEqual(merged, expected)
         with TemporaryDirectory() as folder:
             out = Path(folder)
             updates.save(out / "guide-delta.json", {"base": "a", "inputs": {updates.PRE:merged}})
@@ -137,6 +144,46 @@ class SemanticChanges(unittest.TestCase):
         live = deepcopy(baseline)
         updates.publication_input(updates.PRE, live, baseline, {"sources": [merged]}, [])
         self.assertEqual(live["sources"][0]["claims"], merged["claims"])
+
+    def test_partial_revisions_survive_publication_and_clear_when_replaced(self):
+        def claim(item, slot, order, grade):
+            return dict(item=item, order=order, slot=slot, grade=grade, kind="ranked",
+                        phase="PR", positions=[{"Head":1,"Chest":5,"Legs":7}[slot]])
+
+        initial=dict(profile="Paladin/Holy",publisher="Wowhead",url="fixture",revision="first",claims=[
+            claim(101,"Head",1,"Good"),claim(102,"Chest",2,"Good"),claim(103,"Legs",3,"Good")])
+        second=deepcopy(initial)
+        second["revision"]="second"
+        second["claims"][0]["grade"]="Great"
+        second["claims"][1]["item"]=202
+        held=[]
+        mixed=updates.merge_sections(initial,second,held,tier=False)
+        self.assertEqual(len(held),1)
+        self.assertEqual(mixed["revision"],"first")
+        self.assertEqual(mixed["section_revisions"],{"/ranked/Head/":"second"})
+        self.assertEqual(mixed["claims"][1:],initial["claims"][1:])
+        for concurrent in (False,True):
+            main=deepcopy(initial)
+            if concurrent:
+                main["claims"][2]["grade"]="Option"
+            current={"sources":[main]}
+            blocked=[]
+            updates.publication_input(updates.PRE,current,{"sources":[initial]},{"sources":[mixed]},blocked)
+            self.assertEqual(blocked,[])
+            self.assertEqual(main["claims"][0],second["claims"][0])
+            self.assertEqual(main.get("section_revisions"),mixed["section_revisions"])
+            self.assertEqual(main["claims"][2]["grade"],"Option" if concurrent else "Good")
+            copy=deepcopy(current)
+            updates.publication_input(updates.PRE,current,{"sources":[initial]},{"sources":[mixed]},blocked)
+            self.assertEqual(current,copy)
+
+        refreshed=deepcopy(initial)
+        refreshed["revision"]="third"
+        refreshed["claims"][0]["grade"]="BiS"
+        merged=updates.merge_sections(mixed,refreshed,[],tier=False)
+        self.assertEqual(merged["revision"],"third")
+        self.assertNotIn("section_revisions",merged)
+        self.assertEqual(initial["claims"][0]["grade"],"Good")
 
     def test_final_pre_raid_claim_positions_are_exact(self):
         for orders in ((1, 1), (1, 3), (2, 1), (True, 2)):
