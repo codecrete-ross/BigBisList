@@ -5,9 +5,11 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from bs4 import BeautifulSoup
+
 from tools import forever_guide_updates as updates, forever_release as release
 from tools import forever_raid_guides as raid
-from tools.forever_published_gear import check_claim_positions
+from tools.forever_published_gear import acquisition_evidence, check_claim_positions
 from tools.project import ROOT, load_json
 
 
@@ -125,9 +127,9 @@ class SemanticChanges(unittest.TestCase):
                         phase="PR", positions=[7 if slot == "Legs" else 1])
 
         prior = dict(profile="Priest/Discipline", publisher="Wowhead", url="fixture",
-                     revision="old", claims=[claim(18386, 1), claim(11841, 2, grade="Good"),
+                     revision="2026-12-01T17:00:00+00:00", claims=[claim(18386, 1), claim(11841, 2, grade="Good"),
                                              claim(1, 3, "Head")])
-        observed = dict(prior, revision="new", claims=[claim(11841, 3), claim(18386, 4),
+        observed = dict(prior, revision="2026-12-02T17:00:00+00:00", claims=[claim(11841, 3), claim(18386, 4),
                                                        claim(2, 5, "Head")])
         held = []
         merged = updates.merge_sections(prior, observed, held, tier=False)
@@ -150,17 +152,17 @@ class SemanticChanges(unittest.TestCase):
             return dict(item=item, order=order, slot=slot, grade=grade, kind="ranked",
                         phase="PR", positions=[{"Head":1,"Chest":5,"Legs":7}[slot]])
 
-        initial=dict(profile="Paladin/Holy",publisher="Wowhead",url="fixture",revision="first",claims=[
+        initial=dict(profile="Paladin/Holy",publisher="Wowhead",url="fixture",revision="2026-12-01T17:00:00+00:00",claims=[
             claim(101,"Head",1,"Good"),claim(102,"Chest",2,"Good"),claim(103,"Legs",3,"Good")])
         second=deepcopy(initial)
-        second["revision"]="second"
+        second["revision"]="2026-12-02T17:00:00+00:00"
         second["claims"][0]["grade"]="Great"
         second["claims"][1]["item"]=202
         held=[]
         mixed=updates.merge_sections(initial,second,held,tier=False)
         self.assertEqual(len(held),1)
-        self.assertEqual(mixed["revision"],"first")
-        self.assertEqual(mixed["section_revisions"],{"/ranked/Head/":"second"})
+        self.assertEqual(mixed["revision"],"2026-12-01T17:00:00+00:00")
+        self.assertEqual(mixed["section_revisions"],{"/ranked/Head/":"2026-12-02T17:00:00+00:00"})
         self.assertEqual(mixed["claims"][1:],initial["claims"][1:])
         for concurrent in (False,True):
             main=deepcopy(initial)
@@ -178,12 +180,119 @@ class SemanticChanges(unittest.TestCase):
             self.assertEqual(current,copy)
 
         refreshed=deepcopy(initial)
-        refreshed["revision"]="third"
+        refreshed["revision"]="2026-12-03T17:00:00+00:00"
         refreshed["claims"][0]["grade"]="BiS"
         merged=updates.merge_sections(mixed,refreshed,[],tier=False)
-        self.assertEqual(merged["revision"],"third")
+        self.assertEqual(merged["revision"],"2026-12-03T17:00:00+00:00")
         self.assertNotIn("section_revisions",merged)
         self.assertEqual(initial["claims"][0]["grade"],"Good")
+
+    def test_out_of_order_partial_capture_keeps_the_newer_section_and_accepts_the_neighbor(self):
+        def row(slot, order, grade):
+            return dict(item=order+100, order=order, kind="ranked", slot=slot, grade=grade,
+                        positions=[order], phase="PR")
+        old = dict(profile="Paladin/Holy", publisher="Wowhead", url="fixture",
+                   revision="2026-12-24T08:00:00-08:00", claims=[row("Head",1,"Good"),row("Neck",2,"Option")])
+        recent = dict(old, revision="2026-12-27T11:00:00-08:00", claims=[row("Head",1,"Great"),row("Neck",2,"")])
+        active = updates.merge_sections(old, recent, [], tier=False)
+        late = dict(old, revision="2026-12-27T17:00:00+00:00", claims=[row("Head",1,"BiS"),row("Neck",2,"Good")])
+        held = []
+        actual = updates.merge_sections(active, late, held, tier=False)
+        self.assertEqual([r["grade"] for r in actual["claims"]], ["Great", "Good"])
+        self.assertEqual(held[0]["section"][2], "Head")
+        self.assertIn("older", held[0]["reason"])
+        self.assertEqual(actual["section_revisions"]["/ranked/Head/"],recent["revision"])
+        self.assertEqual(actual["section_revisions"]["/ranked/Neck/"],late["revision"])
+        same_head = dict(late, claims=[row("Head",1,"Great"),row("Neck",2,"Good")])
+        same = updates.merge_sections(active, same_head, [], tier=False)
+        self.assertEqual(same["section_revisions"]["/ranked/Head/"],recent["revision"])
+        self.assertEqual(updates.merge_sections(actual, late, [], tier=False),actual)
+        later = dict(late,revision="2026-12-28T17:00:00+00:00")
+        accepted = updates.merge_sections(actual,later,[],tier=False)
+        self.assertEqual(accepted["revision"],later["revision"])
+        self.assertNotIn("section_revisions",accepted)
+
+    def test_late_editions_and_impossible_ranks_cannot_roll_back_a_capture(self):
+        for publisher, prior, late in (("Method", "1st Jan, 2027", "31st Dec, 2026"),
+                                       ("Icy Veins", "Dec 27, 2026 - 12:15 PM", "Dec 27, 2026 - 11:55 AM"),
+                                       ("Wowhead", "2026-12-27T10:00:00-08:00", "2026-12-27T12:00:00+00:00")):
+            page = dict(profile="Paladin/Holy", publisher=publisher, url="fixture",revision=prior,
+                        claims=[dict(kind="ranked",slot="Head",grade="Option",order=1,item=123,positions=[1])])
+            for stamp,order in ((late,1),(prior,True),(prior,0)):
+                with self.subTest(publisher=publisher,stamp=stamp,order=order):
+                    incoming = dict(page,revision=stamp,claims=[dict(page["claims"][0],grade="Great",order=order)])
+                    held = []
+                    self.assertEqual(updates.merge_sections(page,incoming,held,tier=False),page)
+                    self.assertTrue(held and held[0]["retry"])
+
+    def test_invalid_outfit_piece_holds_other_changes_in_same_set(self):
+        profile,publisher,page = next((key,pub,p) for key,providers in self.before["profiles"].items()
+            for pub,p in providers.items() if len(p["outfits"])>1)
+        candidate = deepcopy(page)
+        piece = next(r for r in candidate["claims"] if r.get("outfit") is not None)
+        mate = next(r for r in candidate["claims"] if r.get("outfit")==piece["outfit"] and r["slot"]!=piece["slot"])
+        ranked = next(r for r in candidate["claims"] if r["kind"]=="ranked")
+        piece["item"] = -42
+        mate["grade"] += " (conditional)"
+        ranked["grade"] = "Great" if ranked["grade"]!="Great" else "Good"
+        candidate["sections"]=raid.section_manifest(candidate)
+        held=[]
+        merged = updates.merge_sections(page,candidate,held,tier=True)
+        self.assertEqual([r for r in merged["claims"] if r.get("outfit")==piece["outfit"]],
+                         [r for r in page["claims"] if r.get("outfit")==piece["outfit"]])
+        self.assertIn(ranked,merged["claims"])
+        self.assertTrue(held)
+
+    def test_source_context_is_typed_but_cannot_alone_ship_a_change(self):
+        # A profession or reputation link does not prove a seller or establish
+        # the character's standing. The text remains independently observable.
+        html = """<td><a href="/forever/faction=9/example">Example</a>
+        <a href="/forever/skill=9/example">Example skill</a>
+        <a href="/forever/zone=9/example">Example zone</a>
+        <a href="/forever/zone=9/example">Example zone</a>
+        <a href="/classic/skill=99/example">Other era</a>
+        <a href="https://example.org/forever/faction=10">Other site</a></td>"""
+        url = "https://www.wowhead.com/forever/guide/test"
+        cell = BeautifulSoup(html, "html.parser").td
+        source = acquisition_evidence(cell, url)
+        self.assertEqual([(q["kind"], q["id"]) for q in source["links"]],
+                         [("faction", 9), ("skill", 9), ("zone", 9)])
+        route = raid.route_facts(cell, url)
+        for field, value in (("acquisition", source), ("route", route)):
+            with self.subTest(field=field):
+                next_page = {"claims": [{field: value}]}
+                prior = deepcopy(next_page)
+                links = prior["claims"][0][field]["links"]
+                del links[:2]
+                self.assertEqual(updates.visible(prior), updates.visible(next_page))
+                links.clear()
+                self.assertNotEqual(updates.visible(prior), updates.visible(next_page))
+        before = {"claims": [{"acquisition": source}]}
+        after = deepcopy(before)
+        after["claims"][0]["acquisition"]["text"] += " Requires Exalted"
+        self.assertNotEqual(updates.visible(before), updates.visible(after))
+
+    def test_unreadable_partial_revision_cannot_replace_the_last_complete_section(self):
+        page = dict(profile="Paladin/Holy", publisher="Wowhead", revision="2026-12-25T10:15:00-08:00",
+                    section_revisions={"/ranked/Head/": "unreadable"},
+                    claims=[dict(kind="ranked", slot="Head", grade="Good", item=123, order=1, positions=[1])])
+        update = dict(page, revision="2026-12-26T10:15:00-08:00", section_revisions={},
+                      claims=[dict(page["claims"][0], grade="Great")])
+        held = []
+        self.assertEqual(updates.merge_sections(page, update, held, tier=False), page)
+        self.assertIn("revision", held[0]["reason"])
+
+    def test_same_attempt_restaged_without_a_change_cannot_replay_an_old_delta(self):
+        with TemporaryDirectory() as folder:
+            run = Path(folder)
+            updates.save(run / "guide-delta.json", {"base":"same","inputs":{updates.PRE:{"sources":[]}}})
+            report = updates.stage(ROOT,run,run,{}, "same")
+            self.assertFalse(report["inputs"])
+            self.assertEqual(updates.read_delta(run,"same"),{})
+            previous, = (run / "superseded").glob("*.json")
+            self.assertEqual(load_json(previous), {"base":"same","inputs":{updates.PRE:{"sources":[]}}})
+            updates.stage(ROOT, run, run, {}, "same")
+            self.assertEqual(list(previous.parent.iterdir()), [previous])
 
     def test_final_pre_raid_claim_positions_are_exact(self):
         for orders in ((1, 1), (1, 3), (2, 1), (True, 2)):

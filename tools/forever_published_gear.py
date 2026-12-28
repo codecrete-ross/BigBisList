@@ -19,7 +19,7 @@ from tools.project import ROOT, load_json
 
 ITEM_LINK = re.compile(r"(?:/item[=/]|/items/)(\d+)(?=\D|$)")
 VARIANT_REVIEW = CANONICAL / "bis_variant_reviews.json"
-ACQUISITION_LINK = re.compile(r"/forever/(npc|quest|spell|item|zone|object|currency)=(\d+)(?:/|$)")
+ACQUISITION_LINK = re.compile(r"/forever/(npc|quest|spell|item|zone|object|currency|skill|faction)=([1-9]\d*)(?:/|$)")
 POSITIONS = {
     1: "Head", 2: "Neck", 3: "Shoulder", 5: "Chest", 6: "Waist", 7: "Legs",
     8: "Feet", 9: "Wrist", 10: "Hands", 11: "Ring", 12: "Ring", 13: "Trinket",

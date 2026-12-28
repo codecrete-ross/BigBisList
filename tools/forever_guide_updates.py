@@ -1,7 +1,9 @@
 """Compare authored sections only after source intake, keeping the exact reviewed item universe."""
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 import sys
 
 from tools import forever_raid_guides as raid
@@ -21,13 +23,30 @@ NOTES = {
 }
 
 
+def supporting_link(link):
+    # Profession and reputation IDs support the source audit. Neither type
+    # supplies a grant. Requirements, names, costs and actual grant links
+    # remain part of the published comparison.
+    if isinstance(link, dict):
+        return link.get("kind") in ("skill", "faction")
+    return isinstance(link, list) and len(link) == 3 and link[0] in ("skill", "faction")
+
+
 def normalized(value):
     if isinstance(value, list):
         return [normalized(v) for v in value]
     if isinstance(value, dict):
-        return {k: normalized(v) for k, v in value.items()
-                if k not in {"digest", "article_digest", "text_digest", "acquisition_digest",
-                             "revision", "review", "capture", "body", "source_content_digest"}}
+        result = {}
+        for k, v in value.items():
+            if k in {"digest", "article_digest", "text_digest", "acquisition_digest",
+                     "revision", "review", "capture", "body", "source_content_digest"}:
+                continue
+            if k == "links" and isinstance(v, list):
+                v = [link for link in v if not supporting_link(link)]
+                if not v:
+                    continue
+            result[k] = normalized(v)
+        return result
     return " ".join(value.split()) if isinstance(value, str) else value
 
 
@@ -85,12 +104,57 @@ def candidate_page(prior, observed, held):
     return True
 
 
+# Source dates are English even on non-English qualification hosts.
+MONTHS = {name: i for i, name in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
+
+
+def revision_time(page, section=None):
+    """Compare only revisions from the same publisher, at its own precision."""
+    stamp = page.get("revision")
+    if section is not None:
+        stamp = page.get("section_revisions", {}).get(section_name(section), stamp)
+    if not isinstance(stamp, str):
+        return None
+    try:
+        if page["publisher"] == "Wowhead":
+            value = datetime.fromisoformat(stamp)
+            return value.astimezone(timezone.utc) if value.tzinfo else None
+        if page["publisher"] == "Icy Veins":
+            parts = re.fullmatch(r"([A-Z][a-z]{2}) (\d{1,2}), (\d{4}) - (\d{1,2}):(\d{2}) (AM|PM)", stamp)
+            if parts and 1 <= int(parts[4]) <= 12:
+                hour = int(parts[4]) % 12 + (12 if parts[6] == "PM" else 0)
+                return datetime(int(parts[3]), MONTHS[parts[1]], int(parts[2]), hour, int(parts[5]))
+        if page["publisher"] == "Method":
+            parts = re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)? ([A-Z][a-z]{2}), (\d{4})", stamp)
+            if parts:
+                return datetime(int(parts[3]), MONTHS[parts[2]], int(parts[1]))
+    except (KeyError, ValueError, OverflowError):
+        return None
+    return None
+
+
+def section_name(section):
+    return "/".join("" if part is None else str(part) for part in section)
+
+
+def revision_problem(prior, observed, section=None):
+    before = revision_time(prior, section)
+    if before is None:
+        return "unrecognized baseline revision"
+    current = revision_time(observed, section)
+    if current is None:
+        return "unrecognized publisher revision"
+    if current < before:
+        return "older publisher revision"
+    return None
+
+
 def merged_revisions(prior, observed, accepted):
     """Carry the actual capture of each edit, including a previously merged edit."""
     revisions = dict(prior.get("section_revisions", {}))
     incoming = observed.get("section_revisions", {})
     for section in accepted:
-        name = "/".join("" if part is None else str(part) for part in section)
+        name = section_name(section)
         revision = incoming.get(name, observed["revision"])
         if revision == prior["revision"]:
             revisions.pop(name, None)
@@ -114,6 +178,10 @@ def merge_sections(prior, observed, held, *, tier):
     if changed_sets and not valid_sets:
         held.append(hold(prior, "ambiguous outfit references or planner change"))
     accepted = {}
+    problems = {s: revision_problem(prior, observed, s) for s in set(previous) | set(incoming)}
+    if changed_sets and (issue := revision_problem(prior, observed)):
+        held.append(hold(prior, issue + " for outfit names"))
+        valid_sets = False
     for section in dict.fromkeys([*previous, *incoming]):
         before, after = previous[section], incoming[section]
         if normalized(before) == normalized(after):
@@ -126,9 +194,12 @@ def merge_sections(prior, observed, held, *, tier):
                 or Counter(tuple(r["positions"]) for r in before) != Counter(tuple(r["positions"]) for r in after)):
             held.append(hold(prior, "changed identity, missing piece or ambiguous removal", section))
             continue
-        if not all(isinstance(r.get("order"), int) and r["order"] > 0 and r.get("grade")
+        if not all(type(r.get("order")) is int and r["order"] > 0 and isinstance(r.get("grade"), str) and r["grade"].strip()
                    and not any(ch in r["grade"] for ch in "|\r\n") for r in after):
             held.append(hold(prior, "invalid rank or order", section))
+            continue
+        if problems[section]:
+            held.append(hold(prior, problems[section], section))
             continue
         if tier and observed.get("sections", {}).get("/".join(str(v or "") for v in section)) != digest(after):
             held.append(hold(prior, "section does not match intake", section))
@@ -141,9 +212,12 @@ def merge_sections(prior, observed, held, *, tier):
             if normalized(before) == normalized(after):
                 continue
         accepted[section] = iter(after)
-    if changed_sets and any(s[-1] is not None and s not in accepted and
-                            normalized(previous[s]) != normalized(incoming[s])
-                            for s in set(previous) | set(incoming)):
+    blocked = {s[-1] for s in problems if s[-1] is not None and s not in accepted
+               and normalized(previous[s]) != normalized(incoming[s])}
+    if blocked:
+        # A numbered outfit can remain linked even if its name did not change.
+        accepted = {s: rows for s, rows in accepted.items() if s[-1] not in blocked}
+    if changed_sets and blocked:
         # An outfit number belongs to this capture. Never relabel the old
         # pieces when only part of the numbered collection passed intake.
         valid_sets = False
@@ -156,7 +230,8 @@ def merge_sections(prior, observed, held, *, tier):
         page["outfits"] = new_sets
     # Preserve the provenance of held sections. Never replace the original
     # page with a partial capture or attach a new revision to a stale claim.
-    if rows == observed["claims"] and page.get("outfits",[]) == new_sets:
+    if (rows == observed["claims"] and page.get("outfits",[]) == new_sets
+            and not any(problems.values()) and not revision_problem(prior, observed)):
         revisions = dict(observed.get("section_revisions", {}))
         for field in ("author", "revision", "body", "capture", "article_digest", "sections"):
             if field in observed:
@@ -241,6 +316,9 @@ def merge_enhancements(before, observed, root):
             continue
         if visible(page) == visible(current):
             continue
+        if issue := revision_problem(page, current):
+            held.append(hold(page, issue))
+            continue
         result["guides"][i] = current
         try:
             after = enhancements.compile_catalog(result, facts, review, roster)
@@ -274,6 +352,9 @@ def publication_input(path, current, before, after, held):
             held.append(hold(page,"changed source URL on main"))
             continue
         if path == ENHANCE:
+            if issue := revision_problem(page, target):
+                held.append(hold(page, issue))
+                continue
             if visible(page) != visible(prior):
                 held.append(hold(page,"enhancement section advanced on main"))
                 continue
@@ -292,6 +373,11 @@ def publication_input(path, current, before, after, held):
             edits[section] = iter(new_groups[section])
         sets = page.get("outfits", [])
         renamed = normalized(prior.get("outfits", [])) != normalized(target.get("outfits", []))
+        blocked = {s[-1] for s in set(live_groups) | set(new_groups)
+                   if s[-1] is not None and s not in edits and normalized(live_groups[s]) != normalized(new_groups[s])}
+        if any(s[-1] in blocked for s in edits):
+            held.append(hold(page, "linked outfit piece advanced on main"))
+            edits = {s: values for s, values in edits.items() if s[-1] not in blocked}
         linked = any(s[-1] is not None for s in edits)
         if renamed or linked:
             other_names = normalized(sets) not in (normalized(prior.get("outfits", [])),
@@ -308,20 +394,16 @@ def publication_input(path, current, before, after, held):
         if not edits and sets == page.get("outfits",[]):
             continue
         incoming = dict(target,claims=rows,outfits=sets)
+        if rows != target["claims"] or sets != target.get("outfits",[]):
+            # Resolve provenance before the section validator. Its held rows
+            # must keep their main revision, even if another edit passes.
+            incoming = dict(page,claims=rows,outfits=sets,
+                            section_revisions=merged_revisions(page,target,edits))
         if path == RAID:
             incoming["sections"] = raid.section_manifest(incoming)
         merged = merge_sections(page,incoming,held,tier=path==RAID)
         if merged is page:
             continue
-        if rows != target["claims"] or sets != target.get("outfits",[]):
-            for field in ("author","revision","body","capture","article_digest"):
-                if field in page:
-                    merged[field] = page[field]
-            revisions = merged_revisions(page, target, edits)
-            if revisions:
-                merged["section_revisions"] = revisions
-            else:
-                merged.pop("section_revisions", None)
         if path == RAID:
             merged["sections"] = {**page["sections"], **raid.section_manifest(merged)}
             merged["review"] = digest({k:v for k,v in merged.items() if k!="review"})
@@ -351,8 +433,16 @@ def stage(root, state, run, stages, base):
                 changes[path] = after
         except (OSError, TypeError, ValueError, KeyError, IndexError) as exc:
             retained[path] = [{"reason": str(exc), "retry": "next collection"}]
-    if changes:
-        save(run / "guide-delta.json", {"base": base, "inputs": changes})
+    # A repeated projection in the same attempt must invalidate the
+    # prior delta even if this pass has no qualified changes.
+    path = run / "guide-delta.json"
+    replacement = {"base": base, "inputs": changes}
+    if path.exists():
+        previous = load_json(path)
+        if previous != replacement:
+            save(run / "superseded" / (digest(previous) + ".json"), previous)
+    if changes or path.exists():
+        save(path, replacement)
     return {"inputs": sorted(changes), "held": retained}
 
 

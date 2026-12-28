@@ -1,11 +1,14 @@
 """Endgame browsing and demand-driven personal assessments on the full catalog."""
 
+from collections import defaultdict
 import subprocess
 import unittest
 
 from tests.test_addon_runtime_lua import find_lua51
 from tests.test_forever_guide_performance import SETUP
-from tools.project import ADDON_DIR
+from tools import forever_published_bis as inventory
+from tools.generate_lua import forever_items
+from tools.project import ADDON_DIR, ROOT, load_json
 
 
 class GuideSourceTests(unittest.TestCase):
@@ -15,6 +18,7 @@ class GuideSourceTests(unittest.TestCase):
             input=SETUP + f'local case="{case}"\n' + REPLAY,
         )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        return result.stdout
 
     def test_guide(self):
         self.replay("guide")
@@ -23,7 +27,32 @@ class GuideSourceTests(unittest.TestCase):
         self.replay("search")
 
     def test_specs(self):
-        self.replay("specs")
+        # Compare the full visible claim inventory, including suffix identities,
+        # against the source for this cycle. A fixed minimum BiS count can pass
+        # both a missing neighbor and a duplicate.
+        groups = defaultdict(list)
+        for line in self.replay("specs").splitlines():
+            if line.startswith("pick\t"):
+                _, profile, purpose, claim, identity, slot, label = line.split("\t")
+                groups[profile, purpose].append((claim, identity, slot, label))
+        source, review = load_json(ROOT / inventory.SNAPSHOT), load_json(ROOT / inventory.REVIEW)
+        items, _ = forever_items(load_json(ROOT / inventory.CANONICAL / "items.json")["items"], [])
+        expected = inventory.expected_rows(
+            source, review, inventory.bind_factions(items, review),
+            load_json(ROOT / inventory.CANONICAL / "guide_equipment.json"),
+            variants=inventory.reviewed_variants(ROOT))["Alliance"]
+        self.assertEqual({profile for profile, purpose in groups},
+                         {profile for profile, phase in expected if phase == "PR"})
+        self.assertEqual(len(groups), 36)
+        for (profile, purpose), rows in groups.items():
+            cases = expected[profile, "PR"]
+            claims = cases["all"]
+            with self.subTest(profile=profile, purpose=purpose):
+                self.assertCountEqual(rows, [(key, claims[key][-1], claims[key][0], claims[key][7])
+                                             for key in inventory.row_groups(cases)["all"]])
+
+    def test_automatic_comparisons_have_a_separate_owner_and_reuse_current_results(self):
+        self.replay("automatic")
 
     def test_upgrades(self):
         self.replay("upgrades")
@@ -43,9 +72,25 @@ level=60
 selection.mode,selection.phase,selection.tab="endgame","PR","By Slot"
 addon:RefreshTooltipPlayerContext()
 
+-- Hold the optional background queue at its scheduling boundary for passive
+-- navigation, manual runs and cancellation. Exercise ordinary scheduling in
+-- a separate fresh process and attribute every evaluation to its owner.
+local scheduled, automatic=0, case=="automatic"
+local schedule=ui.ScheduleRemainingGear
+function ui:ScheduleRemainingGear(scope)
+    scheduled=scheduled+1
+    if automatic then return schedule(self,scope) end
+    scope.paused=true
+end
 local scores,requests,packed=0,0,0
 local score=addon.ForeverScoring.ScoreLoadout
-addon.ForeverScoring.ScoreLoadout=function(...) scores=scores+1; return score(...) end
+addon.ForeverScoring.ScoreLoadout=function(...)
+    if automatic then
+        assert(rating.work and rating.work.owner=="Compare remaining","unexpected passive scoring")
+    end
+    scores=scores+1
+    return score(...)
+end
 local compare=rating.CompareOnce
 function rating:CompareOnce(...) requests=requests+1; return compare(self,...) end
 local get=rating.GetPackedGuide
@@ -133,20 +178,49 @@ elseif case=="search" then
     filters.searchText=""; ui:ApplySearchDraft(filters);check("return")
     assert(start>0 and math.abs(scroll:GetVerticalScroll()-start)<1)
     assert(requests==0 and scores==0 and packed==0)
-elseif case=="upgrades" then
+elseif case=="upgrades" or automatic then
     local done=request.upgradeScope
-    assert(done.done==#done.rows and next(done.results))
+    assert(scheduled>0 and requests>0 and scores>0 and not done.job and next(done.results))
+    local unique,verified,held={},0,0
+    for _,row in ipairs(done.rows) do
+        local key=row.stat_identity or row.variant_id or tostring(row.item_id)
+        local status=assert(done.states[key],key)
+        if not unique[key] then
+            unique[key]=true
+            local answer=done.results[key]
+            if status=="compared" then
+                assert(answer and type(answer.delta)=="number")
+                verified=verified+1
+            else
+                assert(status=="excluded" or status=="held" and done.reasons[key],status)
+                held=held+1
+            end
+        end
+    end
+    assert(verified>0 and done.done==verified and done.totals.compared==verified)
+    assert(done.totals.remaining==0 and done.totals.pending==0 and held==done.totals.held+done.totals.excluded)
     local before=scores
     ui:SetViewStateValue("By Slot","sort","best_upgrade");check("sort")
     ui:SetFilter("hideWorseThanOwned",true);check("hide")
     ui:SetViewStateValue("By Slot","availableNow",true);check("available")
     local rows=visible()
     assert(before==scores)
+    if automatic then
+        assert(request.upgradeScope.totals.compared==verified)
+        assert(#H.errors==0 and not ui.gearWorkError)
+        return
+    end
     ui:ChooseRecommendationSource("combined")
     local expanded=check("personal source")
     local key=assert(next(done.results))
     assert(expanded.upgradeScope.results[key] and scores==before,"valid assessment lost")
-    assert(ui.renderModel.resultText:find("unresolved",1,true))
+    local gap=0
+    for _,row in ipairs(expanded.upgradeScope.rows) do
+        local id=row.stat_identity or row.variant_id or tostring(row.item_id)
+        if expanded.upgradeScope.states[id]~="compared" then gap=gap+1 end
+    end
+    assert(gap>0 and ui.renderModel.resultText==gap.." unverified · Turn off Available now to inspect",
+        tostring(gap).." vs "..tostring(ui.renderModel.resultText))
 elseif case=="advisor" then
     assert(ui.gearFrame.counts and #ui.gearFrame.counts.pending>0)
     assert(#ui.gearFrame.counts.best==0)
@@ -234,9 +308,10 @@ if case=="specs" then
                     for _,row in ipairs(list) do
                         assert(row.published_pick and row.class==class and row.spec==spec)
                         local claim=row.published_pick
+                        local identity = row.variant_id or row.stat_identity or tostring(row.item_id)
+                        print("pick",class.."/"..spec,id,claim.id,identity,row.slot,claim.guide_rank)
                         if claim.guide_rank=="BiS" then
                             local history=ui:GetRowRecommendationHistory(row)
-                            local identity = row.variant_id or row.stat_identity or tostring(row.item_id)
                             local found=false
                             for _,use in ipairs(history.selected.uses) do
                                 local source=use.published_pick
@@ -257,7 +332,7 @@ if case=="specs" then
             end
         end
     end
-    assert(profiles==28 and purposes==36 and published>=860)
+    assert(profiles==28 and purposes==36)
     print("verified published rows",published)
 end
 
