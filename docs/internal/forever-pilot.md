@@ -11,7 +11,21 @@ The original pilot covered Warrior Protection and Arms, Shaman Restoration,
 and Hunter Marksmanship. Source review now covers nine classes. The user-run
 live acceptance record remains pending.
 
+## Retained player observations
+
+The player checks the exact client build, cold and warm performance, window
+and navigation, quest progress, waypoint behavior, both densities, bag and
+Guide hovers, the shield and banked partner, and the Forever package load
+list. Apply the full [player record](../product/review.md#player-verification)
+and [release process](release-process.md) to the actual candidate.
+
 ## 0.15.0 release plan
+
+**Historical evidence.** The pilot notes below retain older builds, examples,
+UI names and proposed checks. Use the current product requirements to review
+the preserved tasks. All previous operational directions, schedule choices,
+deadlines, permissions, PR references and activation assumptions in this
+pilot are historical. Only the release playbook governs these actions.
 
 **Hold the `0.15.0` tag.** The revised scorer, UI return paths and updater must
 pass their checks, the peak-work performance item must be resolved, and the user
@@ -28,8 +42,8 @@ must accept the installed artifact in Forever before merge and publication.
 | First open and weapon advice | Prepare the remembered workspace and My Gear before showing the window. Keep the open request alive if new equipment cancels the first render. The window offers Retry Gear Guide after a render error or if preparation runs past 50 ms. Guide hovers show the action and the deciding trade-off. Sul’thraze and Waveslicer use measured Forever proc rates. [First-open and weapon replays](#november-23-first-open-and-weapon-advice) |
 | Armor and block comparisons | The native bag replay for Revenant Leggings of the Defender now compares against all 682 Armor on the worn Legplates of the Eternal Guardian. Only give equip advice once the required item stats are available. Protection Paladin comparisons value Block Chance with the actual shield and flag a winner that changes with blockable attacks. [Window and leggings regressions](#window-and-leggings-regressions) |
 | Client acceptance | Pending on Forever 1.60.1.71037. Record the player’s cold and warm performance, native window, return paths, normal bag and Guide hovers and open My Gear Details against the revised installation digest. |
-| Publication | [Integration PR #1](https://github.com/codecrete-ross/BigBisList/pull/1) contains the Forever work. After the required check and merge, dispatch one read-only hosted refresh from untagged main. Review the evidence in release preparation and repeat client acceptance if the packaged digest changes. Run the merged Forever full-data gate, publish the regular numeric release and verify the Forever file on CurseForge. The repository’s CurseForge push hook returned HTTP 200 for the integration branch on November 21. |
-| Data updates | The [Forever collector](release-process.md#weekly-forever-data-releases) runs daily at 9:25 a.m. Pacific on GPT‑6.3 Astra Medium. Wednesday runs the full audit. Public data patches remain dormant until the accepted package and verified first release from `main` agree. |
+| Publication | Historical integration and hosted refresh proposals are superseded. Follow the [protected release path](release-process.md#publish). |
+| Data updates | See the [single collector and activation policy](release-process.md#weekly-forever-data-releases). |
 
 The Home experiment promised a next action. Equip-from-bags advice and ready quest rewards
 are available in the Guide and Upgrades, and Activities names destinations. The saved-bank
@@ -57,21 +71,10 @@ and [weekly schedule agreement](thread://01a1aa6e-d056-75b0-b0db-c470bc8580d1?ho
   evidence, stale scoring approvals and Pre-Raid regressions.
 - Repeat the 50 ms first viewport and 4 ms interaction checks after regeneration.
   Investigate the recorded 13 ms background frame and record cold load and memory.
-- Install the revised artifact and record its digest. The player personally supplies
-  the Forever build, cold and warm `/bbltest perf`, window, navigation, quest,
-  waypoint, hover and shield/bank acceptance. Live acceptance remains pending.
-- Update PR #1 and merge with integration history after acceptance and the required
-  check. Dispatch one hosted online refresh from untagged main with publishing
-  disabled, apply verified changes through release preparation, update player notes,
-  regenerate `RELEASE_NOTES.md`, and repeat acceptance for a changed artifact.
-- Run the authoritative Forever `-FullData` gate on the exact clean merged commit.
-  Publish regular numeric release `0.15.0` and verify its SHA, hosted check, notes
-  and actual CurseForge file compatibility.
-- Verify the existing Wednesday 9:25 a.m. Pacific workspace automation uses Sol 6.2
-  and Max reasoning. Preserve changed, unchanged, conflicted and interrupted runs.
-  After the accepted release, enable `FOREVER_LIVE_BASELINE_TAG=0.15.0` and
-  `FOREVER_DATA_AUTO_RELEASE=true`, then inspect the first scheduled chat and its
-  hosted `forever-weekly-report`. The next agreed slot is November 25, 2026.
+- Keep the original player observations pending on the exact candidate.
+  Earlier proposals for PR #1, a separate hosted refresh, one weekly job
+  and enabling both switches after launch are superseded. Apply the
+  [release and recovery controls](release-process.md#release-controls).
 
 The November 22 audit replayed commit `6374fc75`. All 33 scoring tests and 56 strict
 contexts passed while the defects above reproduced. Of 421 comparable Pre-Raid
@@ -274,7 +277,7 @@ deferred background job. All five failed cases pass after correction. The full
 gate must be repeated from the next clean commit; the runtime artifact is
 unchanged. [Initial hosted check](https://github.com/codecrete-ross/BigBisList/actions/runs/45118444350)
 
-The complete release sequence above remains in force. Functional and scoring
+Use the [current release playbook](release-process.md). Functional and scoring
 implementation is not gameplay acceptance, a merge, a published tag, a CurseForge
 file, or evidence of the future scheduled run.
 

@@ -4,7 +4,7 @@
 
 A Retribution Paladin with Demonshear hovers a new shield. They need to know which weapon goes with it, whether they have that weapon, what comes off and which set would benefit. Without a verified Protection set, show the possible pairing as a preview. A Protection upgrade arrow over current Retribution gear could cause the player to discard the wrong item.
 
-A second surprise is just as costly. Two mutually exclusive bag rings beat worn gear by 5 and 7 points for the same purpose. Only the stronger ring earns an arrow. The other gives up 2 points against the best owned choice. If the better ring leaves, recompute. If a vendor offers a second copy, price the actual extra copy as a new possibility. Never invent a duplicate while inspecting what is already in the bag.
+A second surprise is just as costly. Two mutually exclusive bag rings beat worn gear by 5 and 7 points for the same purpose. Only the stronger ring earns an arrow. The other gives up 2 points against the best owned choice. If the better ring leaves, recompute. If a vendor offers a second copy, compare a setup using it with what you already own. A swap from 100 to 96 loses 4 even if you can decline. A turn-in that consumes gear must show what disappears. Never invent a duplicate while inspecting what is already in the bag.
 
 This is the current product definition for Forever. It describes intended behavior. For the evidence and actual delivery state, see the [audit baseline](baseline.md) and [implementation status](../internal/approved-plans/status.md). **Implementation is paused.** The [development proposal](tasks/plan.md) starts with [enforcement](tasks/enforcement.md). The [historical cases](tasks/regressions.md) define what it must catch before further addon work. No restart is authorized.
 
@@ -34,14 +34,14 @@ Use the same answer for the same copy, purpose, inputs and reference in the list
 
 | Term | Meaning |
 | --- | --- |
-| Active / preview | Active refers to the actual character and current equipment. A viewed spec, level or build is distinct. Name any separately verified equipment reference. |
+| Active / preview | Active refers to the actual character and current equipment. A viewed spec, level or build is distinct. For another spec prefer an explicit verified set, then the last complete verified set worn in that spec. Otherwise show a preview. |
 | Live / selected | Live reflects the reviewed regional unlock. Selected is the player's browsing choice. Omit the live claim when the clock or schedule is uncertain. |
 | Owned / available | Owned requires a verified copy, location and observation. Available requires the applicable access checks for the stated action. Last-known bank contents carry their age. |
 | Equip now / acquire | An immediate action needs a usable, present combination. A bank visit, missing partner or unresolved input changes that answer. A gain over worn gear may have no additional acquisition value. |
 | Ranked / unranked | A publisher placed the exact variant for that situation, or supplied no matching position. Both can merit personal evaluation. Keep item quality separate from grade. |
 | Upgrade | A supported positive result for a named purpose and baseline after the whole swap. Show important losses, uncertainty and other purposes. A grade alone cannot earn a personal badge. |
 | Personal arrow | This accessible copy earns a legal best-owned gain for the active or configured second spec with a verified reference. Browsing, a worn-only gain, a forecast or a possible future set cannot qualify it. |
-| Screened / compared | Screening checks eligibility. A completed comparison returns usable personal advice, including a loss. Count reused and newly computed answers separately. |
+| Screened / compared | Screening checks eligibility. A completed comparison returns usable personal advice, including a loss. Count reused and newly computed answers separately. An item is still partial if one requested purpose remains unresolved. |
 | Pending / held / excluded | Work is actively waiting with a retry event, a named dependency prevents a reliable answer, or a known restriction rules out the action. Say which applies. |
 | Shown / total | Filtered membership and the named inventory it comes from. Neither equals visible rows, checked items or completed comparisons. Count acquisition components separately. |
 
@@ -49,7 +49,7 @@ Use the same answer for the same copy, purpose, inputs and reference in the list
 
 Keep the native WoW theme. Changing Leveling, Pre-Raid or Tier 1 changes the evidence and applicable choices. Keep Gear, Enchants, Consumables and Wishlist reachable in place. Preserve compatible filters, selection, scroll and focus. Multi-slot filtering, grouping a list and inspecting a worn copy are three different actions. Help the player tell them apart. Keep unsupported recommendations explicit and allow a return to the original task. Let a new player discover these actions from the ordinary game controls, including by keyboard. After an update a press must still act on its intended copy or cancel safely.
 
-Opening the relevant context requests answers automatically. Give equipped, owned, hovered, selected and visible gear priority. Painting a row, scrolling, expanding a group or inspecting the paper doll reads current results without starting another search. Offer an optional, scoped way to finish remaining work, cancel and resume. Leave equipment changes to the player.
+A real change to the character or gear initiates automatic assessment. Opening an item or hovering a bag copy requests its answer. A passive list, phase change or internal reference hover reads results and can reprioritize existing work. Give equipped, owned, hovered, selected and visible gear priority. Painting a row, scrolling, expanding a group or inspecting the paper doll reads current results without starting another search. Offer an optional, scoped way to finish remaining work, cancel and resume. Leave equipment changes to the player.
 
 ## When we can call it useful
 

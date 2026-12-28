@@ -672,9 +672,11 @@ or loses.
 - My Gear and Compare Slot follow the selected spec and level. Native item
   acquisition uses Leveling weights through 59, then Pre-Raid weights. For the
   active and explicitly configured second specs with verified references,
-  acquisition value compares a legal setup after adding the offered quantity
-  with the previous optimum across worn, carried and verified personal bank
-  copies. Never add a held copy twice. Missing partner, bank dependence or
+  show the signed change for a setup using the exact offer versus the
+  previous optimum across worn, carried and verified personal bank copies.
+  Remove turn-ins before projecting grants. The option to decline cannot
+  erase a downgrade. For a held item compare with the best alternative
+  withholding only that physical copy. Never add a held copy twice. Missing partner, bank dependence or
   material uncertainty blocks a ready-to-equip cue. Quest choices account for
   guaranteed rewards under [F50](../product/requirements.md#f50). The coin
   requires all relevant comparisons resolved without plausible gear value

@@ -135,8 +135,8 @@ date, and outcome. Exercise the affected behavior and, when applicable:
 - `/bbltest`, `/bbl status`, and `/bbltest perf`.
 
 For the first Forever release, record the
-[pilot checks](forever-pilot.md), including quest progress, waypoint behavior,
-and the Forever package load list. After automated ingestion, verify that
+[retained pilot observations](forever-pilot.md#retained-player-observations), including quest progress, waypoint behavior,
+and the Forever package load list. Require the actual updater proof in [tasks 19–20](../product/tasks/todo.md#updates) on the release candidate before first publication. After automated ingestion, verify that
 CurseForge recognizes the Forever package.
 
 Forever source review and live acceptance are separate gates. Reviewed profile
@@ -213,7 +213,6 @@ development branch or head-only PR check is insufficient.
    generated notes. Verify both public results independently. On uncertainty
    preserve the journal, read back each completed effect and stop further
    writes until reconciled.
-```
 
 The generated, player-facing `RELEASE_NOTES.md` is the source for both GitHub
 release notes and the `.pkgmeta` `manual-changelog` field. `CHANGELOG.md` remains
@@ -306,7 +305,7 @@ The 71427 projection at push 115062 covers 298 identities, including two Head of
 
 ### Release controls
 
-The accepted main tag owns release generation. Before any activation require a separately authorized, successful real scheduled qualification with publication disabled and zero publishing effects. A manual replay, unchanged no-op or simulated scheduler is insufficient. Also require matching gameplay and artifact evidence, a successful public tag check, published release and [verified downloaded file](#verify-the-published-forever-file) before one-time initialization. An explicit disable or interrupted activation needs review. Recovery uses the saved publication state to check the same PR, actual merge tree, tag, release and CurseForge file. Missing ingestion evidence stays pending. Never rerun the former weekly publisher alongside the collector.
+The accepted main tag owns release generation. Before any activation require a separately authorized, successful real scheduled qualification with publication disabled and zero publishing effects. Tie the normal scheduler receipt to the failed attempt awaiting retry, captured sources, approved parent, expected changes and rehearsal. Compare the regenerated output exactly. If sources or base have moved require an independent reconciliation from the old attempt to its successor, accounting for every changed, held and superseded entry. A different success, manual replay, unchanged no-op or simulated scheduler is insufficient. Also require matching gameplay and artifact evidence, a successful public tag check, published release and [verified downloaded file](#verify-the-published-forever-file) before one-time initialization. An explicit disable or interrupted activation needs review. Recovery uses the saved publication state to check the same PR, actual merge tree, tag, release and CurseForge file. Missing ingestion evidence stays pending. Never rerun the former weekly publisher alongside the collector.
 
 ### Source review and historical recovery
 
@@ -350,7 +349,7 @@ python -m tools.forever_icy_browser_receipt --capture-dir $capture --date $pacif
 python -m tools.forever_weekly prepare --state-dir $state --date $pacificDate --source-commit $source --online --icy-qualification $qualification
 ```
 
-The optional comparison build stages its equipment evidence separately.
+These preparation commands collect evidence only within separately authorized source review. They may never substitute for the normal scheduled run or its publication controls. The optional comparison build stages its equipment evidence separately.
 
 The first release uses the release-preparation PR and requires gameplay
 acceptance for the final packaged digest. Complete release preparation,
@@ -381,6 +380,14 @@ decision, keep publication disabled.
   data-only scope. Group all independent eligible changes from one cycle in
   one patch. Hold dependent changes together and carry unresolved claims
   forward explicitly. A true no-op consumes no version.
+- Reconcile each outstanding claim with newer authenticated evidence before
+  every effect. A contradiction, retraction or dependency change suspends
+  the older authorization. Retire the stale proposal before merge, retain
+  the revision trail and carry independent changes into one requalified
+  successor. After merge and before tag, hold the tag and repair through a
+  fresh protected PR on the actual merged base. No rewriting main.
+  If the outcome is uncertain, recover the exact recorded effect before
+  deciding what remains possible.
 - Serialize each effect against disablement and changed authority. Revalidate
   the live switch, governing record, baseline, proposed result and target
   at the protected writer. Disabled, stale or unknown means no new effect.
@@ -391,6 +398,17 @@ decision, keep publication disabled.
   Recover by verified identity, never by filename alone. Do not duplicate
   or move a completed effect. After activation verify the first real changed
   cycle independently from end to end.
+
+**After a tag.** Treat any known-bad content or irreparably wrong download
+as a failed publication. Preserve the original version, immutable tag,
+observed bytes and failed decision. Distinguish pending ingestion from a
+confirmed terminal failure. Stop automation and all ordinary progression.
+An independently reviewed, explicitly authorized corrective release may
+use the same protected PR, full applicable checks and a new numeric version
+from the reconciled main tip. Record the failed predecessor and last good
+baseline separately. Never count the failed release as a valid baseline,
+retag or announce it as successful. Reverify the correction, public download
+and baseline chain before any separately approved reactivation.
 
 The same live-tested baseline covers data-only patches for the same client
 build, manifest, runtime, assets, eligibility rules, and scoring configuration.

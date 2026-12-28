@@ -12,6 +12,18 @@ On December 28 the requirements Page at sequence 2 and [the repository at 7c2b88
 
 **Disposition.** Resolve the planning discrepancy by comparing every current rule and check to its Page reference, reopening affected reviews, checking dependent tasks and retaining the old comparison. Planning owns the document check now. The independent Phase 1 reviewer must later reject the eight stale versions, a renamed block that drops one clause, and a candidate citing the right commit but carrying the shorter F21 text. Admit a faithful revision and preserve independently unaffected evidence. Include one new discovery after acceptance, without a code change. Require invalidation before the next action. The enforcement exercise remains unrun.
 
+## Second review of the proposed rules
+
+Six fresh reviewers examined [the first revision](https://github.com/codecrete-ross/BigBisList/tree/23db8c271bfe65f2e3618512bd0121688ad19d2c/docs/product). The examples below reopened decisions before implementation. Preserve that version as a counterexample. A document correction closes only the wording issue. The named owner must still supply the paired evidence in [Phase 1](challenges.md) and the actual workflow later.
+
+| Why the previous check could pass | Decision reopened and next proof |
+| --- | --- |
+| The sign of a worse offer disappeared when declining was allowed. A consumed chest could still earn a set bonus. Two valid alternate sets could disagree. | Comparison owner · F03, F17, F26, F50, F52–F53. Require the signed forced swap, net inventory and ordered references in G2. |
+| A passive list could start a new job. A loss in one purpose could hide an unfinished gain in another. Binding could move the deadline. | Runtime owner · F21, F38–F40, F55. Separate external events, passive reads, partial results, first-frame advice and the 100 ms list. Allow the minimum retention repair in 05. |
+| One keyboard route, a mouse-only secondary action or a single Equip click could stand in for the whole experience. | Interaction owner · F32–F34, F45, F54, F56. Cover each command and gesture, stale price changes, the crowded minimum size, blind ring and dungeon tasks and each native manager action in G4 and 22–23. |
+| The first handoff depended on an index still to be built. One exit sentence still fixed the scorecard to 49. A timing exception could shed restrictions on a new base. | Planning and verification · F46, F48. Use a reviewed written inventory before G1. Require exact active membership, independent mapping and inherited restrictions through G6 and G7. |
+| Old pilot instructions, an unrelated scheduled success or newer evidence could bypass the release decision. A wrong public ZIP could also prevent its own correction. | Release owner · F41–F45. Retire competing instructions, require the actual updater before first release, reconcile retry lineage and supersession, then demonstrate safe terminal recovery in G3, G5 and 19–24. |
+
 ## When something changes
 
 Whoever spots a gap records it and follows up until a named owner accepts it. Include player feedback, discoveries during planning, source or client changes, unexpected measurements, test failures and usability findings. Preserve the report even if it cannot yet be reproduced. Keep private captures, character data and exact logs out of public records.
