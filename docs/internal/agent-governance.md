@@ -12,6 +12,8 @@ neighboring tasks and the failure that would disprove the change. Give an
 independent reviewer only the player's goal before revealing the expected
 path. Keep implementation status and unverified behavior explicit.
 
+Use the same pinned product revision across [retained decisions](../product/decisions.md), Pages, briefs and verification. Apply [G7](../product/tasks/feedback.md) on every discovery. Treat the [additional challenges](../product/tasks/challenges.md) as prerequisites alongside the historical failures. Keep shared writes closed pending [independent containment](../product/tasks/enforcement.md#before-the-first-shared-write).
+
 If the test, old screen and current rule disagree, classify the discrepancy
 first. Reproduce it with frozen inputs. Check current guide content against
 source evidence and verify the actual previous-to-current transition in

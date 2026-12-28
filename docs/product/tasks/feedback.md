@@ -4,6 +4,14 @@
 
 **Required in the revised plan. Implementation is paused.** Use this process while planning and at every later handoff, change, review and completion decision. Phase 1 must prove the process can stop an inconsistent change. Passing G7 once never exempts later work.
 
+## First discrepancy
+
+On December 28 the requirements Page at sequence 2 and [the repository at 7c2b884e](https://github.com/codecrete-ross/BigBisList/blob/7c2b884e7592862ae02e2515d678d8e5b8a364e3/docs/product/requirements.md) differed in the checks for F01, F09, F14, F21, F29, F30, F38 and F49. F21 in particular omitted the full distinction between held results, failed lookups and interrupted evaluations. A reviewer could credit a visit as a completed decision. Preserve those revisions as the negative example. Do not assume every wording difference changed meaning.
+
+**Decision.** Planning maintains one repository specification at a named commit. A planning view either points to the exact rule and check or reproduces them from that commit. Mark historical observations separately. Bind the product, checklist, review, implementation brief, owner acknowledgment and verification record to the same revision. Recheck against the current decision record before reuse. If the repository version changes, regenerate affected copies or mark them stale before relying on them. Update links and independently inspect the rendered result. The candidate cannot update its own authority.
+
+**Disposition.** Resolve the planning discrepancy by comparing every current rule and check to its Page reference, reopening affected reviews, checking dependent tasks and retaining the old comparison. Planning owns the document check now. The independent Phase 1 reviewer must later reject the eight stale versions, a renamed block that drops one clause, and a candidate citing the right commit but carrying the shorter F21 text. Admit a faithful revision and preserve independently unaffected evidence. Include one new discovery after acceptance, without a code change. Require invalidation before the next action. The enforcement exercise remains unrun.
+
 ## When something changes
 
 Whoever spots a gap records it and follows up until a named owner accepts it. Include player feedback, discoveries during planning, source or client changes, unexpected measurements, test failures and usability findings. Preserve the report even if it cannot yet be reproduced. Keep private captures, character data and exact logs out of public records.
@@ -47,7 +55,7 @@ For each significant defect that passed earlier review, record a short retrospec
 
 ## Phase 1 proof
 
-Use isolated cases with the actual proposed verifier. Run them once during a planning handoff and again after a task has already earned credit. Reuse them on later changes to the process. These cases specify expected results. No checks have run.
+Use isolated cases with the actual proposed verifier. Run them once during a planning handoff and again after a task has already earned credit. Reuse them on later changes to the process. These cases specify expected results. No checks have run. Begin with the [observed discrepancy](#first-discrepancy).
 
 | Challenge | Expected decision |
 | --- | --- |

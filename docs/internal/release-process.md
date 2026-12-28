@@ -5,6 +5,8 @@ preparing Big BiS List releases. Other governance documents should link here
 instead of copying an independent command list. The playbook stays internal;
 `.pkgmeta` excludes `docs` from packaged addon artifacts.
 
+**Forever is paused.** The controls below are required policy, not evidence of their implementation. Follow the [current decision](approved-plans/status.md), [destination checks](../product/tasks/enforcement.md#before-the-first-shared-write) and [product record](../product/review.md#player-verification). No instruction here activates a writer. Anniversary stays paused.
+
 ## Client Scope
 
 Prepare releases for Forever by default. Anniversary work resumes only at the
@@ -182,21 +184,35 @@ scripted verification receipt.
 
 Record the automated gate result, content-schedule review, and in-game result in
 the release PR or handoff. A skipped applicable check must include its reason,
-risk, owner, and follow-up. Treat an undocumented skip as a failed gate; the
-release owner must explicitly accept a documented exception before publishing.
+risk, owner and follow-up. A documented skip cannot waive an applicable
+blocking requirement. Apply only existing explicitly scoped policy exceptions.
+Require the itemized player evidence in addition to the legacy fields for a
+new gameplay baseline.
 
 ## Publish
 
-After all gates pass, push the release commit, tag it, push the tag, and create
-the GitHub release:
+For Forever, use one protected release-preparation PR route for first launch,
+subsequent releases, authorized data patches and recovery. No direct push
+to main. No separate local tagging or publication shortcut. A qualified
+development branch or head-only PR check is insufficient.
 
-```powershell
-$version = "<next-version>"
-git push origin HEAD:main
-git tag $version
-git push origin $version
-
-gh release create $version --repo codecrete-ross/BigBisList --title $version --notes-file RELEASE_NOTES.md
+1. Freeze the accepted base, exact proposed tree and parents, version, evidence,
+   product revision, authorization and prepared notes. Require independent
+   review and strict FullData on the clean combined result. A moved target
+   invalidates stale approval and demands a new combined check.
+2. Require the current decision at the destination before merge. Use a
+   conditional writer or equivalently enforced protected merge. Do not queue
+   an autonomous merge that can outlive its authorization. Verify the actual
+   merged SHA, parents and tree against the approved result. Require strict
+   release qualification on that exact commit before any numeric tag. Reuse
+   proof only for the same exact candidate under the verification policy.
+3. The sole authorized writer rechecks release authority and destination
+   immediately before the numeric tag. That tag can trigger CurseForge
+   ingestion immediately. Never move it to recover. Verify the tag target
+   and hosted tag gate before publishing the GitHub announcement with
+   generated notes. Verify both public results independently. On uncertainty
+   preserve the journal, read back each completed effect and stop further
+   writes until reconciled.
 ```
 
 The generated, player-facing `RELEASE_NOTES.md` is the source for both GitHub
@@ -207,7 +223,7 @@ work belongs in release
 evidence and repository history. The `manual-changelog` field is CurseForge
 configuration terminology; CurseForge automatically reads it from the pushed
 Git tag through the repository webhook, builds the release file, and publishes
-that tag's changelog. The repository commands submit the release. Verify
+that tag's changelog. Verify
 automatic ingestion separately. There is no manual CurseForge upload step.
 
 Do not manually upload generated zip files, edit a published CurseForge
@@ -290,7 +306,7 @@ The 71427 projection at push 115062 covers 298 identities, including two Head of
 
 ### Release controls
 
-The accepted main tag owns release generation. The collector requires matching gameplay and artifact evidence, a successful public tag check, published release and [verified downloaded file](#verify-the-published-forever-file) before one-time initialization. An explicit disable or interrupted activation needs review. Recovery uses the saved publication state to check the same PR, actual merge tree, tag, release and CurseForge file. Missing ingestion evidence stays pending. Never rerun the former weekly publisher alongside the collector.
+The accepted main tag owns release generation. Before any activation require a separately authorized, successful real scheduled qualification with publication disabled and zero publishing effects. A manual replay, unchanged no-op or simulated scheduler is insufficient. Also require matching gameplay and artifact evidence, a successful public tag check, published release and [verified downloaded file](#verify-the-published-forever-file) before one-time initialization. An explicit disable or interrupted activation needs review. Recovery uses the saved publication state to check the same PR, actual merge tree, tag, release and CurseForge file. Missing ingestion evidence stays pending. Never rerun the former weekly publisher alongside the collector.
 
 ### Source review and historical recovery
 
@@ -341,31 +357,40 @@ acceptance for the final packaged digest. Complete release preparation,
 including the version in `Config.lua` and generated data, before identifying
 that digest. If it changes, renew gameplay acceptance for the new artifact.
 Keep automatic publication dormant until the release from `main`, its tag,
-strict qualification, package, verified ingestion and gameplay receipt agree. Only then may the publisher initialize
+strict qualification, package, verified ingestion and gameplay receipt agree. Only then and with separate activation approval may the publisher initialize
 `FOREVER_LIVE_BASELINE_TAG` and `FOREVER_DATA_AUTO_RELEASE`. Respect later
 disablement. Any day with verified shipped changes can produce one data-only
 patch per cycle from the published baseline. Require branch checks and keep
 unfinished integration work out of the release.
 
-For later data patches, verify that the receipt's source SHA is the publishing
-baseline on main. Download the hosted
-**forever-weekly-report** into a run directory and **forever-refresh-state** into its `cache`
-subdirectory. For a **ready** report, use the commands below with the authenticated workspace
-GitHub CLI account. The transfer checks the bundle's parent, tree, and commit against the receipt.
-The submit step checks the entire data delta, opens or reuses the PR, and enables checked
-auto-merge. Wait for the PR to merge and obtain its actual merge SHA for verification.
+### One publication path, including recovery
 
-```powershell
-python -m tools.forever_weekly restore --state-dir $state
-python -m tools.forever_weekly submit --state-dir $state --baseline-tag $baseline
-python -m tools.forever_weekly verify-merge --state-dir $state --baseline-tag $baseline --commit $mergeSha --pr-number $prNumber
-python -m tools.forever_weekly publish --state-dir $state --baseline-tag $baseline
-```
+For later data patches verify the accepted baseline, current main and
+published artifact chain. The existing scheduled collector owns proposed
+updates. Use the protected PR route above. Former standalone weekly submit,
+merge verification and publish commands are outside the authorized path,
+including during recovery. Retain archived reports as evidence only. Until
+every competing path is proven contained and the writer itself enforces the
+decision, keep publication disabled.
 
-Inspect the hosted tag check and [verify the published file](#verify-the-published-forever-file) for each data patch. An unchanged run keeps its version.
-Blocked runs retain the report and independently verified equipment evidence where available.
-If a run stops after merge or tag push, resume verification and publication on the original merge
-SHA. The publisher checks an existing tag and its release notes before resuming.
+- On every wake compare fresh source evidence, retained development
+  changes, unfinished journals, accepted main, latest tag and verified
+  public contents. An unchanged guide can still leave an eligible patch.
+  A main, tag or ingestion discrepancy requires recovery before a new cycle.
+- Verify receipt source SHA, parent, tree, exact changed inputs and approved
+  data-only scope. Group all independent eligible changes from one cycle in
+  one patch. Hold dependent changes together and carry unresolved claims
+  forward explicitly. A true no-op consumes no version.
+- Serialize each effect against disablement and changed authority. Revalidate
+  the live switch, governing record, baseline, proposed result and target
+  at the protected writer. Disabled, stale or unknown means no new effect.
+  Include outstanding merges and retries. If revocation cannot be enforced,
+  do not enable unattended operation.
+- If interrupted, reconcile the same cycle, branch, PR, merge SHA, tag,
+  release and [download](#verify-the-published-forever-file) before any retry.
+  Recover by verified identity, never by filename alone. Do not duplicate
+  or move a completed effect. After activation verify the first real changed
+  cycle independently from end to end.
 
 The same live-tested baseline covers data-only patches for the same client
 build, manifest, runtime, assets, eligibility rules, and scoring configuration.

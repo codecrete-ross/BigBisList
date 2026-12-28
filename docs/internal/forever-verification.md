@@ -33,6 +33,8 @@ the Mac. Push only reviewed development files.
 
 ## Resume dependent work
 
+Check the current scope, [required decisions](../product/tasks/plan.md#before-any-restart), independent protections and [G7 review](../product/tasks/feedback.md) first. No milestone or missed notification can revive paused work. A source-only check on a PR head cannot qualify its combined merge result or supply delivery authority.
+
 When an approved change lands on `codex/forever-integration` or a live install
 is verified, the implementation owner sends the exact milestone to
 [Planning](approved-plans/index.md) immediately. Preserve the source commit,

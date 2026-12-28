@@ -16,6 +16,8 @@ and [proof against historical failures](../../product/tasks/regressions.md)
 before other development. [G7 · Feedback and revisions](../../product/tasks/feedback.md)
 is mandatory in the proposed first phase and throughout planning and development.
 It includes reopening invalid results and learning from escaped defects.
+The [retained decisions](../../product/decisions.md) and
+[additional challenges](../../product/tasks/challenges.md) address the first independent review.
 This revised plan is unexecuted. No checks,
 branch restrictions or automation changes are authorized by this record.
 No new implementation plan has been approved. The [audit](../../product/baseline.md)

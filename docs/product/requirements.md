@@ -4,27 +4,29 @@
 
 These are target behaviors. A passing case or an old approval does not establish that a version currently meets them. Preserve the full approved examples and scope behind each entry. Each ID stays fixed as the implementation changes. Add IDs for new jobs and mark a replacement explicitly if one is retired.
 
+Read these checks with the [surviving commitments](decisions.md) and [Phase 1 challenges](tasks/challenges.md). The examples set a minimum. Earlier material conditions still apply unless a recorded decision specifically replaces them. Resolve conflicts before accepting work. Link the complete rule, check and reference at one commit.
+
 ## Find a task
 
 | Area | Checks | Responsible role |
 | --- | --- | --- |
 | Product | [F01 Drop decisions](#f01) · [F02 Existing tasks](#f02) · [F46 Requirement changes](#f46) | Product owner and independent reviewer |
-| Character | [F03 Reference gear](#f03) · [F04 Phase and level](#f04) · [F05 Future gear](#f05) · [F06 Spec eligibility](#f06) | Character and eligibility owner |
+| Character | [F52 Set lifecycle](#f52) · [F03 Reference gear](#f03) · [F04 Phase and level](#f04) · [F05 Future gear](#f05) · [F06 Spec eligibility](#f06) | Character and eligibility owner |
 | Guides | [F07 Rankings](#f07) · [F08 Outfits](#f08) · [F09 Pre-Raid](#f09) · [F10 Rank colors](#f10) | Published guide owner |
-| Discovery | [F11 Relevant gear](#f11) · [F12 Exact lookup](#f12) · [F13 Filters and sorting](#f13) · [F14 Planning](#f14) · [F49 Restrictions](#f49) | Gear list owner |
-| Advice | [F15 Weapon pairs](#f15) · [F16 Paired slots](#f16) · [F17 Wear or acquire](#f17) · [F18 Tradeoffs](#f18) · [F19 Sets and effects](#f19) · [F20 Inspectors](#f20) · [F21 Automatic checks](#f21) | Comparison owner |
-| Badges | [F22 Bag upgrades](#f22) · [F23 Physical copies](#f23) | Inventory and host owner |
-| Sources | [F24 Drop sources](#f24) · [F25 Access](#f25) · [F26 Components](#f26) · [F27 Stats](#f27) · [F28 Client evidence](#f28) | Item data owner |
+| Discovery | [F56 Run targets](#f56) · [F11 Relevant gear](#f11) · [F12 Exact lookup](#f12) · [F13 Filters and sorting](#f13) · [F14 Planning](#f14) · [F49 Restrictions](#f49) | Gear list owner |
+| Advice | [F53 Copies and offers](#f53) · [F15 Weapon pairs](#f15) · [F16 Paired slots](#f16) · [F17 Wear or acquire](#f17) · [F18 Tradeoffs](#f18) · [F19 Sets and effects](#f19) · [F20 Inspectors](#f20) · [F21 Automatic checks](#f21) | Comparison owner |
+| Badges | [F54 Item surfaces](#f54) · [F22 Bag upgrades](#f22) · [F23 Physical copies](#f23) | Inventory and host owner |
+| Sources | [F50 Rewards](#f50) · [F51 Directions](#f51) · [F24 Drop sources](#f24) · [F25 Access](#f25) · [F26 Components](#f26) · [F27 Stats](#f27) · [F28 Client evidence](#f28) | Item data owner |
 | Preparation | [F29 Enchants](#f29) · [F30 Consumables](#f30) · [F31 Recipes](#f31) | Enhancement owner |
 | Workspace | [F32 Equipped pane](#f32) · [F33 First use](#f33) · [F34 Keyboard and recovery](#f34) · [F35 Wishlist](#f35) · [F36 Settings and help](#f36) | Interface owner |
 | State | [F37 Ownership](#f37) · [F38 Saved work](#f38) · [F39 Response time](#f39) · [F40 Frame cost](#f40) | Runtime and persistence owner |
 | Updates | [F41 Source changes](#f41) · [F42 Merge safety](#f42) · [F43 Stable tests](#f43) · [F44 Publishing](#f44) | Guide update owner |
 | Release | [F45 Delivery](#f45) | Release owner |
-| Support | [F47 Private diagnostics](#f47) · [F48 Handoffs](#f48) | Verification and integration owner |
+| Support | [F55 Coverage](#f55) · [F47 Private diagnostics](#f47) · [F48 Handoffs](#f48) | Verification and integration owner |
 
 ## Reading the references
 
-Each reference points to the approved text in one of the two December 27 archives. For example, M1 is the first block after the main title. The numbers count paragraphs, headings, captions, cross-references and complete tables separated by blank lines in each original document. They include context as well as requirements. Private previews are represented by their captions. No reference authorizes delivery.
+Each reference points to the approved text in one of the two December 27 archives. For example, M1 is the first block after the main title. The numbers count paragraphs, headings, captions, cross-references and complete tables separated by blank lines in each original document. They include context as well as requirements. Private previews are represented by their captions. No reference authorizes delivery. M, I, T, W and R cover Plan 41. The history index also covers earlier decisions. The number of references says nothing about completeness.
 
 | Prefix | Archived text | Blocks |
 | --- | --- | --- |
@@ -58,7 +60,7 @@ Approved sections · [M5] · [I42] · [W2] · [W3] · [W4] · [W7] · [W12] · [
 
 **Change a requirement deliberately.** Every feature has a named responsibility, a current rule, a positive and negative example, and evidence of the first and final answer on an exact candidate. Record a superseded rule and its reason.
 
-**Check.** Trace a proposed edit through every affected task. Reject an obsolete test protecting a lost workflow. Keep history immutable and explicitly record any removed capability. An independent reviewer must find and complete the task without coaching.
+**Check.** Trace a proposed edit through every affected task. Reject an obsolete test protecting a lost workflow. Keep history immutable and explicitly record any removed capability. An independent reviewer must find and complete the task without coaching. Delete one condition while keeping the paragraph link, then change just a Page check. Stop both through the discrepancy procedure. Require a matched, independently reviewed repair.
 
 **Ongoing review.** Apply [G7](tasks/feedback.md) from planning through later feedback. Record the finding, authority and affected work. Keep active guidance, examples and tests consistent. Reopen unsupported prior passes. Require independent proof of the correction and a prevention check for significant escaped defects. A routine clarification that preserves intent can proceed within existing authority.
 
@@ -70,7 +72,7 @@ Approved sections · [M26] · [M38] · [M39] · [M40] · [M41] · [I2] · [I3] �
 
 **Choose spec and reference gear.** Distinguish active character, alternate spec, guide build, purpose and preview. Use verified worn gear or an associated complete set. Name the reference and withhold personal advice if it is missing.
 
-**Check.** Hover before opening the window. Supply, delete and invalidate a real Protection set. Require a preview without it and recomputed advice with it. Include hunter ammo and quiver facts where relevant.
+**Check.** Hover before opening the window. Supply, delete and invalidate a real Protection set. Require a preview without it and recomputed advice with it. Include hunter ammo and quiver facts where relevant. Require player-discoverable association and clearing under F52.
 
 Approved sections · [M4] · [M16] · [I4] · [I27] · [I28] · [R3]
 
@@ -94,7 +96,7 @@ Approved sections · [R3] · [R11]
 
 **Use a recommendation for the right spec.** Keep class restrictions and build-specific talent and effect support explicit. A weight model from another phase must be identified and justified.
 
-**Check.** Verify complete equipped examples for all 28 profiles with supported talents, selected purpose, one gain, a downgrade and a refused unsupported claim. Never substitute a nearby model silently.
+**Check.** Verify complete equipped examples for all 28 profiles with supported talents, selected purpose, one gain, a downgrade and a refused unsupported claim. Never substitute a nearby model silently. Start with all nine classes and 28 specs across 1–9, 10–19, 20–39, 40–59 and 60 Pre-Raid. Expand those 140 contexts by talent build, activity, purpose and each supported tier. Include Solo, +2-level Damage or Threat, Survivability, Sustain and Throughput as applicable. Prove each selection uses its own legal owned optimum.
 
 Approved sections · [I31] · [R3]
 
@@ -138,7 +140,7 @@ Approved sections · [M5] · [M12] · [M22] · [I43] · [I44]
 
 **Find worthwhile gear without scrolling through everything.** Every default row needs a reason for this character. Screen unlisted items. Surface supported gains, partners, thresholds and alternatives. Separate unresolved possibilities and acquisition components.
 
-**Check.** Use a complete outfit. Seed an unranked upgrade, a set enabler, a legal sidegrade and unusable loot. Reject both a hidden gain and a default row justified only by a route.
+**Check.** Use a complete outfit. Seed an unranked upgrade, a set enabler, a legal sidegrade and unusable loot. Reject both a hidden gain and a default row justified only by a route. Reconcile every omission against F55. A missing result hidden before screening is still a failure.
 
 Approved sections · [I23] · [W5] · [W8] · [W9] · [W10] · [W11] · [W18] · [W24] · [R2] · [R4] · [R5] · [R6] · [R16] · [R17] · [R18] · [R26]
 
@@ -170,7 +172,7 @@ Approved sections · [I42]
 
 **Explain why an item is unusable.** Check equipment restrictions before deferring work for an unknown effect. Keep the item in search and All loot with the most decisive reason. Separate a missing effect from inability to equip the item.
 
-**Check.** Check bow versus Paladin, plate versus cloth-only class, shields and both hand positions. For a valid class retain the effect warning. For an incompatible one require the restriction first. Recheck special cases on independent build evidence. A new effect may change a legal item’s value. It cannot by itself make a prohibited weapon usable.
+**Check.** Check bow versus Paladin, plate versus cloth-only class, shields and both hand positions. For a valid class retain the effect warning. For an incompatible one require the restriction first. Recheck special cases on independent build evidence. A new effect may change a legal item’s value. It cannot by itself make a prohibited weapon usable. Distinguish equipment law from recommendation policy. Across eight body slots require Mail through 39 and Plate from 40 for Protection Warriors and Paladins, Leather for Feral tanks. From 40 a legal Mail alternative earns Threat-only advice at both ≥12 points and ≥30% over resolved best legal owned Plate, a gain over current gear and no Defense warning. Never give this exception default tank rank, equip arrow or universal Best reward. Test both thresholds just below and at the limit, absent Plate, 39→40, cloaks, shields, jewelry, weapons, relics, worn facts, packed lists and saved advice. Keep a legal but discouraged piece inspectable.
 
 Approved sections · [I23] · [I31] · [W5] · [W11] · [R4] · [R5] · [R8] · [R17]
 
@@ -196,15 +198,15 @@ Approved sections · [M4] · [M33] · [I29] · [I30] · [I31] · [W26] · [R7] �
 
 **Tell wear now from worth acquiring.** Show separately how the change compares with current equipment and with the best set already owned. Name bag, bank or partner requirements and the exact slot.
 
-**Check.** Use current, bag, bank and new alternatives in both orders. A gain over worn gear remains visible even if acquisition adds nothing. A bank-only action must not masquerade as equip now.
+**Check.** Use current, bag, bank and new alternatives in both orders. A gain over worn gear remains visible even if acquisition adds nothing. A bank-only action must not masquerade as equip now. Use F53 to distinguish an extra offer from the selected held copy. Name a stronger owned option even when it is filtered out.
 
 Approved sections · [M17] · [I27] · [I29] · [W20]
 
 ### F18
 
-**Understand tradeoffs and caps.** Name purpose, reference set, signed change, material cost and uncertainty. Do not collapse Survival and Threat. Evaluate permanent Defense, hit, expertise and talent caps on the complete result.
+**Understand tradeoffs and caps.** Name purpose, reference set, signed change, material cost and uncertainty. Do not collapse Survival and Threat. Evaluate permanent Defense, hit, expertise and talent caps on the complete result. Use matching published numbers only within their stated conditions. Trace author, date, units, conversion, talents, target, rotation, equipment and caps to the shipped result. Priority order cannot supply exchange rates. For missing numbers require a matched reproducible simulation, measurement or documented role formula. Identify shared authors and simulators.
 
-**Check.** Cross-check both purposes without rounding first. Test 440 to 430 with temporary Defense, a hit cap crossing, a competing talent choice and conflicting effects. Reject a confident win from unsupported weights.
+**Check.** Cross-check both purposes without rounding first. Test 440 to 430 with temporary Defense, a hit cap crossing, a competing talent choice and conflicting effects. Reject a confident win from unsupported weights. For every confident mixed-stat scope in F06 reserve exact competing swaps outside calibration. Derive expected winners independently from applicable evidence, in both directions, with ties, build reversals and paired swaps. Verify cold and restored visible advice and marks. Break a coefficient without changing any published rank. A clear wrong winner must fail even if labeled possible. Missing evidence blocks confidence and a missing required example fails verification. Repeat on Wednesdays even if unchanged, and on local prerelease and public candidates.
 
 Approved sections · [I29] · [I31] · [W26] · [R7]
 
@@ -236,9 +238,9 @@ Approved sections · [I41] · [W10] · [W21] · [R6] · [R14]
 
 ### F22
 
-**Recognize a real gain in a bag.** A personal mark needs a verified gain on a usable owned copy for a supported spec. An unconfirmed source alone neither grants nor suppresses it. Separate guide interest from personal gain.
+**Recognize a real gain in a bag.** Require an exact accessible owned copy in a legal best-owned improvement over the named reference for a supported active or configured second spec. Require a verified set for that spec and the correct purpose. Browsing, a weaker gain over worn, a bank-only dependency, unreadable variant, absent partner, policy exception or uncertainty that could reverse the decision cannot earn a personal arrow. Guide interest stays separate. A disputed route alone cannot erase an earned gain.
 
-**Check.** Use an independently positive bag and the old negative bag. Require every eligible gain, a no-gain control and an unsupported case. An empty bag of badges is never sufficient proof.
+**Check.** Use an independently positive bag and the old negative bag. Require every eligible gain, a no-gain control and an unsupported case. An empty bag of badges is never sufficient proof. In one purpose give mutually exclusive bag rings A and B +5 and +7 vs equipped. Show A −2 vs B, B best owned and only B marked. Remove B, require A, restore B, require only B. Repeat with a stronger verified bank alternative, the other purpose, no verified second set and a disputed source. Check before any hover or open and again after rebinding.
 
 Approved sections · [M20] · [M32] · [I5] · [I11] · [I34] · [I35]
 
@@ -264,7 +266,7 @@ Approved sections · [M3] · [M10] · [M11] · [M18] · [M28] · [M32] · [I7] �
 
 **Separate the route from access.** State which drop, quest, vendor, craft, container or exchange grants the item. Preserve faction, gates, starter, prerequisites, standing, cost and viable alternatives. Claims and access are independent.
 
-**Check.** Exercise both factions on quest item 13965 and vendors for 19325. Verify a cost and unconfirmed seller separately. Unknown eligibility must not pass Available now. Preserve a valid alternate when another route changes.
+**Check.** Exercise both factions on quest item 13965 and vendors for 19325. Verify a cost and unconfirmed seller separately. Unknown eligibility must not pass Available now. Preserve a valid alternate when another route changes. Give eligible seller A a cost of 100 and ineligible B a cost of 75. With 75 in the wallet neither is actionable. At 100 only A qualifies. Reverse faction or standing and expire the cheap route. Verify the same complete route on the row, filter, Details and next step. Never combine the best fields from different branches.
 
 Approved sections · [I7] · [I16] · [I18]
 
@@ -288,7 +290,7 @@ Approved sections · [M3] · [M10] · [M11] · [M18] · [M28] · [M33] · [I15] 
 
 **Know which build supports the evidence.** Tie every field to the correct live or archived build and hotfix. Bound affected joins explicitly. Do not guess which items inaccessible database rows represent.
 
-**Check.** Require independent extraction, row identity where available, hotfix sequence, field-specific joins and scope. Resolve target alignment and pending acceptance before public claims. Preserve the historical failure if IDs remain unknown.
+**Check.** Require independent extraction, row identity where available, hotfix sequence, field-specific joins and scope. Resolve target alignment and pending acceptance before public claims. Preserve the historical failure if IDs remain unknown. Keep the 71037 release reference, 71139 winner examples, 71619 installation evidence, preview and any successor distinct. Re-prove a scope on the target or independently demonstrate unchanged inputs, mechanics, formulas, APIs and outcomes for every transferred claim. Inject a changed hotfix or talent under an unchanged item ID. Reject the transfer. Matching numerical code alone cannot validate the model.
 
 Approved sections · [I25]
 
@@ -298,7 +300,7 @@ Approved sections · [I25]
 
 **Check enchants on worn or planned gear.** Access Enchants from any phase. Show current, missing and improved options, slot, eligibility, spec and purpose. Identify Pre-Raid-only references. Preserve supported socket or gem checks separately.
 
-**Check.** Find a missing Wrist enchant with Head also selected. Check an already satisfied choice and an ineligible item. A leveling character must not inherit an endgame recommendation. Check gem advice only where the exact Forever item and client support it.
+**Check.** Find a missing Wrist enchant with Head also selected. Check an already satisfied choice and an ineligible item. A leveling character must not inherit an endgame recommendation. Check gem advice only where the exact Forever item and client support it. Select an enchanted worn bracer and a bare planned replacement. Reverse them. Name the exact target, existing enchant, eligibility, missing improvement, cost and materials. Never borrow satisfaction from the other copy. Switch slots and phase, then return.
 
 Approved sections · [I42] · [W4] · [W19] · [R13] · [R25]
 
@@ -340,7 +342,7 @@ Approved sections · [M5] · [M15] · [M24] · [M25] · [M34] · [I39] · [I40] 
 
 **Use the keyboard and recover from interruptions.** Preserve readable text independent of color, focus order, Escape and Back, resize, model failure, hover, disabled states and context across open, busy and empty views.
 
-**Check.** Complete a comparison, filter, preparation and cancellation without a mouse. Check focus through scrolling, settings, nested panels, resize, stale jobs and return. Verify native contrast and screen-edge placement separately.
+**Check.** Complete a comparison, filter, preparation and cancellation without a mouse. Check focus through scrolling, settings, nested panels, resize, stale jobs and return. Verify native contrast and screen-edge placement separately. Begin with game focus and /bbl. Without a mouse or assigned focus, select Head and Wrist, change phase, inspect Enchants, compare, cancel work, close nested panels with Escape and return input to the game. Hidden, clipped or trapped focus fails even if the handler ran. Repeat in a narrow window and across a late reorder.
 
 Approved sections · [M24] · [I46] · [W27] · [R19]
 
@@ -372,7 +374,7 @@ Approved sections · [I34] · [I37]
 
 ### F38
 
-**Keep valid work across an upgrade.** Restore unaffected numerical advice, badges and pages on first eligible paint. Invalidate only changed dependencies. Reformat changed labels without discarding still-valid comparisons.
+**Keep valid work across an upgrade.** Restore unaffected numerical advice, badges and pages on first eligible paint. Invalidate only changed dependencies. Reformat changed labels without discarding still-valid comparisons. Keep full populated 150,310 and 300,620 entry histories in the comparison. Measure startup, peak and settled memory, serialized bytes, save and logout, reload and relog. No unproven size cutoff or silent discard.
 
 **Check.** Write a populated save with 52729d5a. Read it unchanged on the exact new package, interrupt and relog. Independently count repeated scoring for unaffected rows and require changed Armor and wrong-slot rows to be recomputed before display. Use the recorded installed writer as well as a fresh current writer. Repeat the transition with the same rank and a different source, then a changed numerical input.
 
@@ -382,7 +384,7 @@ Approved sections · [I32] · [T8] · [T25] · [R12] · [R22]
 
 **Get the answer before the moment passes.** With facts available require correct advice and badge or proven absence by 250 ms, useful Alt by 500 ms and saved rows by 100 ms. Reuse on the first eligible frame.
 
-**Check.** Measure input, first useful and final stable answer, actual icon, delayed facts, recovery and drain separately at 20, 60 and 144 FPS. Preserve missed trials. Removing a valid result cannot count as faster.
+**Check.** Measure input, first useful and final stable answer, actual icon, delayed facts, recovery and drain separately at 20, 60 and 144 FPS. Preserve missed trials. Removing a valid result cannot count as faster. Start at the external event, before acquisition or queuing. For missing facts retain that wait and start a separate recovery clock at independent delivery. Measure held Alt from the request with the item bound, later Alt from the keypress, and restored content at the first independently eligible draw. Use the complete workload in [the timing cases](tasks/challenges.md#timing).
 
 Approved sections · [I38] · [T23] · [T24]
 
@@ -390,7 +392,7 @@ Approved sections · [I38] · [T23] · [T24]
 
 **Keep the game responsive.** Keep callbacks and scheduled work in the same frame budget. Meet 0.5 ms closed or in combat and 2 ms ordinarily open. Cancel stale work, preserve correct results and stay quiet at idle.
 
-**Check.** Include preceding jobs and host callbacks, initial registration and work after display. Require exact badges and late recovery without idle polling, rescoring or repeated container scans. Compare equal populated saves.
+**Check.** Include preceding jobs and host callbacks, initial registration and work after display. Require exact badges and late recovery without idle polling, rescoring or repeated container scans. Compare equal populated saves. Apply [the dynamic allowance](../internal/adr/2026-12-08-forever-dynamic-frame-budgets.md) only to eligible new reusable computation and persistence within a preassigned whole-frame cap. Measure ordinary costs separately in mixed frames. No extension for callbacks, redraw, reuse, recent input, slow or unknown pacing, waiting for facts or combat.
 
 Approved sections · [I38] · [T23] · [T24]
 
@@ -408,7 +410,7 @@ Approved sections · [M3] · [I17] · [I24] · [T7] · [T11] · [T12] · [T13] �
 
 **Protect neighboring ranks and claims.** Merge by stable identity and complete section. Recompute final unique positions, preserve genuine order changes and dependent fields, reject collisions, and load both generated Lua files on the target interpreter.
 
-**Check.** Replay the original corruption. Verify all positions, IDs, neighbor values, changed source links, both planner selections and a repeat merge. A corrupted or unloadable candidate must stop before replacement.
+**Check.** Replay the original corruption. Verify all positions, IDs, neighbor values, changed source links, both planner selections and a repeat merge. A corrupted or unloadable candidate must stop before replacement. Accept a complete evidenced insertion, substitution and removal with unchanged tests. Hold a truncation, missing neighbor, ambiguous variant or changed sibling without deleting the last verified section. Verify final ordinals, references, displaced selections and saved dependencies independently of page offsets.
 
 Approved sections · [T3] · [T7] · [T14] · [T15] · [T16]
 
@@ -422,9 +424,9 @@ Approved sections · [M6] · [M13] · [M30] · [T1] · [T2] · [T3] · [T4] · [
 
 ### F44
 
-**Run unattended, recover and publish exactly once.** One scheduled owner must progress a verified meaningful change once, make a no-op quiet and keep blocked work visible. Disablement must stop side effects even on retry. Verify the actual downloadable package, notes and version.
+**Run unattended, recover and publish exactly once.** One scheduled owner reconciles incoming evidence, development, accepted main and the last verified published contents on every wake. Bundle the eligible changes of a collection cycle in one patch. Keep held work explicit, recover unfinished cycles before duplicating any effect and keep true no-ops quiet. Disablement must stop new effects even on retry. Verify the actual downloadable bytes, notes and version.
 
-**Check.** Simulate interruption at each external effect and lost acknowledgement. Reject wrong bytes with the right filename and a disabled retry. After separate activation observe a real changed run from accepted main through verified ingestion.
+**Check.** Simulate interruption at each external effect and lost acknowledgement. Reject wrong bytes with the right filename and a disabled retry. After separate activation observe a real changed run from accepted main through verified ingestion. Prove a real scheduled qualification with publication disabled first. Change only published lag, change the base during checks and disable a queued merge. Reject stale authorization at the destination. Exercise every command including recovery through the same authority. A pushed tag may already have triggered external ingestion.
 
 Approved sections · [M6] · [M30] · [M35] · [T13] · [T17] · [T18] · [T19] · [T28] · [T29]
 
@@ -434,7 +436,7 @@ Approved sections · [M6] · [M30] · [M35] · [T13] · [T17] · [T18] · [T19] 
 
 **Approve the version actually being delivered.** Keep engineering checks, populated visual review, installation, in-game acceptance, public release and subsequent automation distinct. Preserve an exact rollback and require the ordinary account readback.
 
-**Check.** Compare the exact populated design with both untouched originals. Require separate authorization for replacement. Use the full release playbook, gameplay on the final artifact and separate first-launch approval. No automatic local replacement.
+**Check.** Compare the exact populated design with both untouched originals. Require separate authorization for replacement. Use the full release playbook, gameplay on the final artifact and separate first-launch approval. No automatic local replacement. Use the [complete player record](review.md#player-verification) even where older receipt fields are less specific.
 
 Approved sections · [M31] · [M34] · [M36] · [I47] · [T20] · [T26] · [T27] · [T28] · [W28]
 
@@ -455,6 +457,64 @@ Approved sections · [M19] · [I12] · [I36]
 **Check.** Reject mismatched receipts, wrong build, stale writer and missing sections. A reviewer should be able to reproduce the determination from a named source version and artifact without launching another job.
 
 Approved sections · [M8] · [M27] · [M37] · [I8] · [I9] · [T21] · [T22]
+
+## Preserved player tasks
+
+### F50
+
+**Choose a quest reward.** Evaluate each mutually exclusive choice with its guaranteed items, quantities and all relevant purposes. An individual earned mark can appear as soon as its own dependencies resolve. Require the complete set and agreement on a unique meaningful current winner for Best reward. Name split spec winners separately. Keep Solo and forecast views advisory. A vendor coin requires known quantities and prices and no plausible gear gain across tracked specs.
+
+**Check.** Reverse the winner with a guaranteed partner. Test split purposes, tie, conditional gain, forecast-only win, missing price and one delayed choice. A late reply must bind to the same quest and row. Compare total vendor values including stack sizes. Filtered-out rewards remain in the decision.
+
+Earlier authority · [Role advice](../internal/approved-plans/03-role-advice-revision.md) · [Rewards and armor](../internal/approved-plans/05-login-quest-and-tank-gear.md)
+
+### F51
+
+**Follow the next acquisition step.** Identify the exact quest chain, current prerequisite, faction, objective and destination at the precision supported. Offer map or waypoint actions only on an explicit request with a supported client call and verified map and position for that step. Protect existing destinations and explain unavailable actions.
+
+**Check.** Move from prerequisite to turn-in, change faction, then change selection before the lookup resolves. Check map-only evidence, wrong map, missing coordinates, a blocked call and an existing pin. Verify a successful chosen destination, cancellation and no silent replacement or stale navigation.
+
+Earlier authority · [Quest and map workflows](../internal/approved-plans/39-forever-redesign-and-public-release.md)
+
+### F52
+
+**Control the gear used for another spec.** Let a player discover, associate, inspect, verify and clear the reference. Show spec, purpose, provenance, age, pieces and what to do when invalid. Require the last verified complete worn set or a separately validated explicit association. Never capture a transitional outfit or silently treat current off-spec gear as that set.
+
+**Check.** Start with Ret and no Protection reference. Browse, establish the correct association from normal controls, inspect it without relying on hover, switch gear and talents in both event orders, invalidate a piece, recover and clear. Inspect worn, bag, list and tips before and after relog. Clearing removes dependent personal claims immediately without losing unrelated work.
+
+Earlier authority · [Equipment controls](../internal/approved-plans/34-endgame-guide-and-personal-equipment-redesign.md) · [Reference and badge eligibility](../internal/approved-plans/41-rebuild-gear-advice-and-guide-updates.md)
+
+### F53
+
+**Distinguish a held copy, an additional offer and a pinned swap.** Inspect an owned copy against legal owned alternatives, using that physical copy at most once. Preserve its winning status and show worn change separately. To price a genuine offer compare the best legal combination after adding only its offered quantity with the previous optimum. Compare Slot honors the explicit pinned replacement. Equip from Bags uses actual worn gear.
+
+**Check.** Hold one non-unique ring. Inspect it, offer an identical second that improves the other finger, then forbid the pair with a unique rule. Include two same-link copies, suffixes, an absent bank copy and a pinned finger that differs from the optimum. Reverse order and relog. Check both signs, copy counts, explanations, badge and exact physical replacement.
+
+Earlier authority · [Owned vs equipped](../internal/approved-plans/15-best-owned-personal-advice.md) · [Offers and pairs](../internal/approved-plans/22-best-owned-tooltips-responsive-lists-and-native-search.md)
+
+### F54
+
+**Inspect the intended item wherever it appears.** Inventory native and supported host surfaces independently. Cover bags, storage, equipment, quests and loot, vendors and buyback, auctions, mail, trade, inspection, recipes, flyouts, links, previews and supported third-party frames. Identify the actual item, copy or offer, permission and intended gesture. Preserve native actions and explain a restricted or unsupported comparison.
+
+**Check.** Press row A, deliver a late fact, reorder, filter or recycle onto B, then release. Only the original still-valid A action or a safe cancellation is allowed. A fresh press on B fires exactly once. Repeat by keyboard, modified link and drag, on a stationary tooltip and on both bag hosts. Check blocked APIs, native ownership, conflict with an overlay, closing and reopening.
+
+Earlier authority · [Item interactions](../internal/approved-plans/29-forever-universal-item-comparisons-and-gear-badges.md) · [Usability](../internal/approved-plans/37-forever-ui-polish-interaction-consistency-and-usability.md)
+
+### F55
+
+**Expose recoverable gaps.** Before filtering, independently enumerate exact identities, variants, claims, candidate contexts, physical locations, facts and routes from source evidence and character inventories. Separate static, native-only, both, conflicting, genuinely unavailable and recoverable fields. Give each missing answer an owner, dependency, next evidence and retry condition. A reason label does not complete the work.
+
+**Check.** Reconcile every input to every display or justified disposition and back, across all 28 profiles, including unranked and other-spec records. Preserve the 394-item Ret example with 213 unranked and 21 unranked helms, plus the historical 1,403-identity audit and 263 Armor gaps as fixed cases. Recount changing inputs independently. Remove a recoverable fact, hide a candidate upstream and report every remaining row explained. Fail each loss. Require recovery through the normal view, with equipped examples separate from empty-slot accounting.
+
+Earlier authority · [Evidence and discovery](../internal/approved-plans/41-rebuild-gear-advice-and-guide-updates.md) · [Relevance](../internal/approved-plans/41-one-gear-window-for-every-phase.md)
+
+### F56
+
+**Choose where to run.** Keep Top 3 optional per character and mode. Select distinct eligible picks after filters, keep published conditions and ties, label permitted addon alternatives and leave true vacancies. Preserve full exact search. Count distinct demonstrably improved slots per Pre-Raid dungeon using confirmed drops, trash and required dungeon quests against eligible equipped, bag and verified bank copies. Name targets, encounters and route. Retain raid, outfit and set progress separately.
+
+**Check.** Count duplicate routes once. Test equal or better hidden owned gear, unranked or unknown variants, both legal ring and trinket positions, unique restrictions and a tied third pick. Unknown improvement stays unconfirmed. Expand ties, change filters and inspect a dungeon. Sort by slot count, best rank and name. Top 3 cannot truncate the dungeon calculation. Count set progress only for compatible pieces.
+
+Earlier authority · [Slot picks and dungeon targets](../internal/approved-plans/28-forever-stat-priorities-slot-picks-and-dungeon-targets.md) · [Raid sets](../internal/approved-plans/38-forever-raid-bis-recommendations.md)
 
 [M1]: ../internal/approved-plans/41-rebuild-gear-advice-and-guide-updates.md?plain=1#L3
 [M2]: ../internal/approved-plans/41-rebuild-gear-advice-and-guide-updates.md?plain=1#L5

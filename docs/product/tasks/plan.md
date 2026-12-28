@@ -2,7 +2,13 @@
 
 **Planning only. Implementation stays paused.** This revises the approach to the existing work. No new implementation chat, engineering assignment, installation, automation change or release is authorized. The user must explicitly lift the pause for the scope they choose. Retain unfinished edits, failed evidence, ownership and pending retries.
 
-[Purpose](../README.md) · [49 requirements](../requirements.md) · [Evidence standard](../review.md) · [Ordered work and checks](todo.md) · [Existing status](../../internal/approved-plans/status.md)
+[Purpose](../README.md) · [56 requirements](../requirements.md) · [Evidence standard](../review.md) · [Ordered work and checks](todo.md) · [Existing status](../../internal/approved-plans/status.md)
+
+## Before any restart
+
+Resolve the [documented omissions](challenges.md), reconcile the [surviving decisions](../decisions.md) in both directions and verify one pinned specification across the repository and planning views. Require a fresh independent review of scope, conflicting instructions and false passes. Record the result and remaining gaps under [G7](feedback.md). Only a new explicit decision can resume implementation. Changing the documents grants no operational authority.
+
+After authorization, task 01 establishes [containment](enforcement.md#before-the-first-shared-write) before any shared write. Establish the enforcement system in isolation. G5 must prove it at the destinations before relying on it. G6 is a preliminary assessment until the final G7 exercise and independent exit decision.
 
 ## Phase 1 comes first
 
@@ -10,13 +16,13 @@
 
 [Enforcement design](enforcement.md) · [Historical evidence and expected decisions](regressions.md) · [First-phase work](todo.md#phase-1) · [Feedback and revisions](feedback.md)
 
-1. Give all 49 requirements executable checks or verified independent review decisions. Generate one scorecard with verified, partial, failing and unverified results. A missing required check blocks the decision it protects.
+1. Give all 56 requirements executable checks or verified independent review decisions. Generate one scorecard with verified, partial, failing and unverified results. A missing required check blocks the decision it protects.
 2. Keep the verifier independent of the candidate. Prove it catches the historical failures, deliberate faults and attempts to weaken the tests. Require uncoached task review for interface changes.
 3. Prove the verifier can accept a legitimate guide update while detecting a bad one. Test the actual pipeline later on separate unseen inputs. Verify behavior, source changes and migration separately. Reject bad merges, stale first answers and incorrect environments.
 4. Require the result before advancing integration, main, the collector, installation or publication. Check direct writes as well as pull requests. Preserve each destination's own approval and verification requirements.
 5. Make [G7 · Feedback and revisions](feedback.md) mandatory. Prove that a discovery changes the affected guidance, checks and prior decisions. A routine correction must proceed without a new player decision. An attempt to weaken a requirement must stop.
 
-**Exit only after independent verification.** The first phase must demonstrate both prevention and a safe route for repairs. Existing failures stay visible. A repaired case cannot return, and broader success cannot offset a lost task. See the [exit decision](enforcement.md#exit-decision). Later work requires this evidence and the player's authorization.
+**Exit only after independent verification.** The first phase must demonstrate both prevention and a safe route for repairs. Existing failures stay visible. A repaired case cannot return, and broader success cannot offset a lost task. See the [exit decision](enforcement.md#exit-decision). Later work requires this evidence and the player's authorization. Every [paired challenge](challenges.md) is mandatory. Include newly added requirements without fixing the count in the verifier.
 
 ## Feedback throughout planning and development
 
@@ -26,7 +32,7 @@ Within authorized work, correct guidance and add examples or checks when the exi
 
 ## What changes about development
 
-The unit of progress is one decision a player can make correctly. The first addon workflow after Phase 1 is a player hovering a weapon while deciding whether to keep the matching shield. An implementation that changes the tooltip text but leaves a false bag arrow has failed that example.
+The unit of progress is one decision a player can make correctly. The first addon workflow after Phase 1 is a player hovering a weapon while deciding whether to keep the matching shield. An implementation that changes the tooltip text but leaves a false bag arrow has failed that example. The same early milestone must handle a complete competing ring search, a confirmed negative, independent host painting and recovery, with a new reviewer able to make the right decision unassisted. Block adoption of the design beyond this slice until tasks 04–06 all pass.
 
 - **Keep one accountable owner for the player task.** That owner carries the answer from evidence to the first useful display, through state changes and back. Existing specialists can investigate independent inputs or challenge the result. They do not each define a different meaning of “upgrade.”
 - **Choose expected answers before changing the implementation.** Freeze a failure, a positive and a close counterexample. Record the source and independent calculation. Give an independent reviewer only a goal. Prove the test can detect a wrong answer. Do not adopt the last screen, a plan illustration or the current candidate's own arithmetic as its expected answer.
@@ -53,7 +59,7 @@ This is a proposed architecture. Compare it with the working parts of the paused
 | Presentation | Deliver the same underlying action to the list, equipment pane, tooltips, badges and inspectors. Use context-specific detail while keeping the meaning. Record the actual visible outcome. | A label is correct in the data and wrong, truncated or missing on a recycled button. |
 | Update and recovery | Separate comparison inputs from source text, order and presentation. Validate dependencies on reuse and retain valid work through an interrupted upgrade. Publish a meaningful data change once. | A spelling change wipes comparisons, a numerical change paints stale advice, or a retry creates two releases. |
 
-**Performance is a design decision from the first case.** With facts ready, require useful personal advice and the correct badge or verified absence in 250 ms, useful Alt in 500 ms, saved rows in 100 ms and validated reuse on the first eligible frame. Include the input callback in the 0.5 ms closed or combat and 2 ms ordinary open limits. At 20 FPS the first target spans five frame intervals. Trace acquisition, legal choices, calculation, formatting, actual paint, persistence and drain separately. A faster internal step cannot pay for missing or deferred work.
+**Performance is a design decision from the first case.** With facts ready, require useful personal advice and the correct badge or verified absence in 250 ms, useful Alt in 500 ms, saved rows in 100 ms and validated reuse on the first eligible frame. Include the input callback in the 0.5 ms closed or combat and 2 ms ordinary open limits. At 20 FPS the first target spans five frame intervals. Trace acquisition, legal choices, calculation, formatting, actual paint, persistence and drain separately. A faster internal step cannot pay for missing or deferred work. Use the [measurement and noise rules](challenges.md#timing), including the narrow previously approved dynamic allowance.
 
 If preparation and the cheapest correct decision already exceed the available budget, isolate the inputs, share invariant work and test a bounded exact alternative against full enumeration. Only discard an alternative when it is provably irrelevant for every applicable purpose, position, threshold, effect and warning. Fall back to exact evaluation when that proof is unavailable. A correct fallback that arrives late remains a performance failure. Reject a path that saves time by suppressing eligible answers or changing a tolerance. Record the blocking stage and reconsider the architecture before expanding that path.
 
@@ -61,7 +67,7 @@ If preparation and the cheapest correct decision already exceed the available bu
 
 | Work | Outcome that permits depending on it |
 | --- | --- |
-| [Phase 1 · 01–03 and G1–G7](todo.md#phase-1) | Independent controls stop historical failures, admit legitimate work and reopen invalid decisions. All 49 requirements have a result and owner. G7 continues at every checkpoint. |
+| [Phase 1 · 01–03 and G1–G7](todo.md#phase-1) | Independent controls stop historical failures, admit legitimate work and reopen invalid decisions. All 56 requirements have a result and owner. G7 continues at every checkpoint. |
 | [04–06 · Decide a real swap](todo.md#swap) | Both hovers and the bag agree on one complete action in time. A missing baseline, partner or legal gain cannot produce a false mark. |
 | [07–09 · Choose a target](todo.md#target) | An unranked gain survives, a restriction gets the right reason, and an exact search reports the supported source without losing the list. |
 | [10–12 · Stay in one window](todo.md#window) | The player can filter several slots, read one build, prepare gear, return and explain the result. |
@@ -74,6 +80,6 @@ Phase 1 applies to every later task. After it passes, the checklist names the ad
 
 ## Resume and handoff boundaries
 
-If the player later authorizes resumption, reconcile the actual shared tip, paused Plan 41 state, other owners' changes, current installation receipt and verified client at that time. Preserve the original work and evidence and choose a candidate only after the comparison. Bring the reviewed documentation changes into the authorized development line before creating the first enforcement checks. Apply the documentation changes alone and reconcile newer control text and status entries without overwriting them. Verify that the contributor instructions lead to the same 49 requirements and the revised handoff includes the full applicable approvals. Use the verified development source for the addon. Reuse the existing Plan 41 owner for its revised scope. Plan 31 retains scheduled intake, Plan 35 independent defect evidence, Plan 39 presentation and release work and Plan 40 performance. A separate newly approved plan would follow the existing registration procedure.
+If the player later authorizes resumption, reconcile the actual shared tip, paused Plan 41 state, other owners' changes, current installation receipt and verified client at that time. Preserve the original work and evidence and choose a candidate only after the comparison. Use the reviewed documentation on the isolated base for the first checks. After containment and destination proof, admit the documentation through the trusted route and reconcile newer control text and status entries without overwriting them. Verify that the contributor instructions lead to the same 56 requirements and the revised handoff includes the full applicable approvals. Use the verified development source for the addon. Reuse the existing Plan 41 owner for its revised scope. Plan 31 retains scheduled intake, Plan 35 independent defect evidence, Plan 39 presentation and release work and Plan 40 performance. A separate newly approved plan would follow the existing registration procedure.
 
 Coordinate overlapping files before editing. Serialize heavy work and use one combined source and qualification sequence on approved infrastructure. Never use a background milestone or a planning document to lift a pause. The original [delivery and handoff rules](../../internal/adr/2026-12-23-complete-plan-handoffs-and-visual-review.md), [release playbook](../../internal/release-process.md) and [verified installation procedure](../../internal/forever-client-installation.md) still apply.

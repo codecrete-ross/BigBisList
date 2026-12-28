@@ -662,20 +662,27 @@ or loses.
   color is the lower of its score-gap tier and rarity index `6 − group count`.
   Wider pools or seven distinct groups use the 25%, 50%, 70%, 85%, and 97%
   score-gap cutoffs. The hover text identifies placement-based colors.
-- An arrow indicates an estimated stat gain. The talent icon identifies the spec.
+- For acceptance use [F22](../product/requirements.md#f22), [F52](../product/requirements.md#f52)
+  and [F53](../product/requirements.md#f53). The talent icon identifies the spec.
+  A personal arrow requires a legal best-owned gain for the exact accessible
+  copy, purpose and verified active or configured second reference. A gain
+  over worn alone cannot earn it. Preserve a verified gain under source doubt.
   Gold BiS requires an unconditional approval for the exact variant and guide
   context. A neutral coin identifies a resolved quest choice's best sell value.
 - My Gear and Compare Slot follow the selected spec and level. Native item
   acquisition uses Leveling weights through 59, then Pre-Raid weights. For the
-  active and remembered inactive specs, an upgrade mark requires a reliable
-  gain from adding the exact item to the best legal setup from equipment, bags,
-  and the last readable personal bank scan. Quest choices also account for
-  guaranteed rewards. The coin marks the highest total vendor value once all
-  relevant comparisons resolve without plausible gear value.
+  active and explicitly configured second specs with verified references,
+  acquisition value compares a legal setup after adding the offered quantity
+  with the previous optimum across worn, carried and verified personal bank
+  copies. Never add a held copy twice. Missing partner, bank dependence or
+  material uncertainty blocks a ready-to-equip cue. Quest choices account for
+  guaranteed rewards under [F50](../product/requirements.md#f50). The coin
+  requires all relevant comparisons resolved without plausible gear value
+  and known prices and quantities.
 - Storage tooltips compare the exact copy with the best legal slot or paired
   setup from equipment, bags, and the last readable personal bank scan. A
-  winning copy shows **Best you own**. A stored winner gets an equip cue when
-  it improves the worn setup. On an exact tie, equipped copies take priority,
+  winning copy shows **Best you own**. Apply the personal arrow rule above even when
+  a stored winner improves the worn setup. On an exact tie, equipped copies take priority,
   followed by bags and bank. Native containers and Baganator share the verdict.
   Storage marks are static badges in the upper-right corner. A talent icon has
   a rank-colored border, and an approved item uses a gold BiS label in the same

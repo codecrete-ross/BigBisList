@@ -16,6 +16,10 @@ Use [the product definition](../../product/README.md) and [stable requirements](
 - The [December 27 decision](2026-12-27-forever-independent-gear-evidence.md) controls phase continuity, contextual comparison requests and the independence of published rank, acquisition and personal marks. This reconciles the earlier blanket badge restriction, phase-dependent preparation and manual-only checks in Plans 29, 30, 31, 38 and 39. Keep source and eligibility warnings. Passive rendering must stay cheap.
 - Keep the product definition and the applicable F entries in every later authorized handoff. Verify them alongside the full approved text. A summary, old implementation or passing historical test cannot silently change the requirement.
 
+## Revision after independent review
+
+The player requested the review corrections and another independent review, while keeping implementation paused. The prior summaries allowed a weaker bag winner, omitted quest and alternate-set actions and diverged on eight acceptance checks. The release playbook also admitted an unprotected route. Preserve the [earlier conditions](../../product/decisions.md), use [one specification revision](../../product/tasks/feedback.md#first-discrepancy) and add F50–F56 with their checks. Require the [new challenges](../../product/tasks/challenges.md), containment before shared changes, one protected publication path including recovery, and a complete difficult player decision before broader adoption. These replace the abbreviated checks and competing guidance, without relaxing the original thresholds, scope or approvals. No runtime or protection change is implied.
+
 ## Scope and authority
 
 Plans 31, 35, 39, 40 and 41 acknowledged the pause. The existing owners retain their work. Historical approval, an automatic notification, source milestone, current receipt or this document cannot authorize a restart. The player determines when and which work may resume. Existing schedule configuration, pending retries, qualification and publication settings are untouched.

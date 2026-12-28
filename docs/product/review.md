@@ -45,7 +45,7 @@ Use one short record per workflow. Reuse an existing receipt by reference. Mark 
 
 ### First use without coaching
 
-Give each reviewer only the applicable goal below and the character state. Keep this page and the expected answers away from them. Start with a populated character, native styling and usable keyboard and mouse controls. Have fresh reviewers try narrow and wide cases on equivalent unseen examples. Repeating a route measures recall. Record which exposure came first. Simulated reviews and in-game player verification are separate.
+Give each reviewer only the applicable goal below and the character state. Keep this page and the expected answers away from them. Start with a populated character, native styling and usable keyboard and mouse controls. Have fresh reviewers try narrow and wide cases on equivalent unseen examples. Repeating a route measures recall. Record which exposure came first. Simulated reviews and in-game player verification are separate. Use different people or independent first-exposure reviewers for each discovery claim. Never give a walkthrough, deep link, injected focus, assigned fixture association or target labels. Any required hint, unsafe conclusion, undiscoverable action or inability to finish and return fails that task. Retain the first attempt even after later success.
 
 | Prompt to give the reviewer | What the observer checks privately |
 | --- | --- |
@@ -55,8 +55,29 @@ Give each reviewer only the applicable goal below and the character state. Keep 
 | A guildmate links 14624. Where is it from and what is unknown? Return to your previous selection. | Start with Rings active on Ret. The chest can be found. Distinguish the group drop from an unknown boss or effect. Clear the lookup back to the same filters, selection and scroll. |
 | An item outside the guide looks useful. Would you keep it? Why can’t you use a different item your friend mentioned? | Seed one verified unranked gain and a Warrior-only item on Ret. Verify that the reviewer can explain the gain from the actual worn swap and find the excluded item with its restriction. |
 | How much gear is still worth checking? Predict which items the next action will cover. Start it, pause for a pull and finish when ready. | Seed unfinished eligible work and one unresolved item. Interrupt during real work. Check that cancellation stops optional work, preserves another consumer and resumes valid results for the same selection. Change build separately and reject any late old answer. |
+| You need a tank set while usually playing damage. Show which gear will count, when you last verified it, then stop using it. | Begin without an association. Discover, establish, inspect, invalidate and clear an alternate spec using normal actions. No hidden preparatory calls. |
+| Starting in play, plan a helm and bracers for another phase, check their enchants, start a comparison, cancel and get back to play. Use only the keyboard. | Begin at normal game focus with /bbl, check both selected slots, the phase, active enchant target, focus visibility, progress, Escape and return of keyboard input to play. |
+| Which bracer should you enchant if you switch gear? Which materials do you need? | Test enchanted worn against bare planned, then the reverse on an unseen pair. Verify the actual recipient, cost and materials. |
+| Pick a quest reward and show how to reach the next step. | Vary guaranteed items, price and route. Observe the chosen pin or explicit reason to withhold it. Preserve existing pins. |
 
 Record what the reviewer tried first, what they predicted before acting, their explanation in their own words, the visible evidence they pointed to, wrong turns, help needed and final location. A plausible alternative route can satisfy the goal while an absent required shortcut still fails its own check. A coached completion does not establish discovery. Unsafe first advice fails immediately even if the final screen recovers. Record recoverable navigation mistakes separately. Rerun the affected task on an unseen case after a correction. Never infer population-wide usability from a small sample.
+
+## Player verification
+
+**Before replacement, task 22.** Attach the exact source, package, build, fixture and design to populated side-by-side comparisons with both untouched player screenshots. Include 1020×560, 1160×660 and 1160×720, supported scale and density extremes, narrow and wide, empty, busy and unavailable-model states. Identify simulated fonts, layout, art, equipment, native lines and model. A missing required view blocks the comparison. A material visual revision returns to review. Record the player’s design decision separately from installation authorization.
+
+**After an authorized installation, task 23.** Only the player verifies in-game behavior. For every applicable row below record the exact candidate digest, client, context, entry point, intended result, observed result, pass, fail or unobserved, and evidence pointer. Record why any case is genuinely inapplicable and obtain independent review. A generic receipt, a screenshot of another version or an unobserved task cannot stand in for this record. Do not operate the game for the player. The player’s check supplements the existing gameplay fields and strict release procedure.
+
+| Include in the populated review and the corresponding player observation | What would disprove the claim |
+| --- | --- |
+| Ret and Protection, Leveling → Pre-Raid → Tier 1 and back, Live vs selected, open paper doll with Head and Wrist, search and return | Wrong phase, lost slots, different task hierarchy, cropped ranks, quality confused with grade, off-center spec priorities, hover border or unexplained commands |
+| Both Sageblade and Crystalline Rampart hovers beside Demonshear, first without then with the verified Protection reference, compact and Alt, Details and Compare | Missing partner, wrong reference, purpose, replacement, warning or stale first answer |
+| Native bags and Baganator, visible positive, justified negative, moving copy, stationary tooltip, relog and changed set | Missing or stale physical glyph, hidden by another overlay, clipped tooltip or a mark earned only after opening the window |
+| Deathbone Chestplate 14624 by ID, name and link across filters, unranked gain and restricted item, disputed grant and mixed seller prices | Lost exact result, invented boss, unsupported stats, silent viable exclusion, false access or inability to return |
+| Worn and planned Enchants, Consumables and recipe path, Wishlist, quest choice, map action and supported merchant offer | Satisfaction on the wrong item, double-counted stock, lost variant, wrong reward, pin or extra copy |
+| Keyboard-only entry, visible focus, interruption, Escape, pointer press then reorder, fresh selection, zoom and screen edges | Focus injection, invisible focus, trapped input, wrong copy, incorrect placement or unrequested action |
+
+Use uncoached prompts first. Record developer-guided reproduction separately. Preserve any failure and repeat the affected task after correction on the actual final revision.
 
 ## Decide which evidence is allowed to change
 

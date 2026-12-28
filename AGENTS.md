@@ -17,6 +17,13 @@ Use the [outcome review](docs/product/review.md) before changing a test
 expectation or claiming completion. Keep current requirements and operating
 guidance consistent. Preserve original approvals.
 
+Use one exact [product revision](docs/product/README.md) and its
+[retained decisions](docs/product/decisions.md). Follow
+[G7](docs/product/tasks/feedback.md) during planning and at every checkpoint.
+On resumption of the proposed recovery, [contain writers](docs/product/tasks/enforcement.md#before-the-first-shared-write)
+before shared changes. Prove Phase 1 before expanding into addon work.
+These prerequisites and any player hold govern all automatic starts below.
+
 Use the [change owners and verification map](docs/internal/agent-governance.md)
 to find the accountable module, input evidence and check for a change. Use its
 completion criteria for player-facing plans and reviews.
@@ -50,14 +57,14 @@ completion criteria for player-facing plans and reviews.
   planning chat. Report what was implemented, what was verified locally or
   live, what is incomplete, deferred or blocked and why, and the relevant
   commits, PRs and evidence.
-- [Start approved Forever work immediately](docs/internal/adr/2026-12-15-independent-forever-development.md).
+- [Start authorized Forever work once its prerequisites pass](docs/internal/adr/2026-12-15-independent-forever-development.md).
   Develop, test and prepare later phases in parallel. A pending installation,
   verification run, gameplay check or offline gaming PC cannot hold other
   work. Only a step that consumes a missing result waits. Use the shared
   source and offline pin, label unverified live facts and keep each exact
   candidate intact. Defer Windows checks to delivery when necessary.
 - On a verified Forever integration or installation milestone, send Planning
-  the commit and evidence so it can immediately [resume dependent work](docs/internal/forever-verification.md#resume-dependent-work).
+  the commit and evidence so it can [resume eligible dependent work](docs/internal/forever-verification.md#resume-dependent-work).
   Use the existing assignment and preserve in-flight checks. The daily
   collector recovers missed handoffs without polling implementation chats.
 - Minimize unnecessary model calls during implementation and verification.
