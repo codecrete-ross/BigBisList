@@ -49,6 +49,23 @@ if coldAvailableOpen then
 end
 local window = addon:GetAccountDB().profile.window
 window.width, window.height, window.inspectorVisible = 960, 700, false
+-- This walk isolates passive controls. Hold only the request boundary,
+-- including while toggling Available now. Release the actual automatic
+-- worker after the cold first-paint checks below. Other integration replays
+-- run with normal scheduling from the first event.
+local schedule, queued = ui.ScheduleRemainingGear
+function ui:ScheduleRemainingGear(scope)
+    if scope.totals.remaining > 0 then queued = scope end
+end
+local function unverified(model)
+    local function notice(text)
+        return text and text:match("^%d+ unverified") and text:find("Turn off Available now",1,true)
+    end
+    if notice(model.resultText) then return true end
+    for _,entry in ipairs(model.entries) do
+        if entry.kind=="note" and notice(entry.text) then return true end
+    end
+end
 local counts = {requests = 0, jobs = 0, scores = 0, writes = 0}
 local function count(object, name, bucket)
     local original = assert(object[name], name)
@@ -169,10 +186,12 @@ function ui:PublishGuidePage(page)
         assert(self.stickyHeaderMode == "phase", "Available now lost its table")
         self:VisitListEntries(model, 0, math.huge, function(entry)
             assert(not entry.availableAction, "Cold Available now claimed an unverified opportunity")
-            if entry.kind == "row" then assert(entry.data.published_pick, "Unrequested alternative") end
+            if entry.kind == "row" then
+                assert(not model.complete and entry.data.published_pick, "Unverified item passed Available now")
+            end
         end)
         if model.complete then
-            assert(self.resultCountText:GetText():find("unresolved · Check upgrades", 1, true),
+            assert(unverified(model),
                 "Cold Available now lost the pending count and check action")
         end
         noComparisons("Available now cold draw")
@@ -189,11 +208,33 @@ noComparisons("cold open")
 assert(first and first:find("Protection", 1, true), "First visible gear draw lacked the selected spec guidance")
 if coldAvailableOpen then
     local model = assert(ui.renderModel)
-    assert(model.complete and model.rowCount > 0 and ui.topThreeButton:IsVisible()
+    assert(model.complete and model.rowCount == 0 and unverified(model) and ui.topThreeButton:IsVisible()
         and ui:GetViewState().topThree and ui:GetViewState().availableNow, "Cold Available now did not retain its saved controls")
-    assert(ui.checkUpgradesButton:IsVisible() and ui.checkUpgradesButton.label:GetText() == "Check upgrades",
+    local check = assert(queued, "Cold open did not request background advice")
+    assert(ui.checkUpgradesButton:IsVisible() and ui.checkUpgradesButton:IsEnabled()
+        and ui.checkUpgradesButton.label:GetText() == "Compare remaining"
+        and ui.adviceHint:GetText():find("0/"..check.totals.remaining.." compared",1,true),
         "Available now lost its explicit check action")
-    print("Plan 28 Available now cold open and Top 3 retained zero passive comparisons")
+    coldAvailableOpen = false
+    ui.ScheduleRemainingGear = schedule
+    local original = addon.ForeverScoring.ScoreLoadout
+    function addon.ForeverScoring:ScoreLoadout(...)
+        assert(rating.work and rating.work.owner=="Compare remaining","Unattributed comparison")
+        return original(self,...)
+    end
+    ui:ScheduleRemainingGear(check)
+    H.settle()
+    assert(#H.errors==0 and counts.requests>0 and counts.scores>0 and check.totals.remaining==0 and not check.job)
+    assert(ui.currentWorkspaceTarget.request.upgradeScope==check and not ui.checkUpgradesButton:IsEnabled())
+    ui:VisitListEntries(ui.renderModel, 0, math.huge, function(entry)
+        if entry.kind=="row" then
+            local key = entry.data.stat_identity or entry.data.variant_id or tostring(entry.data.item_id)
+            assert(check.states[key]=="compared" and entry.availableAction and entry.availableAction.gain>0)
+        end
+    end)
+    if check.totals.held>0 then assert(unverified(ui.renderModel)) end
+    print("Plan 28 Available now cold open and Top 3 retained zero passive comparisons",
+        "automatic",counts.requests,counts.scores,check.totals.compared,check.totals.held)
     return
 end
 if displayFixture then
@@ -326,8 +367,8 @@ local function checkAvailable(initial, full, top)
         end)
         if expected and not next(expected) then
             if model.complete then
-                assert(next(found) and model.resultText:find("unresolved · Check upgrades", 1, true),
-                    when .. " lost unresolved published choices")
+                assert(not next(found) and unverified(model),
+                    when .. " unverified choices should remain in the full list with an explicit notice")
             end
         elseif expected then
             for key in pairs(expected) do assert(found[key], when .. " lost available item " .. key) end

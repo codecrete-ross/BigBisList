@@ -277,6 +277,37 @@ assert(not resolve() and inspect().referenceMissing=="Protection" and held().ref
 assert(not addon:GetCharacterDB().gearReferences.Protection)
 ''', setup)
 
+    def test_exact_search_explains_a_slot_conflict_and_restores_the_physical_reference(self):
+        self.lua_run(r'''
+addon:SetContentMode("endgame")
+addon:SetSelection("Paladin","Retribution","raid-1","By Slot")
+ui:Open(); H.settle()
+ui.compactGear.buttons.Finger1:Click(); H.settle()
+local function keep()
+    assert(ui:GetFilters().slots.Rings and ui:CompactReference().key=="Finger1")
+end
+keep()
+for _,query in ipairs({"272403","item:272403","|Hitem:272403|h[Valiant's Waistguard]|h","Valiant's Waistguard"}) do
+    ui:SetFilter("search",query); H.settle()
+    local found
+    for _,frame in ipairs(ui.activeRenderFrames) do
+        local row=frame.boundData
+        if frame:IsVisible() and row and row.item_id==272403 then
+            assert(row.raidReason=="Warrior only" and not row.raidDelta, tostring(row.raidReason))
+            found=true
+        end
+    end
+    assert(found,"exact match hidden by slots for "..query)
+    assert(ui.outfitTitle:IsVisible() and ui.outfitTitle:GetText():find("Slots paused",1,true))
+    keep()
+end
+ui:SetFilter("search","Valiant"); H.settle()
+assert(ui.renderModel.rowCount==0 and not ui.outfitTitle:GetText():find("Slots paused",1,true))
+ui:SetFilter("search",""); H.settle()
+keep()
+assert(ui.renderModel.rowCount>0 and not ui.outfitTitle:GetText():find("Slots paused",1,true))
+''', guide.SETUP.replace("49, 10090","60, 22091"))
+
     def test_unlisted_ring_changes_the_actual_pair_in_both_directions_and_survives_restart(self):
         run = preparation.ForeverPreparationTests.lua_run
         # A complete Ret set with a two-hander. The two unique rings compete

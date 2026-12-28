@@ -71,7 +71,14 @@ return function(H, ui, addon, rating)
         local filters = ui:BuildFilterPayload()
         filters.search, filters.slots = query, {Head = true}
         ui:RenderRaidTier(selection, filters)
-        assert(ui.renderModel.rowCount == 0, "Search bypassed slot filter: " .. query)
+        assert(ui.renderModel.rowCount == 1 and filters.slots.Head, "Exact match lost the slot selection: " .. query)
+        assert(ui.outfitTitle:IsVisible() and ui.outfitTitle:GetText():find("Slots paused", 1, true))
+        for _, entry in ipairs(ui.renderModel.entries) do
+            if entry.data then assert(entry.data.item_id == 17064 and entry.data.discoveryPending) end
+        end
+        filters.zones = {["Barrow Deeps"] = true}
+        ui:RenderRaidTier(selection, filters)
+        assert(ui.renderModel.rowCount == 0, "Exact search bypassed the unrelated raid filter")
     end
     ui:RenderRaidTier(selection, ui:BuildFilterPayload())
     local ring

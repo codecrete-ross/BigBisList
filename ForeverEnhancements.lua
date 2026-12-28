@@ -75,6 +75,7 @@ end
 function UI:EnhancementDetails(row)
     local def, option = row.definition, row.option
     local lines = {row.positionText, row.statusText, row.applicationText, row.benefit}
+    add(lines,row.nextStep)
     if row.delta then add(lines, ("Personal change %+.2f"):format(row.delta)) end
     add(lines, option.label); add(lines, option.section); add(lines, def.condition)
     if def.notes then
@@ -293,6 +294,9 @@ local function enchantRows(profile, owned, purpose, build, sections, checkpoint)
                 row.flags.missingEnchant = row.statusText == "Missing"
                 row.flags.alternative = accepted == "Alternative" and row.eligible
                 row.flags.unknown = row.statusText == "Unconfirmed"
+                if row.flags.unknown then
+                    row.nextStep = not item and "Check worn item" or "Check enchant"
+                end
             end
             sections[#sections+1] = {title=slot.label,rows=rows,permanent=true}
         end
@@ -331,8 +335,12 @@ local function supplyRows(profile, owned, sections, checkpoint)
         groups[option.group] = group
         group.rows[#group.rows+1] = row
         group.stocked = group.stocked or flags.bag or flags.bank or active
-        group.incomplete = group.incomplete or not bag or not bank or
-            ((#def.auras > 0 or #def.weapon_effects > 0) and active == nil)
+        -- A known empty bag is independent of storage and active effects.
+        -- One unknown alternative can hold the entire interchangeable group.
+        group.bagsUnknown = group.bagsUnknown or bag == nil
+        group.bankUnknown = group.bankUnknown or bank == nil
+        group.effectUnknown = group.effectUnknown or (#def.auras > 0 or #def.weapon_effects > 0) and active == nil
+        group.incomplete = group.bagsUnknown or group.bankUnknown or group.effectUnknown
         row.statusText = active and "Active" or flags.bag and "In bags" or flags.bank and "In bank" or nil
         if row.benefit == "" then row.benefit = option.label ~= "" and option.label or plain(def.use) end
         checkpoint()
@@ -344,6 +352,11 @@ local function supplyRows(profile, owned, sections, checkpoint)
             row.statusText = row.statusText or (group.stocked and "Alternative available"
                 or group.incomplete and "Unconfirmed" or "Missing")
             row.flags.unknown = row.statusText == "Unconfirmed"
+            if row.flags.unknown then
+                row.nextStep = group.bagsUnknown and "Check bags" or group.bankUnknown and "Check bank" or "Check active effect"
+            elseif row.flags.missingSupply then
+                row.nextStep = "Missing · Refill"
+            end
         end
     end
     return soonest
@@ -576,8 +589,10 @@ function UI:EnhancementControls(optional)
         if not button then
             button = addon.Widgets:CreateTextButton(self.listToolbar,labels[id],id == "upgrade" and 121 or 147,28,function()
                 local view = UI:GetViewState("Enhance")
-                view.type = "all"
-                UI:SetViewStateValue("Enhance","appliedState",view.appliedState == id and "all" or id)
+                local value = UI.supplyButtons[id].status or id
+                local active = UI.supplyButtons[id].selected
+                if view.type ~= "all" or value=="unknown" then view.type = id=="missingSupply" and "consumable" or "enchant" end
+                UI:SetViewStateValue("Enhance","appliedState",active and "all" or value)
             end)
             self.supplyButtons[id] = button
         end
@@ -627,6 +642,7 @@ function UI:RenderForeverEnhancements()
     self:ScheduleEnhancementExpiry(seconds)
     local query = (self:GetFilters().search or ""):lower()
     local counts, seen = {missingEnchant=0,upgrade=0,missingSupply=0}, {}
+    local unknown = {missingEnchant=0, missingSupply=0}
     local model = self:NewListRenderModel()
     -- The recommendations are the reviewed Pre-Raid guide in either endgame
     -- view. Personal deltas use the same exact worn gear and level-60 model.
@@ -643,6 +659,10 @@ function UI:RenderForeverEnhancements()
                 end
             end
             local kind = section.permanent and "enchant" or "consumable"
+            if row.flags.unknown and not seen[kind..group] then
+                local key = section.permanent and "missingEnchant" or "missingSupply"
+                unknown[key], seen[kind..group] = unknown[key]+1, true
+            end
             if (state.type == "all" or state.type == kind)
                 and (state.appliedState == "all" or row.flags[state.appliedState])
                 and (query == "" or table.concat({row.name,row.benefit,section.title,row.source_summary,row.positionText}," "):lower():find(query,1,true)) then
@@ -655,7 +675,17 @@ function UI:RenderForeverEnhancements()
     self.enhancementCounts = counts
     for _, key in ipairs(summaryKeys) do
         local button = self.supplyButtons and self.supplyButtons[key]
-        if button then button.label:SetText(labels[key].." "..counts[key]) end
+        if button and not leveling then
+            local kind = key=="missingEnchant" and "enchant" or "consumable"
+            local held = unknown[key] and unknown[key]>0
+            local inspect = held and counts[key]==0
+            local caption = inspect and (kind=="enchant" and "Check enchants" or "Check stock") or labels[key]
+            button.status = inspect and "unknown" or key
+            button:SetSelected(state.appliedState==button.status and (not inspect or state.type==kind))
+            button.label:SetText(caption.." "..(inspect and unknown[key] or counts[key]..(held and "+" or "")))
+            addon.Widgets:BindTooltip(button, inspect and "Show unresolved groups and what to check next."
+                or held and (unknown[key].." more groups need verification. Choose Unconfirmed in Filters.") or nil)
+        end
     end
     if model.rowCount == 0 then
         if leveling then return self:RenderEmpty("No matching worn gear or known supplies. No leveling recommendations.") end

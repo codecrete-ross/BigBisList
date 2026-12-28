@@ -2443,7 +2443,7 @@ function UI:CheckProgress(check)
     local c = check and check.totals
     if not c then return "No candidates", "No candidates to compare in this list." end
     local active = c.compared + c.remaining
-    local line = active>0 and c.compared .. "/" .. active .. " compared" or "0 compared"
+    local line = c.remaining>0 and c.compared .. "/" .. active .. " compared" or c.compared .. " compared"
     local waits = c.held + c.pending
     if waits > 0 then
         if check.raid and check.player and check.player.spec~=self:GetSelection().spec and not check.reference then
@@ -2472,6 +2472,8 @@ function UI:UpdateUpgradeCheck()
         local checked = scope and scope.raid and (scope.hasEstimate or scope.hasPurposes)
         self.raidAvailable:SetShown(state.groupBy~="sets" and (state.availableNow==true or not running and not not checked))
         self.raidAvailable:SetSelected(state.availableNow==true)
+    end
+    if self.adviceHint then
         self.adviceHint:SetShown(button:IsShown())
         self.adviceHint:SetText(status)
     end
@@ -5332,6 +5334,9 @@ function UI:WornGuideGrade(definition, copy, selection, purpose, outfit, faction
         local unread = self.currentOwned.unreadableEquipmentSlots
         return unread and unread[definition.key] and "Unknown" or "Empty"
     end
+    -- Leveling has no publisher grade. Show the actual physical slot
+    -- without borrowing the Pre-Raid rank or scoring a passive sheet.
+    if self:IsLevelingMode() then return definition.label:gsub("^Finger","Ring"), nil end
     local id, position = copy.item_id, definition.inventorySlotId
     local key = rating:NormalizeLink(id, copy.item_link)
     if not key or copy.slotId ~= position or rating:IsUnresolvedVariant(id, key) then return "Unknown" end
@@ -5793,6 +5798,11 @@ function UI:RenderRaidTier(selection, filters)
         if any(mask) then return value and mask[value] end
         return not scalar or scalar == "all" or scalar == value
     end
+    local search = (filters.search or ""):lower()
+    local link = search:match("(item:%d+[^|%s]*)")
+    local requested = link and rating:NormalizeLink(tonumber(link:match("%d+")), link)
+    local itemID = tonumber(search)
+    local slotsPaused
     local function matches(row)
         local route = row.raidRoute
         if not selected(filters.sourceTypes, filters.sourceType, route and route.method)
@@ -5812,13 +5822,11 @@ function UI:RenderRaidTier(selection, filters)
         local wanted = filters.ownedState
         if wanted and wanted ~= "all" and not (wanted == "owned" and row.owned or location == wanted) then return false end
         if filters.hideIgnored and filters.ignoredItems and filters.ignoredItems[tostring(row.item_id)] then return false end
-        local search = (filters.search or ""):lower()
         if search ~= "" then
-            local link = search:match("(item:%d+[^|%s]*)")
             if link then
-                if rating:NormalizeLink(tonumber(link:match("%d+")), link) ~= row.stat_identity then return false end
-            elseif tonumber(search) then
-                if tonumber(search) ~= row.item_id then return false end
+                if not requested or requested ~= row.stat_identity then return false end
+            elseif itemID then
+                if itemID ~= row.item_id then return false end
             else
                 -- A publisher may list both sellers on the claim. Keep a
                 -- seller search on the same path as the other facets.
@@ -5829,6 +5837,12 @@ function UI:RenderRaidTier(selection, filters)
         if any(filters.slots) and not filters.slots[row.slot] then
             for _, choice in ipairs(addon:GetDisplaySlotFilters()) do
                 if filters.slots[choice.key] and applies(choice.slots, row.slot) then return true end
+            end
+            -- Pause only the incompatible family for this exact lookup.
+            -- Keep the inspected copy and all filters intact for Back.
+            if link or itemID or search ~= "" and search == row.name:lower() then
+                slotsPaused = true
+                return true
             end
             return false
         end
@@ -6023,6 +6037,7 @@ function UI:RenderRaidTier(selection, filters)
         self.raidStatus = publisher .. " · " .. (build and ((build=="all" and "All builds" or build).." · ") or "") .. status
         self.raidSummary = not top and not (page and (page.gap or not page.hasRanks))
             and "Partial loot list · Check raid access" or status
+        if slotsPaused and next(groups) then self.raidSummary = "Exact match · Slots paused" end
         if not outfit and self.outfitTitle then
             self.outfitTitle:SetText(self.raidSummary)
             self.outfitTitle:Show()
@@ -6031,7 +6046,7 @@ function UI:RenderRaidTier(selection, filters)
             note("No verified piece for " .. self:RaidMissingSlots(outfit))
         end
         if not next(groups) then
-            if state.availableNow then note("No verified upgrade available · Check upgrades to compare eligible items.")
+            if state.availableNow then note("No verified upgrade available · Turn off Available now to inspect other gear.")
             else note(top and "No supported rankings for this selection." or "No supported routes for this selection.") end
         end
         local outfitRows, names = {}, keys(groups)

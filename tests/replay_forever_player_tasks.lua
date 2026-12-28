@@ -80,6 +80,13 @@ local function inspectPhase(phase,task)
     assert(filters.slots.Head and filters.slots.Wrist,"Lost Head + Wrist")
     if task=="gear" then
         assert(gear.selected and ui.slotPickerButton:IsVisible())
+        assert(ui.searchFrame:GetRight()<ui.slotPickerButton:GetLeft())
+        assert(ui.compactGear:IsVisible() and ui.compactGear.buttons.Wrist:IsVisible())
+        if phase=="LEVELING" then
+            assert(ui.compactGear.buttons.Wrist.gradeText=="Wrist")
+        else
+            assert(ui.checkUpgradesButton:IsVisible() and ui.adviceHint:IsVisible())
+        end
         local row=displayed().boundData
         assert(row.slot=="Head" or row.slot=="Wrist", "Wrong visible slot "..tostring(row.slot))
     elseif task=="wishlist" then
@@ -101,6 +108,7 @@ press(ui.slotPickerButton)
 local slots=ui.slotPickerOverlay.popup.slots
 press(slots.Head)
 press(slots.Wrist)
+assert(slots.Head.check:IsVisible() and slots.Wrist.check:IsVisible() and not slots.Chest.check:IsVisible())
 press(ui.slotPickerButton)
 for _,task in ipairs({"gear","enchant","consumable","wishlist"}) do
     if task~="gear" then press(ui.tabButtons[({enchant="Enhance",consumable="Consumables",wishlist="Wishlist"})[task]]) end
@@ -146,23 +154,28 @@ for _,phase in ipairs({"raid-1","PR"}) do
     assert(not picker:IsVisible())
     press(enhance)
     assert(ui:GetSelection().phase==phase and ui:GetSelection().tab=="Enhance")
-    local function checkType(index,kind)
-        press(ui.enhancementSwitchButtons[index])
+    local function checkType(destination,kind)
+        press(ui.tabButtons[destination])
+        assert(#ui.enhancementSwitchButtons==1 and ui.enhancementSwitchButtons[1]:IsVisible())
+        if ui.resultCountText:IsVisible() and ui:GetSelection().phase=="raid-1" then
+            assert(ui.resultCountText:GetLeft()>=ui.lastDestination:GetRight(),"overlapping preparation status")
+        end
         local frame=displayed()
         local row=frame.boundData
         assert(row.enhancementPlan and row.definition and row.benefit and row.name and row.name~="")
+        assert(frame.cells.position:GetHeight()>=26 and frame.cells.position:GetHeight()<=frame:GetHeight())
         assert(frame.cells.readiness:IsVisible() and frame.cells.readiness:GetText()~="")
         assert(frame.cells.route:IsVisible() and frame.cells.route:GetText()~="")
         assert(ui:GetViewState().type==kind)
         print(phase,kind,row.name,frame.cells.readiness:GetText(),frame.cells.route:GetText())
         return row
     end
-    local enchant=checkType(2,"enchant")
+    local enchant=checkType("Enhance","enchant")
     assert(enchant.spell_id or enchant.definition.applied)
     press(ui.supplyButtons.missingEnchant)
     assert(displayed().boundData.flags.missingEnchant)
     press(ui.supplyButtons.missingEnchant)
-    local supply=checkType(3,"consumable")
+    local supply=checkType("Consumables","consumable")
     assert(supply.item_id and not supply.position)
     press(ui.tabButtons["By Slot"])
     assert(ui:GetSelection().phase==phase and displayed().boundData.slot==initialSlot)

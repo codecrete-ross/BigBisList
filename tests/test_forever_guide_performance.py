@@ -1359,9 +1359,19 @@ end
 
 ui:SetInspectorVisible(false); H.settle()
 ui:SetTab("Upgrades"); H.settle()
-assert(ui.renderModel and ui.renderModel.endgame and ui.renderModel.rowCount > 0)
-assert(ui.renderModel.resultText:find("unresolved · Check upgrades", 1, true))
-assert(ui.checkUpgradesButton:IsVisible())
+assert(ui.renderModel and ui.renderModel.endgame)
+local scope=assert(ui.currentWorkspaceTarget.request.upgradeScope)
+assert(scope.totals.remaining==0 and not scope.job)
+local seen=0
+for _,entry in ipairs(ui.renderModel.entries) do
+    if entry.kind=="row" then
+        seen=seen+1
+        assert(entry.availableAction and entry.availableAction.gain>0)
+    end
+end
+assert(seen==ui.renderModel.rowCount)
+assert(ui.checkUpgradesButton:IsVisible() and ui.adviceHint:IsVisible())
+assert(ui.adviceHint:GetText():find(scope.totals.compared.." compared",1,true))
 checkRange()
 ui.upgradesViewButton:Click(); H.settle()
 local filters = ui:GetFilters()
@@ -1690,7 +1700,9 @@ level = 51
 local owned = {equippedSlots = {MainHand = {item_id = 7723, item_link = "item:7723"}}}
 local personal = rating:GetContext("Paladin", "Retribution", "LEVELING", level, owned)
 local row = {item_id = 9418, item_link = "item:9418", slot = "Two Hand", stat_rank = packed}
-local verdict = rating:GetGuideTargetVerdict(row, context, {class = "Paladin", level = 51}, owned)
+local unknown = rating:GetGuideTargetVerdict(row, context, {class = "Paladin", level = 51}, owned)
+assert(unknown.reference and not unknown.gain and unknown.detail=="Need Retribution gear")
+local verdict = rating:GetGuideTargetVerdict(row, context, {class = "Paladin", spec = "Retribution", level = 51}, owned)
 -- The general-purpose comparison estimates the proc and the personal weights.
 assert(verdict.kind == "situational" and verdict.swap.conditional)
 assert(math.abs(verdict.swap.delta - (213.45 + ordinaryEffectPoints - 207.5619)) < 0.0001)
@@ -2118,6 +2130,11 @@ ui:Open(); H.settle()
 local query = ui.renderModel.targetQuery
 local ring = query.slots.Ring.rows[query.slots.Ring.positions["11824"]]
 assert(ring and ring.targetVerdict.reference and not ring.targetVerdict.swap)
+local preview=compareGuideRow(ring)
+assert(preview.reference and not preview.gain and preview.detail=="Need Protection gear")
+addon.DetectPlayerSpec = function() return "Protection" end
+addon:RefreshTooltipPlayerContext()
+addon:RefreshUI("query","PLAYER_TALENT_UPDATE"); H.settle()
 assert(compareGuideRow(ring).gain > 0 and ring.matched_access_option.source.entity_id == 9030)
 assert(ring.matched_access_option.zone == "Blackrock Depths")
 for _, exact in ipairs({{"Big Bad Pauldrons", "Shoulder", 9476}, {"Mograine's Might", "Two Hand", 7723}}) do
@@ -2662,10 +2679,37 @@ local guide = rating:GetGuideContext("Paladin", "Retribution", "PR", 60, "Human"
 guide = assert(rating:ForPurpose(guide, "damage"))
 local placement = assert(rating:GetGuideEntry(guide, "Two Hand", "276403"))
 local row = {item_id = 276403, item_link = "item:276403", slot = "Two Hand", slotRank = 1, stat_rank = placement}
-local view = assert(ui:GetLevelingGearView(row, "phase"))
+local preview = assert(ui:GetLevelingGearView(row, "phase"))
+assert(preview.swap.referenceMissing=="Retribution" and not preview.swap.delta and preview.today=="Need Retribution gear")
+assert(preview.comparisonDetail:find("No verified Retribution gear set",1,true))
+-- A complete set still needs to fit the selected profile.
+local original=ui.currentOwned
+ui.currentOwned={equippedSlots={},gearCopies=original.gearCopies}
+local suit={20521,12103,14552,false,278207,13142,11927,13402,13211,13162,278269,278311,270275,270276,17078,11902,1203,23203}
+for _,def in ipairs(addon:GetEquipmentSlotDefinitions()) do
+    local id=suit[def.inventorySlotId]
+    equipment[def.inventorySlotId]=id
+    ui.currentOwned.equippedSlots[def.key]={item_id=id,item_link="item:"..id,
+        slotId=def.inventorySlotId,guid="worn-"..def.key}
+end
+GetServerTime=function() return 1800000000 end
+addon.ForeverScoring:Invalidate()
+local player=addon:GetTooltipPlayerContext()
+local record=assert(ui:CaptureGearReference(ui.currentOwned,player,"Retribution"))
+ui:ChangeGearReference(player,"Retribution",record)
+-- A complete but incompatible reference still cannot authorize the change.
+local rejected=ui:GetLevelingGearView(row,"phase")
+assert(rejected.swap.referenceMissing=="Retribution" and not rejected.swap.delta)
+-- Preserve the old reference-weight arithmetic as a hypothetical comparison
+-- with the original two occupied hand positions. Never paint it as a live gain.
+local context=rating:ForPurpose(rating:GetContext("Paladin","Retribution","PR",60,original),"damage",false)
+local item=rating:GetRowItem(row)
+local candidate={facts=item,key=item.key,item_link=row.item_link,entry={item_id=item.id}}
+local simulated=rating:CompareTooltipItem(context,candidate,false,nil,false,{live=false,lookahead=true,skipPlacement=true})
+local view={comparisonBasis="owned",swap=simulated}
 local widgets, swap = addon.Widgets, view.swap
 local _, _, primary = widgets:PurposeRows(swap, view)
-assert(view.comparisonBasis == "owned" and primary.result == swap and primary.verdict == "Possible downgrade",
+assert(primary.result == swap and primary.verdict == "Possible downgrade",
     string.format("%s / %s / %s", tostring(primary.verdict), tostring(swap and swap.delta), tostring(swap and swap.attackUncertainty)))
 assert(swap.ownership == "bag" and swap.replacements[1].name == "Flameslash Crescent")
 local trace = swap.comparisonTrace

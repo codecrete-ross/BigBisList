@@ -87,7 +87,9 @@ local function click(button)
 end
 ui:Open()
 settle()
-assert(ui:GetSelection().tab=="Enhance" and #ui.enhancementSwitchButtons==3)
+assert(ui:GetSelection().tab=="Enhance" and #ui.enhancementSwitchButtons==1)
+assert(ui.tabButtons.Enhance:IsVisible() and ui.tabButtons.Consumables:IsVisible())
+assert(ui.enhancementSwitchButtons[1].label:GetText()=="Show both")
 assert(find(1248665).statusText=="Missing" and ui.enhancementCounts.missingEnchant==1)
 assert(find(20011).personal and find(20011).delta==18 and find(1248665).delta==11.25)
 local function serialize(file, value)
@@ -135,9 +137,24 @@ for _,frame in ipairs(H.frames) do
 end
 assert(opened and not ui:IsInspectorVisible())
 click(ui.supplyButtons.missingEnchant)
-click(ui.enhancementSwitchButtons[3])
+click(ui.tabButtons.Consumables)
 assert(ui.renderModel.rowCount==81 and find(13452).active and find(13452).bankCount==nil)
 assert(find(9187).statusText=="Alternative available","false missing")
+local stock = ui.supplyButtons.missingSupply
+assert(stock.label:GetText():find("Check stock",1,true) and stock.status=="unknown")
+click(stock)
+assert(ui:GetViewState().type=="consumable" and ui:GetViewState().appliedState=="unknown")
+local unknown
+for _,frame in ipairs(ui.activeRenderFrames) do
+    local row=frame.boundData
+    if frame:IsVisible() and row and row.item_id then
+        assert(row.flags.unknown and not row.flags.missingSupply)
+        assert(frame.cells.readiness:GetText()=="Check bank")
+        unknown=true
+    end
+end
+assert(unknown,"Unconfirmed supply action showed no unresolved items")
+click(stock)
 Enum=Enum or {}; Enum.BankType={Character=1}
 C_Bank={FetchPurchasedBankTabIDs=function() return {6} end}
 H.fireEvent("BANKFRAME_OPENED");settle()
@@ -159,12 +176,13 @@ H.fireEvent("BAG_UPDATE",0); H.fireEvent("BAG_UPDATE",6);H.fireEvent("BAG_UPDATE
 assert(find(13452).bagCount==0 and find(13452).bankCount==8 and find(13452).statusText=="In bank","transfer")
 stacks[6]={}
 H.fireEvent("PLAYERBANKSLOTS_CHANGED");settle()
-assert(find(13452).statusText=="Missing","verified absence")
+assert(find(13452).statusText=="Missing" and find(13452).nextStep=="Missing · Refill","verified absence")
+assert(stock.status=="missingSupply" and ui.enhancementCounts.missingSupply>0)
 local secret={}
 issecretvalue=function(v) return v==secret end
 C_UnitAuras.GetPlayerAuraBySpellID=function() return secret end
 H.fireEvent("UNIT_AURA","player");settle()
-assert(find(13452).statusText=="Unconfirmed","restricted aura")
+assert(find(13452).statusText=="Unconfirmed" and find(13452).nextStep=="Check active effect","restricted aura")
 C_UnitAuras.GetPlayerAuraBySpellID=function() end
 H.fireEvent("UNIT_AURA","player");settle()
 click(ui.enhancementSwitchButtons[1])
@@ -188,7 +206,7 @@ isolated.scenario.caps.defense=0
 assert(difference(8214)<difference(1886),"capped defense")
 ui:SetBisPurpose("threat");settle()
 assert(find(1220624).preferred and not find(1248665).preferred)
-click(ui.enhancementSwitchButtons[2])
+click(ui.tabButtons.Enhance)
 assert(ui.renderModel.rowCount==39)
 ui.searchBox:SetText("Superior Deflection")
 ui.searchBox.scripts.OnTextChanged(ui.searchBox,true)

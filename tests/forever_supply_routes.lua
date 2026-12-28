@@ -41,7 +41,7 @@ return function(H, ui, stacks, settle, origin)
         assert(ui.refreshJob == existing and existing.priority == 0,"Existing control refresh was demoted")
         settle()
     end
-    ui.enhancementSwitchButtons[3]:Click()
+    ui.tabButtons.Consumables:Click()
     settle()
     ui.searchBox:SetText("Elixir of the Mongoose")
     ui.searchBox.scripts.OnTextChanged(ui.searchBox, true)
